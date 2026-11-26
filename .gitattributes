@@ -1,0 +1,7 @@
+* text=auto eol=lf
+sql/01_schema.sql text eol=lf
+datasets/*.sql text eol=lf
+*.sql text eol=lf
+*.sh text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf

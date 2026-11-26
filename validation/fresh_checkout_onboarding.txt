@@ -1,0 +1,37 @@
+=== Git EOL Check (core.autocrlf=true) ===
+
+i/lf    w/lf    attr/text eol=lf      	datasets/node1_orders.sql
+i/lf    w/lf    attr/text eol=lf      	datasets/node2_orders_odd.sql
+i/lf    w/lf    attr/text eol=lf      	datasets/node3_orders_even.sql
+i/lf    w/lf    attr/text eol=lf      	sql/01_schema.sql
+
+[OK] All 4 baseline SHA-256 fingerprints identical after Git checkout.
+
+[OK] .gitignore cleanly excludes .env, *.zip, source_data/, and SSH keys.
+
+=== Initial Compose Status ===
+
+SERVICE         STATUS                    PORTS
+node1-central   Up 20 seconds (healthy)   127.0.0.1:3321->3306/tcp
+node2-odd       Up 20 seconds (healthy)   127.0.0.1:3322->3306/tcp
+node3-even      Up 20 seconds (healthy)   127.0.0.1:3323->3306/tcp
+
+=== Initial verify-nodes.ps1 Output ===
+
+[OK] node1-central (roadrunner_central): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] node2-odd (roadrunner_shard_odd): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] node3-even (roadrunner_shard_even): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+ALL_THREE_NODES_VERIFIED
+
+[OK] Non-root privilege test: SELECT on mysql.user denied as expected (exit=1).
+
+=== Post Stop/Start verify-nodes.ps1 Output (No Duplication / Data Persisted) ===
+
+[OK] node1-central (roadrunner_central): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] node2-odd (roadrunner_shard_odd): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] node3-even (roadrunner_shard_even): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+ALL_THREE_NODES_VERIFIED

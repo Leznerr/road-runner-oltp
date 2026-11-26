@@ -1,0 +1,61 @@
+x-mysql-common: &mysql-common
+  image: mysql:8.0.46
+  command:
+    - --character-set-server=utf8mb4
+    - --collation-server=utf8mb4_0900_ai_ci
+    - --default-storage-engine=InnoDB
+  restart: unless-stopped
+  healthcheck:
+    test:
+      - CMD-SHELL
+      - |
+        umask 077 && printf '[client]\nuser=%s\npassword=%s\n' "$${MYSQL_USER}" "$${MYSQL_PASSWORD}" > /tmp/.hc.cnf && mysqladmin --defaults-extra-file=/tmp/.hc.cnf ping -h 127.0.0.1 --silent; rc=$$?; rm -f /tmp/.hc.cnf; exit $$rc
+    interval: 5s
+    timeout: 5s
+    retries: 24
+    start_period: 15s
+
+services:
+  node1-central:
+    <<: *mysql-common
+    ports:
+      - "127.0.0.1:${NODE1_PORT:-3311}:3306"
+    environment:
+      MYSQL_DATABASE: roadrunner_central
+      MYSQL_USER: ${MYSQL_APP_USER:-roadrunner_app}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?Set MYSQL_APP_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - roadrunner_node1_data:/var/lib/mysql
+      - ./datasets/node1_orders.sql:/docker-entrypoint-initdb.d/01_seed.sql:ro
+
+  node2-odd:
+    <<: *mysql-common
+    ports:
+      - "127.0.0.1:${NODE2_PORT:-3312}:3306"
+    environment:
+      MYSQL_DATABASE: roadrunner_shard_odd
+      MYSQL_USER: ${MYSQL_APP_USER:-roadrunner_app}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?Set MYSQL_APP_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - roadrunner_node2_data:/var/lib/mysql
+      - ./datasets/node2_orders_odd.sql:/docker-entrypoint-initdb.d/01_seed.sql:ro
+
+  node3-even:
+    <<: *mysql-common
+    ports:
+      - "127.0.0.1:${NODE3_PORT:-3313}:3306"
+    environment:
+      MYSQL_DATABASE: roadrunner_shard_even
+      MYSQL_USER: ${MYSQL_APP_USER:-roadrunner_app}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?Set MYSQL_APP_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    volumes:
+      - roadrunner_node3_data:/var/lib/mysql
+      - ./datasets/node3_orders_even.sql:/docker-entrypoint-initdb.d/01_seed.sql:ro
+
+volumes:
+  roadrunner_node1_data:
+  roadrunner_node2_data:
+  roadrunner_node3_data:

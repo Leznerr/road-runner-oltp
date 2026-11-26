@@ -1,0 +1,85 @@
+[DETECTED_FAIL_AS_EXPECTED] N01: Case-only orderNumber modification in neg_n2 (id=1)
+
+| overall_gate      |
++-------------------+
+| VALIDATION_FAILED |
++-------------------+
+
+[DETECTED_FAIL_AS_EXPECTED] N02: Business field modification (deliveryRiderId) in neg_n3 (id=2)
+
+| overall_gate      |
++-------------------+
+| VALIDATION_FAILED |
++-------------------+
+
+[DETECTED_FAIL_AS_EXPECTED] N03: Missing (id=1) and unexpected (id=20001) records
+
+| overall_gate      |
++-------------------+
+| VALIDATION_FAILED |
++-------------------+
+
+[DETECTED_FAIL_AS_EXPECTED] N04: Wrong fragment placement (even id=2 placed in odd fragment neg_n2)
+
+| overall_gate      |
++-------------------+
+| VALIDATION_FAILED |
++-------------------+
+
+[DETECTED_FAIL_AS_EXPECTED] N05: Extra column in neg_n1 and altered VARCHAR(255) in neg_n2
+
+| overall_gate      |
++-------------------+
+| VALIDATION_FAILED |
++-------------------+
+
+[DETECTED_FAIL_AS_EXPECTED] N06: Dropped UNIQUE index on orderNumber in neg_n1
+
+| overall_gate      |
++-------------------+
+| VALIDATION_FAILED |
++-------------------+
+
+[DETECTED_FAIL_AS_EXPECTED] N07: Equally incorrect schemas across all three nodes (VARCHAR(255))
+
+| overall_gate      |
++-------------------+
+| VALIDATION_FAILED |
++-------------------+
+
+[DETECTED_FAIL_AS_EXPECTED] N08: Modified extracted faker_Orders.sql rejected (exit=1)
+
+  Output: Extracted faker_Orders.sql SHA-256 mismatch! Expected 
+
+[DETECTED_FAIL_AS_EXPECTED] N09a: Modified staging data with unchanged 1,000,000 row count (validation)
+
+| overall_gate      |
++-------------------+
+| VALIDATION_FAILED |
++-------------------+
+
+[DETECTED_FAIL_AS_EXPECTED] N09b: Modified staging rejected by 02_prepare_datasets.sql (exit=1)
+
+  Output: ERROR 1644 (45000) at line 164: Staging validation failed: neg_staging.Orders failed count, key-range, or 128-bit content integrity verification.
+
+[DETECTED_FAIL_AS_EXPECTED] N10: Malformed and impossible calendar dates rejected
+
++--------------+----------+
+| sample_val   | result   |
++--------------+----------+
+| 2025-02-29   | REJECTED |
+| 02/30/2025   | REJECTED |
+| 2025-13-01   | REJECTED |
+| 0000-00-00   | REJECTED |
+| invalid-date | REJECTED |
+| 2024-02-29   | ACCEPTED |
+| 02/29/2024   | ACCEPTED |
++--------------+----------+
+
+[DETECTED_FAIL_AS_EXPECTED] N11a: Unauthorized -CleanNodes without -ConfirmClean blocked (exit=1)
+
+  Output: Refusing destructive cleanup: -CleanNodes requires explicit -ConfirmClean authorization. Only local mco2_node1, 
+
+[DETECTED_FAIL_AS_EXPECTED] N11b: Repeated population of non-empty node tables blocked (exit=1)
+
+  Output: docker : ERROR 1644 (45000) at line 164: Target node table(s) are non-empty. Refusing to duplicate or overwrite 

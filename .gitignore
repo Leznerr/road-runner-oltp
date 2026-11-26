@@ -1,0 +1,37 @@
+# Environment files and local credentials
+.env
+.env.*
+!.env.example
+.my.cnf
+.mylogin.cnf
+*.cnf
+*secret*
+*credentials*
+
+# SSH keys and certificates
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Raw dataset archives, extracted original dumps, and generated audit archives
+*.zip
+source_data/
+faker_*.sql
+
+# Temporary staging, logs, and runtime artifacts
+tmp/
+staging/
+*.tmp
+*.log
+
+# Local IDE, OS, dependency, and agent tooling directories
+.agents/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+node_modules/
+vendor/
+__pycache__/
+.venv/
