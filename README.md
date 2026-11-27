@@ -5,7 +5,8 @@
 ### Current Implementation Status
 - **Database Baseline (Complete):** Canonical 5-column MySQL `8.0.46` (`InnoDB`) schema, verified initial `20,000`-record dataset and odd/even horizontal fragments, reproducible three-node Docker Compose development environment, cross-instance verification tooling, and maintainer source-preparation scripts. Three CCS Cloud MySQL `8.0.46` database containers are provisioned and verified at the database/TLS layer.
 - **Application & HTTP Foundation (Implemented Locally):** Private Node.js `24 LTS` (`CommonJS`) manifest, Tailwind CSS v4 static stylesheet pipeline (`src/styles/input.css` → `public/css/styles.css`), validated application environment loader ([src/config/](src/config/)), shared three-pool `mysql2/promise` and pinned-connection transaction layer ([src/db/](src/db/)), Express application factory ([src/app.js](src/app.js)), HTTP server startup/graceful-shutdown entrypoint ([src/server.js](src/server.js)), centralized JSON error handling ([src/http/errors.js](src/http/errors.js)), provisional REST route contracts ([src/routes/](src/routes/)), and domain integration boundaries ([src/orders/](src/orders/), [src/reports/](src/reports/), [src/transactions/](src/transactions/), [src/replication/](src/replication/), [src/recovery/](src/recovery/)).
-- **Pending (Not Yet Implemented):** Live database health probes, read/search/sort/pagination queries, operational text-report generation, web UI (`public/index.html`), global ID allocation, global `orderNumber` uniqueness, distributed concurrency control, custom bidirectional replication, crash recovery, and CCS Cloud deployment of the Express application.
+- **Operations Console:** The Express root serves Overview, Orders, Reports, Node Status, and integration pages for Concurrency, Replication, and Recovery. Orders, Reports, and Node Status display the current API availability. See [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md).
+- **Pending (Not Yet Implemented):** Live database health probes, read/search/sort/pagination queries, operational text-report generation, global ID allocation, global `orderNumber` uniqueness, distributed concurrency control, custom bidirectional replication, crash recovery, and CCS Cloud deployment of the Express application.
 
 ---
 
@@ -74,6 +75,7 @@ Ordinary team members do **not** need the original 40 MB source archive, the 87 
    ```
    *(Or `npm run dev` for Node `--watch` mode during development.)*
    The server binds to `http://<APP_HOST>:<APP_PORT>` (default `http://127.0.0.1:3001`), serves static assets from `public/`, initializes the lazy database pools without blocking startup on unreachable nodes, and handles `SIGINT`/`SIGTERM` gracefully.
+   Open the server root to use the operations console. Live order queries, report generation, and health probes return HTTP 501 at this checkpoint.
 
 ---
 

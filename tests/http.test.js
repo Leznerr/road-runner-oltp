@@ -115,6 +115,79 @@ test('app factory: validates injected dependencies, skips eager DB calls, and do
   assert.equal(poolManager.getDbCallCount(), 0);
 });
 
+test('operations console serves its shell and same-origin assets under the accepted CSP', async () => {
+  const poolManager = createTrackingPoolManager();
+  const runtime = await startServer({ config: makeTestConfig(), poolManager, port: 0 });
+  try {
+    const base = `http://${runtime.address.address}:${runtime.address.port}`;
+    const shell = await fetch(`${base}/`);
+    assert.equal(shell.status, 200);
+    assert.match(shell.headers.get('content-type'), /^text\/html/);
+    const policy = shell.headers.get('content-security-policy');
+    assert.equal(policy, "default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+    const html = await shell.text();
+    assert.match(html, /<title>Road Runner/);
+    assert.match(html, /<main id="main-content"/);
+    assert.match(html, /href="#orders"/);
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)|\s(?:on\w+|style)\s*=|(?:src|href)="(?:https?:)?\/\//i);
+    const assets = [...html.matchAll(/(?:src|href)="(\/(?:assets|css|js)\/[^"#]+)/g)].map((match) => match[1]);
+    assert.ok(new Set(assets).size >= 6);
+    for (const asset of new Set([...assets, '/js/api.mjs', '/js/orders.mjs'])) {
+      const response = await fetch(`${base}${asset}`);
+      assert.equal(response.status, 200, asset);
+      assert.equal(response.headers.get('content-security-policy'), policy, asset);
+      assert.ok((await response.arrayBuffer()).byteLength > 0, asset);
+    }
+    assert.equal(poolManager.getDbCallCount(), 0);
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test('mascot motion accelerates, decelerates, and returns every joint to its resting pose', async () => {
+  const { runningFrames } = await import('../public/js/motion.mjs');
+  const frames = runningFrames(8, 80);
+  const { body, frontLeg, rearLeg, road } = frames;
+  for (const [key, values] of Object.entries(frames)) {
+    assert.equal(values.length, 81, key);
+    if (key !== 'road') assert.deepEqual(values.at(0), values.at(-1), key);
+  }
+  assert.notEqual(body[24].transform, body[25].transform);
+  assert.notEqual(frontLeg[40].transform, rearLeg[40].transform);
+  const offset = (index) => Number.parseFloat(road[index].strokeDashoffset);
+  assert.ok(offset(1) - offset(0) < offset(41) - offset(40));
+  assert.ok(offset(80) - offset(79) < offset(41) - offset(40));
+  assert.equal(offset(80) % 17, 0);
+  const loop = runningFrames(1, 24, true);
+  for (const [key, values] of Object.entries(loop)) {
+    if (key !== 'road') assert.deepEqual(values.at(0), values.at(-1), key);
+  }
+  assert.equal(loop.road.at(-1).strokeDashoffset, '17px');
+});
+
+test('console client sends only approved query keys and preserves transaction outcome priority', async () => {
+  const { orderQuery, readOrderList } = await import('../public/js/orders.mjs');
+  const { explainFailure, RequestFailure, readResponse } = await import('../public/js/api.mjs');
+  const input = new URLSearchParams({ orderNumber: ' A&B ', userId: '17', dateFrom: '', sortBy: 'id', sortDir: 'ASC', limit: '25', node: 'odd' });
+  const query = orderQuery(input, 2);
+  assert.deepEqual(Object.fromEntries(query), { page: '2', orderNumber: 'A&B', userId: '17', sortBy: 'id', sortDir: 'ASC', limit: '25' });
+
+  const raw = '<img src="/private" onerror="alert(1)">';
+  const response = new Response(raw, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  assert.equal(await readResponse(response, 'text'), raw);
+  const failure = new Response(JSON.stringify({ error: { code: 'UNCERTAIN_COMMIT', message: raw } }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  await assert.rejects(readResponse(failure, 'text'), (error) => {
+    const message = explainFailure(error, 'orders');
+    return error instanceof RequestFailure && /uncertain/i.test(message.title) && !JSON.stringify(message).includes(raw);
+  });
+  await assert.rejects(readResponse(new Response('{bad', { headers: { 'Content-Type': 'application/json' } }), 'json'), { code: 'UNEXPECTED_RESPONSE' });
+  assert.deepEqual(readOrderList([]), []);
+  assert.throws(() => readOrderList([{ id: 1 }]), { code: 'UNEXPECTED_RESPONSE' });
+});
+
 test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 413, static CSS, and security headers', async () => {
   const poolManager = createTrackingPoolManager();
   const cfg = makeTestConfig({ NODE_ID: 'odd' });
