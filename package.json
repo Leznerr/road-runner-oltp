@@ -14,7 +14,8 @@
     "dev": "node --watch src/server.js",
     "build:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --minify",
     "watch:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --watch",
-    "build": "npm run build:css"
+    "build": "npm run build:css",
+    "test": "node --test tests/config.test.js"
   },
   "dependencies": {
     "express": "^5.3.0",
