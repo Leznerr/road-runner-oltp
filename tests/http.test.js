@@ -3,14 +3,22 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
+const { EventEmitter } = require('node:events');
+const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 
-const { loadConfig } = require('../src/config');
-const { DatabaseError } = require('../src/db');
+const { ConfigValidationError, loadConfig } = require('../src/config');
+const { DatabaseError, TopologyError, initPools, closeAllPools } = require('../src/db');
 const { createApp } = require('../src/app');
-const { mapToHttpError } = require('../src/http/errors');
-const { startServer } = require('../src/server');
+const { HttpError, badRequest, mapToHttpError } = require('../src/http/errors');
+const {
+  SAFE_QUERY_ERROR_MESSAGE,
+  assertScalarQueryParams,
+  readOptionalScalar,
+} = require('../src/http/query');
+const { parseListOrdersQuery } = require('../src/orders');
+const { installSignalHandlers, startServer } = require('../src/server');
 
 async function getUnusedEphemeralPort() {
   return new Promise((resolve, reject) => {
@@ -151,13 +159,30 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
       assert.equal(rawText.includes('SELECT '), false);
     }
 
-    // 2. Invalid parameters -> 400 BAD_REQUEST
+    // 1b. Location transparency: ?node= query param is ignored by listOrders and page upper bound works
+    {
+      const parsed = parseListOrdersQuery({ node: 'odd', page: '1000', limit: '25' });
+      assert.equal('node' in parsed, false);
+      assert.equal(parsed.page, 1000);
+      assert.equal(parsed.limit, 25);
+
+      const res = await fetch(`${baseUrl}/api/orders?node=odd&page=1000`);
+      assert.equal(res.status, 501);
+    }
+
+    // 2. Invalid parameters, pagination bounds & repeated/nested query params -> 400 BAD_REQUEST
     for (const badPath of [
       '/api/orders?limit=999',
+      '/api/orders?page=0',
+      '/api/orders?page=1001',
       '/api/orders?sortBy=nonexistent',
       '/api/orders?dateFrom=2025-02-30',
+      '/api/orders?orderNumber=a&orderNumber=b',
+      '/api/orders?limit[foo]=1',
       '/api/orders/not-an-id',
       '/api/reports?type=unknown',
+      '/api/reports?type=summary&type=integrity',
+      '/api/reports?type[nested]=summary',
     ]) {
       const res = await fetch(`${baseUrl}${badPath}`);
       assert.equal(res.status, 400, `${badPath} expected 400`);
@@ -165,12 +190,56 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
       assert.equal(payload.error.code, 'BAD_REQUEST');
     }
 
-    // 3. Unknown endpoint -> 404 NOT_FOUND
+    // 2b. Query key reflection prevention + allowlisted field message preservation
     {
-      const res = await fetch(`${baseUrl}/does-not-exist`);
+      const secretRes = await fetch(`${baseUrl}/api/orders?arbitrarySecretKey=1&arbitrarySecretKey=2`);
+      assert.equal(secretRes.status, 400);
+      const secretPayload = await secretRes.json();
+      assert.equal(secretPayload.error.message, SAFE_QUERY_ERROR_MESSAGE);
+      assert.equal(JSON.stringify(secretPayload).includes('arbitrarySecretKey'), false);
+
+      const bracketRes = await fetch(`${baseUrl}/api/orders?evil[secretToken]=1`);
+      assert.equal(bracketRes.status, 400);
+      const bracketPayload = await bracketRes.json();
+      assert.equal(bracketPayload.error.message, SAFE_QUERY_ERROR_MESSAGE);
+      assert.equal(JSON.stringify(bracketPayload).includes('secretToken'), false);
+      assert.equal(JSON.stringify(bracketPayload).includes('evil'), false);
+
+      const reportBracketRes = await fetch(`${baseUrl}/api/reports?unknown[x]=1`);
+      assert.equal(reportBracketRes.status, 400);
+      const reportBracketPayload = await reportBracketRes.json();
+      assert.equal(reportBracketPayload.error.message, SAFE_QUERY_ERROR_MESSAGE);
+      assert.equal(JSON.stringify(reportBracketPayload).includes('unknown'), false);
+
+      const allowlistedOrdersRes = await fetch(`${baseUrl}/api/orders?orderNumber=a&orderNumber=b`);
+      const allowlistedOrdersPayload = await allowlistedOrdersRes.json();
+      assert.match(allowlistedOrdersPayload.error.message, /^Invalid "orderNumber":/);
+
+      const allowlistedReportsRes = await fetch(`${baseUrl}/api/reports?type=summary&type=integrity`);
+      const allowlistedReportsPayload = await allowlistedReportsRes.json();
+      assert.match(allowlistedReportsPayload.error.message, /^Invalid "type":/);
+
+      assert.throws(
+        () => assertScalarQueryParams({ forgedSecretKey: ['a', 'b'] }),
+        (err) =>
+          err.message === SAFE_QUERY_ERROR_MESSAGE && !err.message.includes('forgedSecretKey')
+      );
+      assert.throws(
+        () => readOptionalScalar({ secretField: ['a', 'b'] }, 'secretField'),
+        (err) =>
+          err.message === SAFE_QUERY_ERROR_MESSAGE && !err.message.includes('secretField')
+      );
+    }
+
+    // 3. Unknown endpoint -> 404 NOT_FOUND without reflecting arbitrary URL or query strings
+    {
+      const res = await fetch(`${baseUrl}/does-not-exist/sensitive-probe?token=secret-xyz`);
       assert.equal(res.status, 404);
       const payload = await res.json();
       assert.equal(payload.error.code, 'NOT_FOUND');
+      const rawText = JSON.stringify(payload);
+      assert.equal(rawText.includes('sensitive-probe'), false);
+      assert.equal(rawText.includes('secret-xyz'), false);
     }
 
     // 4. Malformed JSON -> 400 MALFORMED_JSON
@@ -270,6 +339,173 @@ test('app factory error mapper: distinguishes DB error categories and suppresses
       expectedCode: 'TRANSACTION_ROLLED_BACK',
     },
     {
+      // Transaction outcome priority over connection + timeout flags, preserving outerOutcome
+      err: new DatabaseError('Commit lost on timeout', {
+        nodeKey: 'even',
+        code: 'PROTOCOL_SEQUENCE_TIMEOUT',
+        isConnectionError: true,
+        isTimeout: true,
+        outcome: 'UNCERTAIN_COMMIT',
+        outerOutcome: 'ROLLBACK_FAILED',
+        rollbackConfirmed: false,
+        outerRollbackConfirmed: false,
+      }),
+      expectedStatus: 500,
+      expectedCode: 'UNCERTAIN_COMMIT',
+      expectedDetails: {
+        nodeKey: 'even',
+        code: 'PROTOCOL_SEQUENCE_TIMEOUT',
+        outcome: 'UNCERTAIN_COMMIT',
+        outerOutcome: 'ROLLBACK_FAILED',
+        rollbackConfirmed: false,
+        outerRollbackConfirmed: false,
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: true,
+      },
+    },
+    {
+      // ROLLBACK_FAILED takes priority over timeout and connectivity error flags
+      err: new DatabaseError('Rollback failed after timeout', {
+        nodeKey: 'odd',
+        code: 'ETIMEDOUT',
+        isConnectionError: true,
+        isTimeout: true,
+        outcome: 'ROLLBACK_FAILED',
+        outerOutcome: 'UNCERTAIN_COMMIT',
+        rollbackConfirmed: false,
+      }),
+      expectedStatus: 500,
+      expectedCode: 'ROLLBACK_FAILED',
+      expectedDetails: {
+        nodeKey: 'odd',
+        code: 'ETIMEDOUT',
+        outcome: 'ROLLBACK_FAILED',
+        outerOutcome: 'UNCERTAIN_COMMIT',
+        rollbackConfirmed: false,
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: true,
+      },
+    },
+    {
+      // Confirmed ROLLED_BACK takes priority over connectivity error flags (uses 503 for connectivity)
+      err: new DatabaseError('Rolled back after transient drop', {
+        nodeKey: 'central',
+        code: 'ECONNRESET',
+        isConnectionError: true,
+        isTimeout: false,
+        outcome: 'ROLLED_BACK',
+        rollbackConfirmed: true,
+      }),
+      expectedStatus: 503,
+      expectedCode: 'TRANSACTION_ROLLED_BACK',
+      expectedDetails: {
+        nodeKey: 'central',
+        code: 'ECONNRESET',
+        outcome: 'ROLLED_BACK',
+        rollbackConfirmed: true,
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: false,
+      },
+    },
+    {
+      // FAILED_BEFORE_BEGIN takes priority over timeout/connection flags
+      err: new DatabaseError('Begin failed', {
+        nodeKey: 'odd',
+        code: 'ETIMEDOUT',
+        isConnectionError: true,
+        isTimeout: true,
+        outcome: 'FAILED_BEFORE_BEGIN',
+        rollbackConfirmed: false,
+      }),
+      expectedStatus: 503,
+      expectedCode: 'FAILED_BEFORE_BEGIN',
+      expectedDetails: {
+        nodeKey: 'odd',
+        code: 'ETIMEDOUT',
+        outcome: 'FAILED_BEFORE_BEGIN',
+        rollbackConfirmed: false,
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: true,
+      },
+    },
+    {
+      // Forged trusted flag on public HttpError constructor must NOT bypass sanitization
+      err: new HttpError(400, 'BAD_REQUEST', 'Secret SQL password=leaked', { nodeId: 'odd' }, true),
+      expectedStatus: 400,
+      expectedCode: 'BAD_REQUEST',
+      expectedMessage: 'Invalid request',
+      expectedDetails: {
+        nodeId: 'odd',
+      },
+    },
+    {
+      // TopologyError message must not be forwarded verbatim to HTTP clients
+      err: new TopologyError('Secret host 10.20.200.247 internal topology detail'),
+      expectedStatus: 400,
+      expectedCode: 'VALIDATION_ERROR',
+      expectedMessage: 'Invalid topology or order identifier parameter',
+    },
+    {
+      // ConfigValidationError message must not expose env var names or CA file paths
+      err: new ConfigValidationError('Missing DB_CENTRAL_PASSWORD at C:\\secret\\ca.pem'),
+      expectedStatus: 400,
+      expectedCode: 'VALIDATION_ERROR',
+      expectedMessage: 'Invalid application configuration parameter',
+    },
+    {
+      // Trusted factory rejects internal Error objects / multiline stack text while preserving public strings
+      err: badRequest(new Error('leaked exception password=secret')),
+      expectedStatus: 400,
+      expectedCode: 'BAD_REQUEST',
+      expectedMessage: 'Invalid request',
+    },
+    {
+      err: badRequest('Invalid "limit"\nSQL leaked'),
+      expectedStatus: 400,
+      expectedCode: 'BAD_REQUEST',
+      expectedMessage: 'Invalid request',
+    },
+    {
+      // Untrusted HttpError: strips sensitive message, unallowlisted code, and non-allowlisted details
+      err: new HttpError(400, 'SPOOFED_INTERNAL_CODE', 'Sensitive DB host 10.20.200.247 secret-xyz', {
+        nodeId: 'odd',
+        endpoint: '/evil/leak',
+        module: 'hacked',
+        secretToken: 'leaked-token-123',
+        stackTrace: 'secret stack',
+        limit: 25,
+      }),
+      expectedStatus: 400,
+      expectedCode: 'INTERNAL_SERVER_ERROR',
+      expectedMessage: 'Invalid request',
+      expectedDetails: {
+        nodeId: 'odd',
+      },
+    },
+    {
+      // Adversarial DatabaseError: strips spoofed nodeKey/code/outcomes and arbitrary fields
+      err: new DatabaseError('Internal SQL password=leaked', {
+        nodeKey: '10.20.200.247',
+        code: 'SELECT * FROM Orders',
+        outcome: 'SPOOFED_OUTCOME',
+        outerOutcome: 'LEAKED_OUTER',
+        rollbackConfirmed: 'not-a-boolean',
+        isConnectionError: true,
+        sqlQuery: 'SELECT * FROM Orders',
+      }),
+      expectedStatus: 503,
+      expectedCode: 'DB_UNAVAILABLE',
+      expectedDetails: {
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: false,
+      },
+    },
+    {
       err: new Error('SELECT * FROM Orders WHERE password="http-unit-secret-central"'),
       expectedStatus: 500,
       expectedCode: 'INTERNAL_SERVER_ERROR',
@@ -280,10 +516,63 @@ test('app factory error mapper: distinguishes DB error categories and suppresses
     const mapped = mapToHttpError(item.err);
     assert.equal(mapped.status, item.expectedStatus);
     assert.equal(mapped.code, item.expectedCode);
+    if (item.expectedMessage) {
+      assert.equal(mapped.message, item.expectedMessage);
+    }
+    if ('expectedDetails' in item) {
+      assert.deepEqual(mapped.details, item.expectedDetails);
+    }
     const json = JSON.stringify(mapped.toResponseBody());
     assert.equal(json.includes('http-unit-secret'), false);
     assert.equal(json.includes('SELECT * FROM'), false);
+    assert.equal(json.includes('10.20.200.247'), false);
+    assert.equal(json.includes('leaked-token-123'), false);
+    assert.equal(json.includes('SPOOFED_'), false);
     assert.equal(json.includes('Error:'), false);
+  }
+
+  // Verify error middleware delegates to Express default handler when headers are already sent
+  const customApp = require('express')();
+  let nextSpyCalledWith = null;
+  const baseApp = createApp({ config: cfg, poolManager });
+  const errorMiddleware = baseApp.router
+    ? baseApp.router.stack.at(-1).handle
+    : baseApp._router.stack.at(-1).handle;
+
+  customApp.get('/stream-fail', (req, res, next) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.write('partial-chunk');
+    next(new Error('Post-header failure secret-xyz'));
+  });
+  customApp.use((err, req, res, next) => {
+    errorMiddleware(err, req, res, (delegatedErr) => {
+      nextSpyCalledWith = delegatedErr;
+      next(delegatedErr);
+    });
+  });
+
+  const customServer = http.createServer(customApp);
+  await new Promise((resolve) => customServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const addr = customServer.address();
+    const received = await new Promise((resolve) => {
+      const req = http.get(`http://${addr.address}:${addr.port}/stream-fail`, (res) => {
+        let data = '';
+        res.on('data', (chunk) => {
+          data += chunk.toString();
+        });
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, data }));
+        res.on('close', () => resolve({ status: res.statusCode, headers: res.headers, data }));
+        res.on('error', () => resolve({ status: res.statusCode, headers: res.headers, data }));
+      });
+      req.on('error', () => resolve({ status: null, headers: {}, data: '' }));
+    });
+    assert.ok(nextSpyCalledWith instanceof Error);
+    assert.equal(received.headers['content-type'], 'text/plain');
+    assert.equal(received.data.includes('secret-xyz'), false);
+    assert.equal(received.data.includes('INTERNAL_SERVER_ERROR'), false);
+  } finally {
+    await new Promise((resolve) => customServer.close(resolve));
   }
 
   // Exercise real HTTP error serialization using injected provisional service
@@ -322,7 +611,7 @@ test('HTTP server: handles port conflicts cleanly, closes HTTP before DB pools, 
   const runtimeA = await startServer({ config: makeTestConfig(), poolManager: pmA, port: 0 });
 
   try {
-    // 1. Port conflict produces sanitized EADDRINUSE error
+    // 1. Port conflict preserves caller ownership when poolManager is injected
     const pmConflict = createTrackingPoolManager();
     await assert.rejects(
       () =>
@@ -335,6 +624,20 @@ test('HTTP server: handles port conflicts cleanly, closes HTTP before DB pools, 
         err.message.includes(String(runtimeA.address.port)) &&
         !err.message.includes('http-unit-secret')
     );
+    assert.equal(pmConflict.getCloseCalls(), 0);
+
+    // 1b. Startup failure cleans up internally owned pools when no poolManager is injected
+    await closeAllPools();
+    const ownedPoolManager = initPools(makeTestConfig());
+    assert.equal(ownedPoolManager.isClosed(), false);
+    await assert.rejects(
+      () =>
+        startServer({
+          config: makeTestConfig({ APP_PORT: String(runtimeA.address.port) }),
+        }),
+      (err) => err.code === 'EADDRINUSE'
+    );
+    assert.equal(ownedPoolManager.isClosed(), true);
 
     // 2. Orderly shutdown: HTTP stops listening before pools close; repeated calls are idempotent
     const originalClose = runtimeA.server.close.bind(runtimeA.server);
@@ -464,4 +767,60 @@ test('HTTP server CLI: boots with valid external env despite unreachable DBs and
       }
     });
   });
+});
+
+test('HTTP server signal handler lifecycle: captures pre-readiness signals and enforces exit code', async () => {
+  // 1. Pre-readiness signal deferred until runtime is set, then shuts down and exits 0
+  {
+    const proc = new EventEmitter();
+    let runtime = null;
+    const exitCodes = [];
+    const logs = [];
+    const handlers = installSignalHandlers({
+      getRuntime: () => runtime,
+      proc,
+      logger: { log: (m) => logs.push(m), error: (m) => logs.push(m) },
+      exit: (code) => exitCodes.push(code),
+    });
+
+    proc.emit('SIGINT');
+    assert.equal(handlers.hasPendingSignal(), 'SIGINT');
+    assert.deepEqual(exitCodes, []);
+
+    let shutdownCalled = 0;
+    runtime = {
+      async shutdown() {
+        shutdownCalled += 1;
+      },
+    };
+    handlers.onSignal(handlers.hasPendingSignal());
+    await new Promise((r) => setImmediate(r));
+    assert.equal(shutdownCalled, 1);
+    assert.deepEqual(exitCodes, [0]);
+  }
+
+  // 2. Shutdown deadline exceeded triggers non-zero exit(1) without leaking internals
+  {
+    const proc = new EventEmitter();
+    const exitCodes = [];
+    const errors = [];
+    const timeoutErr = new Error('Shutdown timed out');
+    timeoutErr.code = 'SHUTDOWN_TIMEOUT';
+
+    installSignalHandlers({
+      getRuntime: () => ({
+        async shutdown() {
+          throw timeoutErr;
+        },
+      }),
+      proc,
+      logger: { log: () => {}, error: (m) => errors.push(m) },
+      exit: (code) => exitCodes.push(code),
+    });
+
+    proc.emit('SIGTERM');
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(exitCodes, [1]);
+    assert.match(errors[0], /Shutdown error: Shutdown timed out/);
+  }
 });

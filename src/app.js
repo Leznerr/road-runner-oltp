@@ -42,14 +42,15 @@ function createApp({ config, poolManager, services = {} } = {}) {
   app.use(createRootRouter({ config, poolManager, services }));
 
   app.use((req, res, next) => {
-    next(notFound(`Route ${req.method} ${req.originalUrl} was not found`));
+    next(notFound('Requested route was not found'));
   });
 
-  app.use((err, req, res, _next) => {
-    const httpErr = mapToHttpError(err);
+  app.use((err, req, res, next) => {
     if (res.headersSent) {
+      next(err);
       return;
     }
+    const httpErr = mapToHttpError(err);
     res.status(httpErr.status).json(httpErr.toResponseBody());
   });
 

@@ -25,7 +25,8 @@ function formatListenError(err, host, port) {
 
 /**
  * Starts the HTTP server with lazy database pool initialization and bounded,
- * idempotent graceful shutdown.
+ * idempotent graceful shutdown. Cleans up internally owned pools on startup failure,
+ * while preserving caller ownership for externally injected pool managers.
  */
 async function startServer(options = {}) {
   const config = options.config || loadConfig();
@@ -36,31 +37,51 @@ async function startServer(options = {}) {
       ? options.shutdownTimeoutMs
       : DEFAULT_SHUTDOWN_TIMEOUT_MS;
 
-  const app = createApp({
-    config,
-    poolManager,
-    services: options.services,
-  });
+  const closeOwnedPools = async () => {
+    if (typeof options.closePools === 'function') {
+      await options.closePools();
+    } else if (usingInjectedPools) {
+      await poolManager.close();
+    } else {
+      await closeAllPools();
+    }
+  };
 
-  const server = http.createServer(app);
-  const host = options.host ?? config.app.host;
-  const port = options.port ?? config.app.port;
+  let server;
+  let app;
 
-  await new Promise((resolve, reject) => {
-    const onError = (err) => {
-      server.removeListener('listening', onListening);
-      const safeErr = new Error(formatListenError(err, host, port));
-      safeErr.code = err && err.code ? err.code : 'SERVER_START_ERROR';
-      reject(safeErr);
-    };
-    const onListening = () => {
-      server.removeListener('error', onError);
-      resolve();
-    };
-    server.once('error', onError);
-    server.once('listening', onListening);
-    server.listen(port, host);
-  });
+  try {
+    app = createApp({
+      config,
+      poolManager,
+      services: options.services,
+    });
+
+    server = http.createServer(app);
+    const host = options.host ?? config.app.host;
+    const port = options.port ?? config.app.port;
+
+    await new Promise((resolve, reject) => {
+      const onError = (err) => {
+        server.removeListener('listening', onListening);
+        const safeErr = new Error(formatListenError(err, host, port));
+        safeErr.code = err && err.code ? err.code : 'SERVER_START_ERROR';
+        reject(safeErr);
+      };
+      const onListening = () => {
+        server.removeListener('error', onError);
+        resolve();
+      };
+      server.once('error', onError);
+      server.once('listening', onListening);
+      server.listen(port, host);
+    });
+  } catch (startupErr) {
+    if (!usingInjectedPools) {
+      await closeOwnedPools().catch(() => {});
+    }
+    throw startupErr;
+  }
 
   let shutdownPromise = null;
 
@@ -93,13 +114,7 @@ async function startServer(options = {}) {
 
       const work = (async () => {
         await closeHttpServer();
-        if (typeof options.closePools === 'function') {
-          await options.closePools();
-        } else if (usingInjectedPools) {
-          await poolManager.close();
-        } else {
-          await closeAllPools();
-        }
+        await closeOwnedPools();
       })();
 
       const deadline = new Promise((_, reject) => {
@@ -124,7 +139,7 @@ async function startServer(options = {}) {
           clearTimeout(timer);
         }
         if (timedOut) {
-          // Ensure pool close rejection cannot surface as an unhandled rejection after deadline.
+          // Ensure post-deadline pool rejection cannot surface as an unhandled rejection.
           work.catch(() => {});
         }
       }
@@ -143,37 +158,76 @@ async function startServer(options = {}) {
   });
 }
 
+/**
+ * Installs SIGINT/SIGTERM handlers that enforce a hard process exit fallback
+ * if graceful shutdown stalls past its bounded deadline.
+ */
+function installSignalHandlers({ getRuntime, proc = process, logger = console, exit = process.exit }) {
+  let pendingSignal = null;
+  let signalHandlingPromise = null;
+
+  const onSignal = (signal) => {
+    if (signalHandlingPromise) {
+      return signalHandlingPromise;
+    }
+
+    const runtime = getRuntime();
+    if (!runtime) {
+      pendingSignal = signal;
+      return null;
+    }
+
+    logger.log(`[road-runner] Received ${signal}; shutting down...`);
+    signalHandlingPromise = runtime
+      .shutdown()
+      .then(() => {
+        exit(0);
+      })
+      .catch((err) => {
+        logger.error(
+          `[road-runner] Shutdown error: ${err && err.message ? err.message : 'Unknown error'}`
+        );
+        exit(1);
+      });
+
+    return signalHandlingPromise;
+  };
+
+  proc.once('SIGINT', () => onSignal('SIGINT'));
+  proc.once('SIGTERM', () => onSignal('SIGTERM'));
+
+  return {
+    onSignal,
+    hasPendingSignal: () => pendingSignal,
+  };
+}
+
 async function main() {
-  let runtime;
+  let runtime = null;
+  const signalState = installSignalHandlers({
+    getRuntime: () => runtime,
+  });
+
   try {
     runtime = await startServer();
   } catch (err) {
-    console.error(`[road-runner] Startup failed: ${err && err.message ? err.message : 'Unknown error'}`);
+    console.error(
+      `[road-runner] Startup failed: ${err && err.message ? err.message : 'Unknown error'}`
+    );
     process.exitCode = 1;
     return;
   }
 
-  const { config, address, shutdown } = runtime;
+  const pendingSignal = signalState.hasPendingSignal();
+  if (pendingSignal) {
+    await signalState.onSignal(pendingSignal);
+    return;
+  }
+
+  const { config, address } = runtime;
   console.log(
     `[road-runner] Node "${config.nodeId}" listening on http://${address.address}:${address.port}`
   );
-
-  const handleSignal = (signal) => {
-    console.log(`[road-runner] Received ${signal}; shutting down...`);
-    shutdown()
-      .then(() => {
-        process.exitCode = 0;
-      })
-      .catch((err) => {
-        console.error(
-          `[road-runner] Shutdown error: ${err && err.message ? err.message : 'Unknown error'}`
-        );
-        process.exitCode = 1;
-      });
-  };
-
-  process.once('SIGINT', () => handleSignal('SIGINT'));
-  process.once('SIGTERM', () => handleSignal('SIGTERM'));
 }
 
 if (require.main === module) {
@@ -183,5 +237,6 @@ if (require.main === module) {
 module.exports = {
   DEFAULT_SHUTDOWN_TIMEOUT_MS,
   formatListenError,
+  installSignalHandlers,
   startServer,
 };

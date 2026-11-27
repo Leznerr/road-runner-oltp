@@ -1,8 +1,8 @@
 'use strict';
 
-const { VALID_NODE_IDS } = require('../config/constants');
 const { validateOrderId } = require('../db');
 const { badRequest, notImplemented } = require('../http/errors');
+const { assertScalarQueryParams, readOptionalScalar } = require('../http/query');
 
 const ORDER_FIELDS = Object.freeze([
   'id',
@@ -14,27 +14,39 @@ const ORDER_FIELDS = Object.freeze([
 
 const ALLOWED_SORT_FIELDS = new Set(ORDER_FIELDS);
 const ALLOWED_SORT_DIRS = new Set(['ASC', 'DESC']);
+const LIST_ORDERS_QUERY_KEYS = new Set([
+  'page',
+  'limit',
+  'sortBy',
+  'sortDir',
+  'userId',
+  'deliveryRiderId',
+  'orderNumber',
+  'dateFrom',
+  'dateTo',
+]);
 const DEFAULT_LIMIT = 25;
 const MAX_LIMIT = 100;
+const MAX_PAGE = 1000;
 
-function parsePositiveInt(raw, fieldName) {
-  const str = String(raw).trim();
-  if (!/^\d+$/.test(str)) {
+function parsePositiveInt(raw, fieldName, maxVal = 2147483647) {
+  if (!/^\d+$/.test(raw)) {
     throw badRequest(`Invalid "${fieldName}": expected a positive integer`);
   }
-  const num = Number.parseInt(str, 10);
-  if (!Number.isSafeInteger(num) || num < 1 || num > 2147483647) {
-    throw badRequest(`Invalid "${fieldName}": out of allowed INT range`);
+  const num = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(num) || num < 1 || num > maxVal) {
+    throw badRequest(
+      `Invalid "${fieldName}": expected integer between 1 and ${maxVal}`
+    );
   }
   return num;
 }
 
 function parseIsoDate(raw, fieldName) {
-  const str = String(raw).trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
     throw badRequest(`Invalid "${fieldName}": expected YYYY-MM-DD date string`);
   }
-  const [y, m, d] = str.split('-').map((n) => Number.parseInt(n, 10));
+  const [y, m, d] = raw.split('-').map((n) => Number.parseInt(n, 10));
   const check = new Date(Date.UTC(y, m - 1, d));
   if (
     check.getUTCFullYear() !== y ||
@@ -43,88 +55,60 @@ function parseIsoDate(raw, fieldName) {
   ) {
     throw badRequest(`Invalid "${fieldName}": non-existent calendar date`);
   }
-  return str;
+  return raw;
 }
 
 /**
  * Validates and normalizes provisional GET /api/orders query parameters.
+ * Preserves location and fragmentation transparency: normal searches do not
+ * accept physical database node selectors.
  */
 function parseListOrdersQuery(query = {}) {
-  let node = null;
-  if (query.node !== undefined && String(query.node).trim() !== '') {
-    const candidate = String(query.node).trim();
-    if (!VALID_NODE_IDS.includes(candidate)) {
-      throw badRequest(
-        `Invalid "node": expected one of [${VALID_NODE_IDS.join(', ')}]`
-      );
-    }
-    node = candidate;
-  }
+  assertScalarQueryParams(query, LIST_ORDERS_QUERY_KEYS);
 
-  const page =
-    query.page !== undefined && String(query.page).trim() !== ''
-      ? parsePositiveInt(query.page, 'page')
-      : 1;
+  const rawPage = readOptionalScalar(query, 'page', LIST_ORDERS_QUERY_KEYS);
+  const page = rawPage !== null ? parsePositiveInt(rawPage, 'page', MAX_PAGE) : 1;
 
-  let limit = DEFAULT_LIMIT;
-  if (query.limit !== undefined && String(query.limit).trim() !== '') {
-    const parsedLimit = parsePositiveInt(query.limit, 'limit');
-    if (parsedLimit > MAX_LIMIT) {
-      throw badRequest(`Invalid "limit": maximum allowed page size is ${MAX_LIMIT}`);
-    }
-    limit = parsedLimit;
-  }
+  const rawLimit = readOptionalScalar(query, 'limit', LIST_ORDERS_QUERY_KEYS);
+  const limit = rawLimit !== null ? parsePositiveInt(rawLimit, 'limit', MAX_LIMIT) : DEFAULT_LIMIT;
 
-  const sortBy =
-    query.sortBy !== undefined && String(query.sortBy).trim() !== ''
-      ? String(query.sortBy).trim()
-      : 'id';
+  const rawSortBy = readOptionalScalar(query, 'sortBy', LIST_ORDERS_QUERY_KEYS);
+  const sortBy = rawSortBy !== null ? rawSortBy : 'id';
   if (!ALLOWED_SORT_FIELDS.has(sortBy)) {
     throw badRequest(
       `Invalid "sortBy": expected one of [${ORDER_FIELDS.join(', ')}]`
     );
   }
 
-  const sortDir =
-    query.sortDir !== undefined && String(query.sortDir).trim() !== ''
-      ? String(query.sortDir).trim().toUpperCase()
-      : 'ASC';
+  const rawSortDir = readOptionalScalar(query, 'sortDir', LIST_ORDERS_QUERY_KEYS);
+  const sortDir = rawSortDir !== null ? rawSortDir.toUpperCase() : 'ASC';
   if (!ALLOWED_SORT_DIRS.has(sortDir)) {
     throw badRequest('Invalid "sortDir": expected ASC or DESC');
   }
 
-  const userId =
-    query.userId !== undefined && String(query.userId).trim() !== ''
-      ? parsePositiveInt(query.userId, 'userId')
-      : null;
+  const rawUserId = readOptionalScalar(query, 'userId', LIST_ORDERS_QUERY_KEYS);
+  const userId = rawUserId !== null ? parsePositiveInt(rawUserId, 'userId') : null;
 
+  const rawRiderId = readOptionalScalar(query, 'deliveryRiderId', LIST_ORDERS_QUERY_KEYS);
   const deliveryRiderId =
-    query.deliveryRiderId !== undefined && String(query.deliveryRiderId).trim() !== ''
-      ? parsePositiveInt(query.deliveryRiderId, 'deliveryRiderId')
-      : null;
+    rawRiderId !== null ? parsePositiveInt(rawRiderId, 'deliveryRiderId') : null;
 
-  const orderNumber =
-    query.orderNumber !== undefined && String(query.orderNumber).trim() !== ''
-      ? String(query.orderNumber).trim()
-      : null;
+  const orderNumber = readOptionalScalar(query, 'orderNumber', LIST_ORDERS_QUERY_KEYS);
   if (orderNumber !== null && orderNumber.length > 50) {
     throw badRequest('Invalid "orderNumber": exceeds maximum length of 50 characters');
   }
 
-  const dateFrom =
-    query.dateFrom !== undefined && String(query.dateFrom).trim() !== ''
-      ? parseIsoDate(query.dateFrom, 'dateFrom')
-      : null;
-  const dateTo =
-    query.dateTo !== undefined && String(query.dateTo).trim() !== ''
-      ? parseIsoDate(query.dateTo, 'dateTo')
-      : null;
+  const rawDateFrom = readOptionalScalar(query, 'dateFrom', LIST_ORDERS_QUERY_KEYS);
+  const dateFrom = rawDateFrom !== null ? parseIsoDate(rawDateFrom, 'dateFrom') : null;
+
+  const rawDateTo = readOptionalScalar(query, 'dateTo', LIST_ORDERS_QUERY_KEYS);
+  const dateTo = rawDateTo !== null ? parseIsoDate(rawDateTo, 'dateTo') : null;
+
   if (dateFrom && dateTo && dateFrom > dateTo) {
     throw badRequest('Invalid date range: "dateFrom" must not exceed "dateTo"');
   }
 
   return Object.freeze({
-    node,
     page,
     limit,
     sortBy,
@@ -138,11 +122,10 @@ function parseListOrdersQuery(query = {}) {
 }
 
 function parseOrderIdParam(rawId) {
-  const str = String(rawId || '').trim();
-  if (!/^\d+$/.test(str)) {
+  if (typeof rawId !== 'string' || !/^\d+$/.test(rawId.trim())) {
     throw badRequest('Invalid order ID parameter: expected positive integer');
   }
-  return validateOrderId(Number.parseInt(str, 10));
+  return validateOrderId(Number.parseInt(rawId.trim(), 10));
 }
 
 /**
@@ -202,6 +185,7 @@ module.exports = {
   ORDER_FIELDS,
   DEFAULT_LIMIT,
   MAX_LIMIT,
+  MAX_PAGE,
   parseListOrdersQuery,
   parseOrderIdParam,
   createOrderService,

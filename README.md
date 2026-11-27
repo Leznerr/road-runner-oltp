@@ -84,14 +84,16 @@ All unimplemented endpoints currently return **`501 Not Implemented`** with `{ "
 | Method | Endpoint | Intended Responsibility | Provisional Inputs / Notes | Status Codes |
 |---|---|---|---|---|
 | `GET` | `/health` | Application & per-node DB health | Requires explicit per-pool acquisition & probe deadlines before enabling live checks | `501` *(planned `200`, `503`)* |
-| `GET` | `/api/orders` | List, search, sort & paginate `Orders` | Query: `node` (`central\|odd\|even`), `page` (`>=1`), `limit` (`1..100`, default `25`), `sortBy` (canonical fields), `sortDir` (`ASC\|DESC`), `orderNumber`, `userId`, `deliveryRiderId`, `dateFrom`/`dateTo` (`YYYY-MM-DD`) | `400`, `501` *(planned `200`, `503`)* |
+| `GET` | `/api/orders` | List, search, sort & paginate `Orders` | Query: `page` (`1..1000`, default `1`), `limit` (`1..100`, default `25`), `sortBy` (canonical fields), `sortDir` (`ASC\|DESC`), `orderNumber`, `userId`, `deliveryRiderId`, `dateFrom`/`dateTo` (`YYYY-MM-DD`). Fragment/node routing stays behind the service boundary (location transparency). | `400`, `501` *(planned `200`, `503`)* |
 | `GET` | `/api/orders/:id` | Retrieve single order by `id` | Path param `:id` (`1..2147483647`); preserves `deliveryDate` as `YYYY-MM-DD` | `400`, `501` *(planned `200`, `404`, `503`)* |
 | `GET` | `/api/reports` | Operational `text/plain` reports | Query: `type` (`summary\|integrity\|delivery`, default `summary`) | `400`, `501` *(planned `200`, `503`)* |
 | `POST` | `/api/orders` | Create new order | JSON body (`<=64kb`); awaits global ID allocation & write coordination | `400`, `413`, `501` *(planned `201`, `503`)* |
 | `PATCH` | `/api/orders/:id` | Update existing order | Path param `:id`, JSON body (`<=64kb`); awaits concurrency & replication protocols | `400`, `413`, `501` *(planned `200`, `404`, `503`)* |
 | `DELETE` | `/api/orders/:id` | Delete existing order | Path param `:id`; awaits concurrency & replication protocols | `400`, `501` *(planned `200`, `404`, `503`)* |
 
-Invalid JSON returns `400 MALFORMED_JSON`, oversized bodies (`>64kb`) return `413 PAYLOAD_TOO_LARGE`, and unknown routes return `404 NOT_FOUND`.
+Repeated or nested query parameters (such as `?orderNumber=a&orderNumber=b` or `?limit[x]=1`) return `400 BAD_REQUEST`. Invalid JSON returns `400 MALFORMED_JSON`, oversized bodies (`>64kb`) return `413 PAYLOAD_TOO_LARGE`, and unknown routes return `404 NOT_FOUND` without reflecting arbitrary request URLs or internal error metadata. Public error responses only expose allowlisted metadata fields.
+
+> **Signal Handling Note:** `SIGINT` and `SIGTERM` handlers are registered prior to announcing HTTP readiness and enforce a bounded 5,000 ms graceful shutdown deadline (`DEFAULT_SHUTDOWN_TIMEOUT_MS`, configurable programmatically via `startServer({ shutdownTimeoutMs })`). On Linux/POSIX, both signals trigger graceful JS shutdown handlers; on Windows, `SIGTERM` sent externally terminates the process directly at the OS level rather than firing JS signal listeners.
 
 ---
 

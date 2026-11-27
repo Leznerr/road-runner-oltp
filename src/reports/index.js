@@ -1,14 +1,15 @@
 'use strict';
 
 const { badRequest, notImplemented } = require('../http/errors');
+const { assertScalarQueryParams, readOptionalScalar } = require('../http/query');
 
 const ALLOWED_REPORT_TYPES = Object.freeze(['summary', 'integrity', 'delivery']);
+const REPORT_QUERY_KEYS = new Set(['type']);
 
 function parseReportQuery(query = {}) {
-  const type =
-    query.type !== undefined && String(query.type).trim() !== ''
-      ? String(query.type).trim()
-      : 'summary';
+  assertScalarQueryParams(query, REPORT_QUERY_KEYS);
+  const rawType = readOptionalScalar(query, 'type', REPORT_QUERY_KEYS);
+  const type = rawType !== null ? rawType : 'summary';
   if (!ALLOWED_REPORT_TYPES.includes(type)) {
     throw badRequest(
       `Invalid "type": expected one of [${ALLOWED_REPORT_TYPES.join(', ')}]`
