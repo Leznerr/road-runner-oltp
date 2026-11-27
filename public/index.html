@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Road Runner distributed order operations console.">
+  <title>Road Runner | Distributed order operations</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <script src="/js/theme.js"></script>
+  <link rel="stylesheet" href="/css/styles.css">
+  <script type="module" src="/js/app.mjs"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="sidebar-heading">
+        <a class="brand" href="#overview">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="/assets/road-runner.svg#bird"></use></svg>
+          <span>Road Runner<small>Distributed order operations</small></span>
+        </a>
+        <button class="button menu-button" type="button" aria-controls="navigation" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#menu"></use></svg> Menu
+        </button>
+      </div>
+      <nav id="navigation" class="sidebar-nav" aria-label="Main navigation">
+        <div class="nav-group">
+          <p>Workspace</p>
+          <ul>
+            <li><a href="#overview" aria-current="page"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#overview"></use></svg> Overview</a></li>
+            <li><a href="#orders"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#orders"></use></svg> Orders</a></li>
+            <li><a href="#reports"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#reports"></use></svg> Reports</a></li>
+          </ul>
+        </div>
+        <div class="nav-group">
+          <p>Distributed system</p>
+          <ul>
+            <li><a href="#node-status"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#nodes"></use></svg> Node Status</a></li>
+            <li><a href="#concurrency"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#concurrency"></use></svg> Concurrency</a></li>
+            <li><a href="#replication"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#replication"></use></svg> Replication</a></li>
+            <li><a href="#recovery"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#recovery"></use></svg> Recovery</a></li>
+          </ul>
+        </div>
+      </nav>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <span id="section-name">Workspace</span><span class="crumb-divider" aria-hidden="true">/</span><span id="page-name" aria-current="page">Overview</span>
+        </nav>
+        <button id="theme-toggle" class="button theme-button" type="button" aria-pressed="false" hidden>
+          <svg class="icon theme-moon" aria-hidden="true"><use href="/assets/interface.svg#moon"></use></svg>
+          <svg class="icon theme-sun" aria-hidden="true"><use href="/assets/interface.svg#sun"></use></svg>
+          Dark mode
+        </button>
+      </header>
+      <main id="main-content" class="content" tabindex="-1">
+        <noscript><p class="notice">Enable JavaScript to open the workspaces and request data.</p></noscript>
+
+        <section data-view="overview" data-section="Workspace" aria-labelledby="overview-heading">
+          <header class="overview-intro panel">
+            <div class="overview-copy">
+              <h1 id="overview-heading" tabindex="-1">Road Runner</h1>
+              <p class="overview-descriptor">Distributed order operations</p>
+              <p class="overview-description">Find delivery orders, generate operational reports, and inspect how orders are placed across the database nodes.</p>
+              <a class="button primary-button" href="#orders">View Orders <svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#arrow"></use></svg></a>
+            </div>
+            <div class="overview-graphic">
+              <svg class="route-graphic" viewBox="0 0 320 244" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <use href="/assets/interface.svg#route"></use>
+                <use class="road-markings" href="/assets/interface.svg#route-markings"></use>
+              </svg>
+              <svg class="overview-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="/assets/road-runner.svg#bird"></use></svg>
+              <button id="runner-replay" class="button runner-replay" type="button" hidden>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path class="runner-play" d="m9 5 11 7-11 7z"></path>
+                  <rect class="runner-stop" x="6" y="6" width="12" height="12" rx="1.5"></rect>
+                </svg>
+                <span>Replay run</span>
+              </button>
+            </div>
+          </header>
+
+          <div class="overview-grid">
+            <section class="panel" aria-labelledby="shortcuts-heading">
+              <header class="panel-header"><h2 id="shortcuts-heading">Operations shortcuts</h2></header>
+              <ul class="shortcut-list">
+                <li><a href="#reports"><span class="shortcut-icon"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#reports"></use></svg></span><span><strong>Generate reports</strong><small>Request a summary, integrity, or delivery report.</small></span><svg class="icon shortcut-arrow" aria-hidden="true"><use href="/assets/interface.svg#arrow"></use></svg></a></li>
+                <li><a href="#node-status"><span class="shortcut-icon"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#nodes"></use></svg></span><span><strong>Inspect node status</strong><small>Review data placement and check for health information.</small></span><svg class="icon shortcut-arrow" aria-hidden="true"><use href="/assets/interface.svg#arrow"></use></svg></a></li>
+              </ul>
+            </section>
+            <section class="panel" aria-labelledby="placement-heading">
+              <header class="panel-header"><h2 id="placement-heading">Configured order placement</h2></header>
+              <dl class="placement-summary">
+                <div><dt>Central database</dt><dd>All orders</dd></div>
+                <div><dt>Odd-ID fragment</dt><dd>Odd order IDs</dd></div>
+                <div><dt>Even-ID fragment</dt><dd>Even order IDs</dd></div>
+              </dl>
+            </section>
+          </div>
+        </section>
+
+        <section data-view="orders" data-section="Workspace" data-title="Orders" aria-labelledby="orders-heading" hidden>
+          <header class="page-heading">
+            <div><h1 id="orders-heading" tabindex="-1">Orders</h1><p>Find orders by order number, customer, rider, or delivery date.</p></div>
+          </header>
+          <form id="order-search" class="panel search-panel" novalidate aria-labelledby="order-filters-heading">
+            <header class="panel-header"><h2 id="order-filters-heading">Search filters</h2></header>
+            <div class="filter-grid">
+              <label class="field" for="order-number">Order number<input id="order-number" name="orderNumber" type="text" maxlength="50" spellcheck="false"></label>
+              <label class="field" for="customer-id">Customer ID<input id="customer-id" name="userId" type="text" inputmode="numeric" spellcheck="false"></label>
+              <label class="field" for="rider-id">Delivery rider ID<input id="rider-id" name="deliveryRiderId" type="text" inputmode="numeric" spellcheck="false"></label>
+              <fieldset class="date-range">
+                <legend>Delivery date</legend>
+                <div class="date-fields">
+                  <label class="field" for="date-from">From<input id="date-from" name="dateFrom" type="date" min="0100-01-01" max="9999-12-31"></label>
+                  <label class="field" for="date-to">To<input id="date-to" name="dateTo" type="date" min="0100-01-01" max="9999-12-31"></label>
+                </div>
+              </fieldset>
+            </div>
+            <div class="search-footer">
+              <div class="sort-fields">
+                <label class="field" for="sort-by">Sort by
+                  <select id="sort-by" name="sortBy"><option value="id">ID</option><option value="orderNumber">Order number</option><option value="userId">Customer ID</option><option value="deliveryDate">Delivery date</option><option value="deliveryRiderId">Delivery rider ID</option></select>
+                </label>
+                <label class="field" for="sort-dir">Direction
+                  <select id="sort-dir" name="sortDir"><option value="ASC">Ascending</option><option value="DESC">Descending</option></select>
+                </label>
+                <label class="field" for="order-limit">Rows per page
+                  <select id="order-limit" name="limit"><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
+                </label>
+              </div>
+              <div class="button-group">
+                <button id="clear-filters" class="button" type="button">Clear Filters</button>
+                <button id="search-orders" class="button primary-button" type="submit"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#search"></use></svg> Search Orders</button>
+              </div>
+            </div>
+            <p id="order-validation" class="form-error" role="alert" hidden></p>
+          </form>
+          <section class="panel results-panel" aria-labelledby="order-results-heading">
+            <header class="panel-header">
+              <h2 id="order-results-heading">Order results</h2>
+              <p id="table-hint" class="table-hint" hidden>Scroll the table to see all columns.</p>
+            </header>
+            <div class="table-scroll" role="region" aria-label="Order results table">
+              <table>
+                <thead><tr><th scope="col" data-column="id" class="numeric">ID</th><th scope="col" data-column="orderNumber">Order Number</th><th scope="col" data-column="userId" class="numeric">Customer ID</th><th scope="col" data-column="deliveryDate">Delivery Date</th><th scope="col" data-column="deliveryRiderId" class="numeric">Delivery Rider ID</th></tr></thead>
+                <tbody id="order-rows"></tbody>
+              </table>
+            </div>
+            <div id="order-status" class="state" role="status" aria-atomic="true"><strong>Ready to search</strong><p>Enter filters or search across all orders.</p></div>
+            <footer class="results-footer">
+              <span id="page-status">No page loaded</span>
+              <div class="button-group">
+                <button id="previous-page" class="button" type="button" aria-disabled="true">Previous</button>
+                <button id="next-page" class="button" type="button" aria-disabled="true">Next</button>
+              </div>
+            </footer>
+          </section>
+          <section id="order-detail" class="panel detail-panel" aria-labelledby="detail-heading" hidden>
+            <header class="panel-header"><h2 id="detail-heading" tabindex="-1">Order details</h2><button id="close-detail" class="button" type="button">Close details</button></header>
+            <div id="detail-status" class="state" role="status" aria-atomic="true"><strong></strong><p></p></div>
+            <dl id="detail-fields" class="placement-summary" hidden></dl>
+            <div class="detail-actions button-group">
+              <button class="button" type="button" disabled aria-describedby="write-note">Edit order</button>
+              <button class="button" type="button" disabled aria-describedby="write-note">Delete order</button>
+            </div>
+          </section>
+          <div class="workspace-note">
+            <button class="button" type="button" disabled aria-describedby="write-note"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#plus"></use></svg> Add order</button>
+            <p id="write-note">Adding, editing, and deleting orders require distributed write coordination.</p>
+          </div>
+        </section>
+
+        <section data-view="reports" data-section="Workspace" data-title="Reports" aria-labelledby="reports-heading" hidden>
+          <header class="page-heading"><div><h1 id="reports-heading" tabindex="-1">Reports</h1><p>Request an operational report and read its text output.</p></div></header>
+          <form id="report-form" class="panel report-form" aria-labelledby="report-options-heading">
+            <header class="panel-header"><h2 id="report-options-heading">Report options</h2></header>
+            <div class="report-controls">
+              <label class="field" for="report-type">Report type<select id="report-type" name="type"><option value="summary">Summary</option><option value="integrity">Integrity</option><option value="delivery">Delivery</option></select></label>
+              <button class="button primary-button" type="submit"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#reports"></use></svg> Generate Report</button>
+            </div>
+          </form>
+          <section class="panel report-output" aria-labelledby="report-output-heading">
+            <header class="panel-header"><h2 id="report-output-heading">Report output</h2></header>
+            <div id="report-status" class="state" role="status" aria-atomic="true"><strong>No report generated</strong><p>Select a report type and choose Generate Report.</p></div>
+            <pre id="report-text" hidden></pre>
+          </section>
+        </section>
+
+        <section data-view="node-status" data-section="Distributed system" data-title="Node Status" aria-labelledby="node-heading" hidden>
+          <header class="page-heading">
+            <div><h1 id="node-heading" tabindex="-1">Node Status</h1><p>Review configured order placement and check database availability.</p></div>
+            <button id="refresh-health" class="button" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#refresh"></use></svg> Refresh Status</button>
+          </header>
+          <section class="panel health-panel" aria-labelledby="health-heading">
+            <header class="panel-header"><h2 id="health-heading">Database health</h2></header>
+            <div id="health-status" class="state" role="status" aria-atomic="true"><strong>Database health unverified</strong><p>Choose Refresh Status to check for health information.</p></div>
+            <div id="health-observation" hidden>
+              <dl class="placement-summary health-observation">
+                <div><dt>Application node</dt><dd id="health-application"></dd></div>
+                <div><dt>Last completed check</dt><dd><time id="health-time"></time></dd></div>
+                <div><dt>Central database</dt><dd data-health-node="central"></dd></div>
+                <div><dt>Odd-ID fragment</dt><dd data-health-node="odd"></dd></div>
+                <div><dt>Even-ID fragment</dt><dd data-health-node="even"></dd></div>
+              </dl>
+            </div>
+            <p class="health-scope">Checks verify authenticated query connectivity from this application node. They do not verify data consistency, replication, or write availability.</p>
+          </section>
+          <section class="panel topology-panel" aria-labelledby="topology-heading">
+            <header class="panel-header"><h2 id="topology-heading">Configured topology</h2></header>
+            <p class="topology-note">Placement roles describe where order IDs belong.</p>
+            <ul class="topology-list">
+              <li class="topology-central"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#database"></use></svg><div><h3>Central database</h3><p>Contains the full Orders dataset.</p></div></li>
+              <li class="topology-odd"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#database"></use></svg><div><h3>Odd-ID fragment</h3><p>Stores orders with odd IDs.</p></div></li>
+              <li class="topology-even"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#database"></use></svg><div><h3>Even-ID fragment</h3><p>Stores orders with even IDs.</p></div></li>
+            </ul>
+          </section>
+        </section>
+
+        <section data-view="concurrency" data-section="Distributed system" data-title="Concurrency" aria-labelledby="concurrency-heading" hidden>
+          <header class="page-heading"><div><h1 id="concurrency-heading" tabindex="-1">Concurrency</h1><p>Coordination of concurrent requests across the database nodes.</p></div></header>
+          <div class="panel state" data-tone="unavailable"><strong>Distributed concurrency is not implemented</strong><p>Transaction activity will be available when distributed coordination is integrated.</p></div>
+        </section>
+
+        <section data-view="replication" data-section="Distributed system" data-title="Replication" aria-labelledby="replication-heading" hidden>
+          <header class="page-heading"><div><h1 id="replication-heading" tabindex="-1">Replication</h1><p>Propagation of order changes across database nodes.</p></div></header>
+          <div class="panel state" data-tone="unavailable"><strong>Replication is not implemented</strong><p>Replication progress will be available when change propagation is integrated.</p></div>
+        </section>
+
+        <section data-view="recovery" data-section="Distributed system" data-title="Recovery" aria-labelledby="recovery-heading" hidden>
+          <header class="page-heading"><div><h1 id="recovery-heading" tabindex="-1">Recovery</h1><p>Restoration of order operations after a failure.</p></div></header>
+          <div class="panel state" data-tone="unavailable"><strong>Crash recovery is not implemented</strong><p>Recovery activity will be available when the recovery service is integrated.</p></div>
+        </section>
+
+        <section data-view="not-found" data-title="Page not found" aria-labelledby="not-found-heading" hidden>
+          <header class="page-heading"><div><h1 id="not-found-heading" tabindex="-1">Page not found</h1><p>This link does not match a Road Runner workspace.</p></div></header>
+          <a class="button primary-button" href="#overview">Back to Overview</a>
+        </section>
+      </main>
+    </div>
+  </div>
+  <template id="runner-parts">
+    <svg viewBox="0 0 32 32">
+      <g transform="translate(1 1) scale(.9375)">
+        <use class="runner-amber" data-joint="speed" href="/assets/road-runner.svg#speed"></use>
+        <g class="runner-blue" data-joint="body">
+          <g data-joint="rearLeg">
+            <use href="/assets/road-runner.svg#rear-thigh"></use>
+            <g data-joint="rearKnee"><use href="/assets/road-runner.svg#rear-shin"></use></g>
+          </g>
+          <g data-joint="frontLeg">
+            <use href="/assets/road-runner.svg#front-thigh"></use>
+            <g data-joint="frontKnee"><use href="/assets/road-runner.svg#front-shin"></use></g>
+          </g>
+          <g data-joint="tail"><use href="/assets/road-runner.svg#tail"></use></g>
+          <use href="/assets/road-runner.svg#body"></use>
+          <use href="/assets/road-runner.svg#neck"></use>
+          <g data-joint="head">
+            <g data-joint="crest"><use href="/assets/road-runner.svg#crest"></use></g>
+            <use href="/assets/road-runner.svg#head"></use>
+            <use class="runner-amber" href="/assets/road-runner.svg#beak"></use>
+            <use class="runner-eye" href="/assets/road-runner.svg#eye"></use>
+          </g>
+        </g>
+      </g>
+    </svg>
+  </template>
+</body>
+</html>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Adapted from Road Runner OLAP at 14d32c1. See LICENSE-ROAD-RUNNER.txt. -->
+  <defs>
+    <path id="tail" d="M11.5 16.2 1.8 9.6l1.4 3.6 7.4 6.2Z" fill="currentColor"/>
+    <path id="body" d="M10 18.6c1.3-4.6 7.7-6.3 11.7-4.3 2.4 1.2 2 4.4-1.3 5.6-3.4 1.3-8.8 1.6-10.4-1.3Z" fill="currentColor"/>
+    <path id="neck" d="m18.7 15.6 3.5-6.4 3.6 1.4-3.9 6.4Z" fill="currentColor"/>
+    <circle id="head" cx="24.2" cy="9.6" r="2.9" fill="currentColor"/>
+    <path id="crest" d="M25 7c-1.9-2.4-4.4-3.5-6.8-3.3 1.8 1.1 3 2.7 3.8 4.5Z" fill="currentColor"/>
+    <path id="beak" d="m26.8 8.9 4.4 1.2-4.3 1.3Z" fill="currentColor"/>
+    <circle id="eye" cx="24.9" cy="9.2" r=".8" fill="currentColor"/>
+    <path id="front-thigh" d="m16.2 20.2 2.6 3.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <path id="front-shin" d="m18.8 23.9-.4 4.1h2.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="rear-thigh" d="m14.4 20.4-2.3 3.3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <path id="rear-shin" d="m12.1 23.7-3.4 1.4-1.3 1.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path id="speed" d="M1 20.5h4.4M2 24h3.2" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>
+  </defs>
+  <symbol id="bird" viewBox="0 0 32 32">
+    <g transform="translate(1 1) scale(.9375)" color="var(--color-brand, #2350c8)">
+      <use href="#speed" color="var(--color-amber, #e99a00)"/>
+      <use href="#rear-thigh"/><use href="#rear-shin"/><use href="#front-thigh"/><use href="#front-shin"/>
+      <use href="#tail"/><use href="#body"/><use href="#neck"/><use href="#crest"/><use href="#head"/>
+      <use href="#beak" color="var(--color-amber, #e99a00)"/>
+      <use href="#eye" color="var(--color-logo-eye, #ffffff)"/>
+    </g>
+  </symbol>
+</svg>

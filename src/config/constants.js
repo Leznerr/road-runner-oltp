@@ -1,0 +1,41 @@
+'use strict';
+
+/**
+ * Valid runtime environments, distributed node identities, and pool bounds.
+ * Kept independent of concurrency, replication, and recovery algorithm settings.
+ */
+const VALID_NODE_ENVS = Object.freeze(['development', 'test', 'production']);
+const VALID_NODE_IDS = Object.freeze(['central', 'odd', 'even']);
+const VALID_TLS_MODES = Object.freeze(['disabled', 'verify_ca', 'verify_identity']);
+
+const DB_NODES = Object.freeze([
+  Object.freeze({ key: 'central', envPrefix: 'DB_CENTRAL' }),
+  Object.freeze({ key: 'odd', envPrefix: 'DB_ODD' }),
+  Object.freeze({ key: 'even', envPrefix: 'DB_EVEN' }),
+]);
+
+const BOUNDS = Object.freeze({
+  PORT_MIN: 1,
+  PORT_MAX: 65535,
+  POOL_LIMIT_MIN: 1,
+  POOL_LIMIT_MAX: 100,
+  QUEUE_LIMIT_MIN: 1,
+  QUEUE_LIMIT_MAX: 500,
+  DEFAULT_QUEUE_LIMIT: 50,
+  CONNECT_TIMEOUT_MIN_MS: 500,
+  CONNECT_TIMEOUT_MAX_MS: 60000,
+  QUERY_TIMEOUT_MIN_MS: 500,
+  QUERY_TIMEOUT_MAX_MS: 300000,
+  DEFAULT_QUERY_TIMEOUT_MS: 10000,
+});
+
+const REDACTED_VALUE = '[REDACTED]';
+
+module.exports = {
+  VALID_NODE_ENVS,
+  VALID_NODE_IDS,
+  VALID_TLS_MODES,
+  DB_NODES,
+  BOUNDS,
+  REDACTED_VALUE,
+};

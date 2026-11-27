@@ -1,0 +1,982 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { EventEmitter } = require('node:events');
+const http = require('node:http');
+const net = require('node:net');
+const path = require('node:path');
+
+const { ConfigValidationError, loadConfig } = require('../src/config');
+const { DatabaseError, TopologyError, initPools, closeAllPools } = require('../src/db');
+const { createApp } = require('../src/app');
+const { HttpError, badRequest, mapToHttpError } = require('../src/http/errors');
+const {
+  SAFE_QUERY_ERROR_MESSAGE,
+  assertScalarQueryParams,
+  readOptionalScalar,
+} = require('../src/http/query');
+const { parseListOrdersQuery } = require('../src/orders');
+const { installSignalHandlers, startServer } = require('../src/server');
+
+async function getUnusedEphemeralPort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+  });
+}
+
+function makeTestConfig(overrides = {}) {
+  return loadConfig({
+    env: {
+      NODE_ENV: 'test',
+      NODE_ID: 'central',
+      APP_HOST: '127.0.0.1',
+      APP_PORT: '3001',
+      DB_POOL_LIMIT: '10',
+      DB_QUEUE_LIMIT: '50',
+      DB_CONNECT_TIMEOUT_MS: '3000',
+      DB_QUERY_TIMEOUT_MS: '10000',
+      DB_CENTRAL_HOST: '127.0.0.1',
+      DB_CENTRAL_PORT: '3311',
+      DB_CENTRAL_NAME: 'roadrunner_central',
+      DB_CENTRAL_USER: 'roadrunner_app',
+      DB_CENTRAL_PASSWORD: 'http-unit-secret-central',
+      DB_CENTRAL_TLS_MODE: 'disabled',
+      DB_CENTRAL_SSL_CA: '',
+      DB_ODD_HOST: '127.0.0.1',
+      DB_ODD_PORT: '3312',
+      DB_ODD_NAME: 'roadrunner_shard_odd',
+      DB_ODD_USER: 'roadrunner_app',
+      DB_ODD_PASSWORD: 'http-unit-secret-odd',
+      DB_ODD_TLS_MODE: 'disabled',
+      DB_ODD_SSL_CA: '',
+      DB_EVEN_HOST: '127.0.0.1',
+      DB_EVEN_PORT: '3313',
+      DB_EVEN_NAME: 'roadrunner_shard_even',
+      DB_EVEN_USER: 'roadrunner_app',
+      DB_EVEN_PASSWORD: 'http-unit-secret-even',
+      DB_EVEN_TLS_MODE: 'disabled',
+      DB_EVEN_SSL_CA: '',
+      ...overrides,
+    },
+  });
+}
+
+function createTrackingPoolManager(options = {}) {
+  const events = [];
+  let dbCallCount = 0;
+  let closeCalls = 0;
+
+  return {
+    events,
+    getDbCallCount: () => dbCallCount,
+    getCloseCalls: () => closeCalls,
+    nodeIds: ['central', 'odd', 'even'],
+    async acquireConnection() {
+      dbCallCount += 1;
+      const err = new Error('Simulated unreachable DB http-unit-secret-central');
+      err.code = 'ECONNREFUSED';
+      throw err;
+    },
+    async execute() {
+      dbCallCount += 1;
+      throw new Error('Unexpected execute call');
+    },
+    async query() {
+      dbCallCount += 1;
+      throw new Error('Unexpected query call');
+    },
+    async close() {
+      closeCalls += 1;
+      events.push('poolsClosed');
+      if (options.hangClose) {
+        await new Promise(() => {});
+      }
+    },
+    isClosed: () => closeCalls > 0,
+  };
+}
+
+test('app factory: validates injected dependencies, skips eager DB calls, and does not listen automatically', () => {
+  const poolManager = createTrackingPoolManager();
+  const cfg = makeTestConfig();
+
+  assert.throws(() => createApp(), TypeError);
+  assert.throws(() => createApp({ config: cfg }), TypeError);
+
+  const app = createApp({ config: cfg, poolManager });
+  assert.equal(typeof app, 'function');
+  assert.equal(poolManager.getDbCallCount(), 0);
+});
+
+test('operations console serves its shell and same-origin assets under the accepted CSP', async () => {
+  const poolManager = createTrackingPoolManager();
+  const runtime = await startServer({ config: makeTestConfig(), poolManager, port: 0 });
+  try {
+    const base = `http://${runtime.address.address}:${runtime.address.port}`;
+    const shell = await fetch(`${base}/`);
+    assert.equal(shell.status, 200);
+    assert.match(shell.headers.get('content-type'), /^text\/html/);
+    const policy = shell.headers.get('content-security-policy');
+    assert.equal(policy, "default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+    const html = await shell.text();
+    assert.match(html, /<title>Road Runner/);
+    assert.match(html, /<main id="main-content"/);
+    assert.match(html, /href="#orders"/);
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)|\s(?:on\w+|style)\s*=|(?:src|href)="(?:https?:)?\/\//i);
+    const assets = [...html.matchAll(/(?:src|href)="(\/(?:assets|css|js)\/[^"#]+)/g)].map((match) => match[1]);
+    assert.ok(new Set(assets).size >= 6);
+    for (const asset of new Set([...assets, '/js/api.mjs', '/js/orders.mjs'])) {
+      const response = await fetch(`${base}${asset}`);
+      assert.equal(response.status, 200, asset);
+      assert.equal(response.headers.get('content-security-policy'), policy, asset);
+      assert.ok((await response.arrayBuffer()).byteLength > 0, asset);
+    }
+    assert.equal(poolManager.getDbCallCount(), 0);
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test('mascot motion accelerates, decelerates, and returns every joint to its resting pose', async () => {
+  const { runningFrames } = await import('../public/js/motion.mjs');
+  const frames = runningFrames(8, 80);
+  const { body, frontLeg, rearLeg, road } = frames;
+  for (const [key, values] of Object.entries(frames)) {
+    assert.equal(values.length, 81, key);
+    if (key !== 'road') assert.deepEqual(values.at(0), values.at(-1), key);
+  }
+  assert.notEqual(body[24].transform, body[25].transform);
+  assert.notEqual(frontLeg[40].transform, rearLeg[40].transform);
+  const offset = (index) => Number.parseFloat(road[index].strokeDashoffset);
+  assert.ok(offset(1) - offset(0) < offset(41) - offset(40));
+  assert.ok(offset(80) - offset(79) < offset(41) - offset(40));
+  assert.equal(offset(80) % 17, 0);
+  const loop = runningFrames(1, 24, true);
+  for (const [key, values] of Object.entries(loop)) {
+    if (key !== 'road') assert.deepEqual(values.at(0), values.at(-1), key);
+  }
+  assert.equal(loop.road.at(-1).strokeDashoffset, '17px');
+});
+
+test('console client sends only approved query keys and preserves transaction outcome priority', async () => {
+  const { orderQuery, readOrderList } = await import('../public/js/orders.mjs');
+  const { explainFailure, RequestFailure, readResponse } = await import('../public/js/api.mjs');
+  const input = new URLSearchParams({ orderNumber: ' A&B ', userId: '17', dateFrom: '', sortBy: 'id', sortDir: 'ASC', limit: '25', node: 'odd' });
+  const query = orderQuery(input, 2);
+  assert.deepEqual(Object.fromEntries(query), { page: '2', orderNumber: 'A&B', userId: '17', sortBy: 'id', sortDir: 'ASC', limit: '25' });
+
+  const raw = '<img src="/private" onerror="alert(1)">';
+  const response = new Response(raw, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  assert.equal(await readResponse(response, 'text'), raw);
+  const failure = new Response(JSON.stringify({ error: { code: 'UNCERTAIN_COMMIT', message: raw } }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  await assert.rejects(readResponse(failure, 'text'), (error) => {
+    const message = explainFailure(error, 'orders');
+    return error instanceof RequestFailure && /uncertain/i.test(message.title) && !JSON.stringify(message).includes(raw);
+  });
+  await assert.rejects(readResponse(new Response('{bad', { headers: { 'Content-Type': 'application/json' } }), 'json'), { code: 'UNEXPECTED_RESPONSE' });
+  assert.deepEqual(readOrderList([]), []);
+  assert.throws(() => readOrderList([{ id: 1 }]), { code: 'UNEXPECTED_RESPONSE' });
+});
+
+test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 413, static CSS, and security headers', async () => {
+  const poolManager = createTrackingPoolManager();
+  const cfg = makeTestConfig({ NODE_ID: 'odd' });
+  const runtime = await startServer({ config: cfg, poolManager, port: 0 });
+
+  try {
+    assert.equal(runtime.address.address, '127.0.0.1');
+    assert.ok(runtime.address.port > 0);
+    const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
+
+    // 1. The six Orders and Reports placeholders retain their 501 contracts.
+    const provisionalRoutes = [
+      ['GET', '/api/orders'],
+      ['GET', '/api/orders/1'],
+      ['GET', '/api/reports'],
+      ['POST', '/api/orders', '{}'],
+      ['PATCH', '/api/orders/2', '{}'],
+      ['DELETE', '/api/orders/2'],
+    ];
+
+    for (const [method, routePath, body] of provisionalRoutes) {
+      const res = await fetch(`${baseUrl}${routePath}`, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body,
+      });
+
+      assert.equal(res.status, 501, `${method} ${routePath} expected 501`);
+      assert.equal(res.headers.get('x-powered-by'), null);
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+      assert.equal(res.headers.get('x-frame-options'), 'DENY');
+      assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+      assert.ok(res.headers.get('content-security-policy'));
+      assert.match(res.headers.get('content-type'), /^application\/json/);
+
+      const payload = await res.json();
+      assert.equal(payload.error.code, 'NOT_IMPLEMENTED');
+      assert.equal(payload.error.details.nodeId, 'odd');
+      const rawText = JSON.stringify(payload);
+      assert.equal(rawText.includes('http-unit-secret'), false);
+      assert.equal(rawText.includes('SELECT '), false);
+    }
+
+    // 1b. Location transparency: ?node= query param is ignored by listOrders and page upper bound works
+    {
+      const parsed = parseListOrdersQuery({ node: 'odd', page: '1000', limit: '25' });
+      assert.equal('node' in parsed, false);
+      assert.equal(parsed.page, 1000);
+      assert.equal(parsed.limit, 25);
+
+      const res = await fetch(`${baseUrl}/api/orders?node=odd&page=1000`);
+      assert.equal(res.status, 501);
+    }
+
+    // 2. Invalid parameters, pagination bounds & repeated/nested query params -> 400 BAD_REQUEST
+    for (const badPath of [
+      '/api/orders?limit=999',
+      '/api/orders?page=0',
+      '/api/orders?page=1001',
+      '/api/orders?sortBy=nonexistent',
+      '/api/orders?dateFrom=2025-02-30',
+      '/api/orders?orderNumber=a&orderNumber=b',
+      '/api/orders?limit[foo]=1',
+      '/api/orders/not-an-id',
+      '/api/reports?type=unknown',
+      '/api/reports?type=summary&type=integrity',
+      '/api/reports?type[nested]=summary',
+    ]) {
+      const res = await fetch(`${baseUrl}${badPath}`);
+      assert.equal(res.status, 400, `${badPath} expected 400`);
+      const payload = await res.json();
+      assert.equal(payload.error.code, 'BAD_REQUEST');
+    }
+
+    // 2b. Query key reflection prevention + allowlisted field message preservation
+    {
+      const secretRes = await fetch(`${baseUrl}/api/orders?arbitrarySecretKey=1&arbitrarySecretKey=2`);
+      assert.equal(secretRes.status, 400);
+      const secretPayload = await secretRes.json();
+      assert.equal(secretPayload.error.message, SAFE_QUERY_ERROR_MESSAGE);
+      assert.equal(JSON.stringify(secretPayload).includes('arbitrarySecretKey'), false);
+
+      const bracketRes = await fetch(`${baseUrl}/api/orders?evil[secretToken]=1`);
+      assert.equal(bracketRes.status, 400);
+      const bracketPayload = await bracketRes.json();
+      assert.equal(bracketPayload.error.message, SAFE_QUERY_ERROR_MESSAGE);
+      assert.equal(JSON.stringify(bracketPayload).includes('secretToken'), false);
+      assert.equal(JSON.stringify(bracketPayload).includes('evil'), false);
+
+      const reportBracketRes = await fetch(`${baseUrl}/api/reports?unknown[x]=1`);
+      assert.equal(reportBracketRes.status, 400);
+      const reportBracketPayload = await reportBracketRes.json();
+      assert.equal(reportBracketPayload.error.message, SAFE_QUERY_ERROR_MESSAGE);
+      assert.equal(JSON.stringify(reportBracketPayload).includes('unknown'), false);
+
+      const allowlistedOrdersRes = await fetch(`${baseUrl}/api/orders?orderNumber=a&orderNumber=b`);
+      const allowlistedOrdersPayload = await allowlistedOrdersRes.json();
+      assert.match(allowlistedOrdersPayload.error.message, /^Invalid "orderNumber":/);
+
+      const allowlistedReportsRes = await fetch(`${baseUrl}/api/reports?type=summary&type=integrity`);
+      const allowlistedReportsPayload = await allowlistedReportsRes.json();
+      assert.match(allowlistedReportsPayload.error.message, /^Invalid "type":/);
+
+      assert.throws(
+        () => assertScalarQueryParams({ forgedSecretKey: ['a', 'b'] }),
+        (err) =>
+          err.message === SAFE_QUERY_ERROR_MESSAGE && !err.message.includes('forgedSecretKey')
+      );
+      assert.throws(
+        () => readOptionalScalar({ secretField: ['a', 'b'] }, 'secretField'),
+        (err) =>
+          err.message === SAFE_QUERY_ERROR_MESSAGE && !err.message.includes('secretField')
+      );
+    }
+
+    // 3. Unknown endpoint -> 404 NOT_FOUND without reflecting arbitrary URL or query strings
+    {
+      const res = await fetch(`${baseUrl}/does-not-exist/sensitive-probe?token=secret-xyz`);
+      assert.equal(res.status, 404);
+      const payload = await res.json();
+      assert.equal(payload.error.code, 'NOT_FOUND');
+      const rawText = JSON.stringify(payload);
+      assert.equal(rawText.includes('sensitive-probe'), false);
+      assert.equal(rawText.includes('secret-xyz'), false);
+    }
+
+    // 4. Malformed JSON -> 400 MALFORMED_JSON
+    {
+      const res = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{"broken": ',
+      });
+      assert.equal(res.status, 400);
+      const payload = await res.json();
+      assert.equal(payload.error.code, 'MALFORMED_JSON');
+    }
+
+    // 5. Oversized JSON payload (> 64kb) -> 413 PAYLOAD_TOO_LARGE
+    {
+      const largeBody = JSON.stringify({ pad: 'a'.repeat(80 * 1024) });
+      const res = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: largeBody,
+      });
+      assert.equal(res.status, 413);
+      const payload = await res.json();
+      assert.equal(payload.error.code, 'PAYLOAD_TOO_LARGE');
+    }
+
+    // 6. Static asset serving from public/
+    {
+      const res = await fetch(`${baseUrl}/css/styles.css`);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('content-type'), /^text\/css/);
+      const css = await res.text();
+      assert.ok(css.includes('tailwindcss'));
+    }
+
+    // Unimplemented endpoints must never query or mutate the database
+    assert.equal(poolManager.getDbCallCount(), 0);
+
+    const res = await fetch(baseUrl + '/health');
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.ok(res.headers.get('content-security-policy'));
+    const health = await res.json();
+    assert.deepEqual(health.application, { status: 'reachable', nodeId: 'odd' });
+    assert.equal(health.status, 'unavailable');
+    assert.deepEqual(health.nodes.map(({id, status, reason}) => [id, status, reason]), [
+      ['central', 'unavailable', 'CONNECTION_FAILED'],
+      ['odd', 'unavailable', 'CONNECTION_FAILED'],
+      ['even', 'unavailable', 'CONNECTION_FAILED'],
+    ]);
+    assert.equal(JSON.stringify(health).includes('http-unit-secret'), false);
+    assert.equal(poolManager.getDbCallCount(), 3);
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test('health HTTP responds with a complete no-store observation for healthy and degraded pools', async () => {
+  const poolManager = createTrackingPoolManager();
+  const calls = [];
+  let failOdd = false;
+  let unexpected = false;
+  poolManager.acquireConnection = async (id) => {
+    calls.push(id);
+    if (unexpected && id === 'odd') throw new TypeError('private implementation detail');
+    if (failOdd && id === 'odd') throw Object.assign(new Error('private driver details'), { code: 'ER_ACCESS_DENIED_ERROR' });
+    return { query: async () => [[{ ok: 1 }]], release() {} };
+  };
+  const runtime = await startServer({ config: makeTestConfig(), poolManager, port: 0 });
+  try {
+    assert.deepEqual(calls, []);
+    const url = 'http://127.0.0.1:' + runtime.address.port + '/health';
+    for (const [expected, status] of [[200, 'healthy'], [503, 'degraded']]) {
+      const res = await fetch(url);
+      const body = await res.json();
+      assert.equal(res.status, expected);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      assert.equal(body.status, status);
+      assert.deepEqual(body.nodes.map((node) => node.id), ['central', 'odd', 'even']);
+      assert.equal(body.nodes[1].status, failOdd ? 'unavailable' : 'reachable');
+      assert.equal(body.nodes[0].status, 'reachable');
+      assert.equal(body.nodes[2].status, 'reachable');
+      assert.ok(Number.isFinite(Date.parse(body.checkedAt)));
+      assert.ok(!JSON.stringify(body).includes('private driver details'));
+      failOdd = true;
+    }
+    unexpected = true;
+    const failed = await fetch(url);
+    assert.equal(failed.status, 500);
+    assert.equal(failed.headers.get('cache-control'), 'no-store');
+    const failure = await failed.json();
+    assert.equal(failure.error.code, 'INTERNAL_SERVER_ERROR');
+    assert.ok(!JSON.stringify(failure).includes('private implementation detail'));
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test('frontend accepts structured health 503 without changing other request contracts', async () => {
+  const { readResponse } = await import('../public/js/api.mjs');
+  const body = {
+    status: 'degraded', application: { status: 'reachable', nodeId: 'central' },
+    checkedAt: '2026-11-27T00:00:00.000Z', durationMs: 13,
+    nodes: [
+      { id: 'central', status: 'reachable', durationMs: 8 },
+      { id: 'odd', status: 'timeout', durationMs: 12 },
+      { id: 'even', status: 'unverified', durationMs: 0 },
+    ],
+  };
+  const response = (value, status = 503) => Response.json(value, { status });
+  assert.deepEqual(await readResponse(response(body), 'health'), body);
+  const healthy = { ...body, status: 'healthy', nodes: body.nodes.map(node => ({ ...node, status: 'reachable' })) };
+  assert.deepEqual(await readResponse(response(healthy, 200), 'health'), healthy);
+  for (const bad of [
+    response(body, 200), response(healthy), response({ ...body, status: 'healthy' }),
+    response({ ...body, checkedAt: 'yesterday' }), response({ ...body, durationMs: -1 }),
+    response({ ...body, application: { status: 'reachable', nodeId: 'private' } }),
+    response({ ...body, nodes: [body.nodes[0], body.nodes[0], body.nodes[2]] }),
+    response({ ...body, nodes: [{ ...body.nodes[0], status: 'ready' }, ...body.nodes.slice(1)] }),
+    new Response('{', { status: 503, headers: { 'Content-Type': 'application/json' } }),
+  ]) {
+    await assert.rejects(readResponse(bad, 'health'), { code: 'UNEXPECTED_RESPONSE' });
+  }
+  await assert.rejects(readResponse(response(body), 'json'), { code: 'UNEXPECTED_RESPONSE' });
+});
+
+test('app factory error mapper: distinguishes DB error categories and suppresses internal secrets/stacks', async () => {
+  const poolManager = createTrackingPoolManager();
+  const cfg = makeTestConfig();
+
+  const cases = [
+    {
+      err: new DatabaseError('Secret leak http-unit-secret-central', {
+        nodeKey: 'central',
+        code: 'ECONNREFUSED',
+        isConnectionError: true,
+      }),
+      expectedStatus: 503,
+      expectedCode: 'DB_UNAVAILABLE',
+    },
+    {
+      err: new DatabaseError('Query inactivity timeout', {
+        nodeKey: 'odd',
+        code: 'PROTOCOL_SEQUENCE_TIMEOUT',
+        isTimeout: true,
+        isTransient: true,
+      }),
+      expectedStatus: 503,
+      expectedCode: 'DB_QUERY_TIMEOUT',
+    },
+    {
+      err: new DatabaseError('Lost commit', {
+        nodeKey: 'even',
+        code: 'PROTOCOL_CONNECTION_LOST',
+        outcome: 'UNCERTAIN_COMMIT',
+        rollbackConfirmed: false,
+      }),
+      expectedStatus: 500,
+      expectedCode: 'UNCERTAIN_COMMIT',
+    },
+    {
+      err: new DatabaseError('Rollback failed', {
+        nodeKey: 'central',
+        code: 'ECONNRESET',
+        outcome: 'ROLLBACK_FAILED',
+        rollbackConfirmed: false,
+        outerRollbackConfirmed: false,
+      }),
+      expectedStatus: 500,
+      expectedCode: 'ROLLBACK_FAILED',
+    },
+    {
+      err: new DatabaseError('Dup', {
+        nodeKey: 'central',
+        code: 'ER_DUP_ENTRY',
+        outcome: 'ROLLED_BACK',
+        rollbackConfirmed: true,
+      }),
+      expectedStatus: 500,
+      expectedCode: 'TRANSACTION_ROLLED_BACK',
+    },
+    {
+      // Transaction outcome priority over connection + timeout flags, preserving outerOutcome
+      err: new DatabaseError('Commit lost on timeout', {
+        nodeKey: 'even',
+        code: 'PROTOCOL_SEQUENCE_TIMEOUT',
+        isConnectionError: true,
+        isTimeout: true,
+        outcome: 'UNCERTAIN_COMMIT',
+        outerOutcome: 'ROLLBACK_FAILED',
+        rollbackConfirmed: false,
+        outerRollbackConfirmed: false,
+      }),
+      expectedStatus: 500,
+      expectedCode: 'UNCERTAIN_COMMIT',
+      expectedDetails: {
+        nodeKey: 'even',
+        code: 'PROTOCOL_SEQUENCE_TIMEOUT',
+        outcome: 'UNCERTAIN_COMMIT',
+        outerOutcome: 'ROLLBACK_FAILED',
+        rollbackConfirmed: false,
+        outerRollbackConfirmed: false,
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: true,
+      },
+    },
+    {
+      // ROLLBACK_FAILED takes priority over timeout and connectivity error flags
+      err: new DatabaseError('Rollback failed after timeout', {
+        nodeKey: 'odd',
+        code: 'ETIMEDOUT',
+        isConnectionError: true,
+        isTimeout: true,
+        outcome: 'ROLLBACK_FAILED',
+        outerOutcome: 'UNCERTAIN_COMMIT',
+        rollbackConfirmed: false,
+      }),
+      expectedStatus: 500,
+      expectedCode: 'ROLLBACK_FAILED',
+      expectedDetails: {
+        nodeKey: 'odd',
+        code: 'ETIMEDOUT',
+        outcome: 'ROLLBACK_FAILED',
+        outerOutcome: 'UNCERTAIN_COMMIT',
+        rollbackConfirmed: false,
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: true,
+      },
+    },
+    {
+      // Confirmed ROLLED_BACK takes priority over connectivity error flags (uses 503 for connectivity)
+      err: new DatabaseError('Rolled back after transient drop', {
+        nodeKey: 'central',
+        code: 'ECONNRESET',
+        isConnectionError: true,
+        isTimeout: false,
+        outcome: 'ROLLED_BACK',
+        rollbackConfirmed: true,
+      }),
+      expectedStatus: 503,
+      expectedCode: 'TRANSACTION_ROLLED_BACK',
+      expectedDetails: {
+        nodeKey: 'central',
+        code: 'ECONNRESET',
+        outcome: 'ROLLED_BACK',
+        rollbackConfirmed: true,
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: false,
+      },
+    },
+    {
+      // FAILED_BEFORE_BEGIN takes priority over timeout/connection flags
+      err: new DatabaseError('Begin failed', {
+        nodeKey: 'odd',
+        code: 'ETIMEDOUT',
+        isConnectionError: true,
+        isTimeout: true,
+        outcome: 'FAILED_BEFORE_BEGIN',
+        rollbackConfirmed: false,
+      }),
+      expectedStatus: 503,
+      expectedCode: 'FAILED_BEFORE_BEGIN',
+      expectedDetails: {
+        nodeKey: 'odd',
+        code: 'ETIMEDOUT',
+        outcome: 'FAILED_BEFORE_BEGIN',
+        rollbackConfirmed: false,
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: true,
+      },
+    },
+    {
+      // Forged trusted flag on public HttpError constructor must NOT bypass sanitization
+      err: new HttpError(400, 'BAD_REQUEST', 'Secret SQL password=leaked', { nodeId: 'odd' }, true),
+      expectedStatus: 400,
+      expectedCode: 'BAD_REQUEST',
+      expectedMessage: 'Invalid request',
+      expectedDetails: {
+        nodeId: 'odd',
+      },
+    },
+    {
+      // TopologyError message must not be forwarded verbatim to HTTP clients
+      err: new TopologyError('Secret host 10.20.200.247 internal topology detail'),
+      expectedStatus: 400,
+      expectedCode: 'VALIDATION_ERROR',
+      expectedMessage: 'Invalid topology or order identifier parameter',
+    },
+    {
+      // ConfigValidationError message must not expose env var names or CA file paths
+      err: new ConfigValidationError('Missing DB_CENTRAL_PASSWORD at C:\\secret\\ca.pem'),
+      expectedStatus: 400,
+      expectedCode: 'VALIDATION_ERROR',
+      expectedMessage: 'Invalid application configuration parameter',
+    },
+    {
+      // Trusted factory rejects internal Error objects / multiline stack text while preserving public strings
+      err: badRequest(new Error('leaked exception password=secret')),
+      expectedStatus: 400,
+      expectedCode: 'BAD_REQUEST',
+      expectedMessage: 'Invalid request',
+    },
+    {
+      err: badRequest('Invalid "limit"\nSQL leaked'),
+      expectedStatus: 400,
+      expectedCode: 'BAD_REQUEST',
+      expectedMessage: 'Invalid request',
+    },
+    {
+      // Untrusted HttpError: strips sensitive message, unallowlisted code, and non-allowlisted details
+      err: new HttpError(400, 'SPOOFED_INTERNAL_CODE', 'Sensitive DB host 10.20.200.247 secret-xyz', {
+        nodeId: 'odd',
+        endpoint: '/evil/leak',
+        module: 'hacked',
+        secretToken: 'leaked-token-123',
+        stackTrace: 'secret stack',
+        limit: 25,
+      }),
+      expectedStatus: 400,
+      expectedCode: 'INTERNAL_SERVER_ERROR',
+      expectedMessage: 'Invalid request',
+      expectedDetails: {
+        nodeId: 'odd',
+      },
+    },
+    {
+      // Adversarial DatabaseError: strips spoofed nodeKey/code/outcomes and arbitrary fields
+      err: new DatabaseError('Internal SQL password=leaked', {
+        nodeKey: '10.20.200.247',
+        code: 'SELECT * FROM Orders',
+        outcome: 'SPOOFED_OUTCOME',
+        outerOutcome: 'LEAKED_OUTER',
+        rollbackConfirmed: 'not-a-boolean',
+        isConnectionError: true,
+        sqlQuery: 'SELECT * FROM Orders',
+      }),
+      expectedStatus: 503,
+      expectedCode: 'DB_UNAVAILABLE',
+      expectedDetails: {
+        isConnectionError: true,
+        isTransient: false,
+        isTimeout: false,
+      },
+    },
+    {
+      err: new Error('SELECT * FROM Orders WHERE password="http-unit-secret-central"'),
+      expectedStatus: 500,
+      expectedCode: 'INTERNAL_SERVER_ERROR',
+    },
+  ];
+
+  for (const item of cases) {
+    const mapped = mapToHttpError(item.err);
+    assert.equal(mapped.status, item.expectedStatus);
+    assert.equal(mapped.code, item.expectedCode);
+    if (item.expectedMessage) {
+      assert.equal(mapped.message, item.expectedMessage);
+    }
+    if ('expectedDetails' in item) {
+      assert.deepEqual(mapped.details, item.expectedDetails);
+    }
+    const json = JSON.stringify(mapped.toResponseBody());
+    assert.equal(json.includes('http-unit-secret'), false);
+    assert.equal(json.includes('SELECT * FROM'), false);
+    assert.equal(json.includes('10.20.200.247'), false);
+    assert.equal(json.includes('leaked-token-123'), false);
+    assert.equal(json.includes('SPOOFED_'), false);
+    assert.equal(json.includes('Error:'), false);
+  }
+
+  // Verify error middleware delegates to Express default handler when headers are already sent
+  const customApp = require('express')();
+  let nextSpyCalledWith = null;
+  const baseApp = createApp({ config: cfg, poolManager });
+  const errorMiddleware = baseApp.router
+    ? baseApp.router.stack.at(-1).handle
+    : baseApp._router.stack.at(-1).handle;
+
+  customApp.get('/stream-fail', (req, res, next) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.write('partial-chunk');
+    next(new Error('Post-header failure secret-xyz'));
+  });
+  customApp.use((err, req, res, next) => {
+    errorMiddleware(err, req, res, (delegatedErr) => {
+      nextSpyCalledWith = delegatedErr;
+      next(delegatedErr);
+    });
+  });
+
+  const customServer = http.createServer(customApp);
+  await new Promise((resolve) => customServer.listen(0, '127.0.0.1', resolve));
+  try {
+    const addr = customServer.address();
+    const received = await new Promise((resolve) => {
+      const req = http.get(`http://${addr.address}:${addr.port}/stream-fail`, (res) => {
+        let data = '';
+        res.on('data', (chunk) => {
+          data += chunk.toString();
+        });
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, data }));
+        res.on('close', () => resolve({ status: res.statusCode, headers: res.headers, data }));
+        res.on('error', () => resolve({ status: res.statusCode, headers: res.headers, data }));
+      });
+      req.on('error', () => resolve({ status: null, headers: {}, data: '' }));
+    });
+    assert.ok(nextSpyCalledWith instanceof Error);
+    assert.equal(received.headers['content-type'], 'text/plain');
+    assert.equal(received.data.includes('secret-xyz'), false);
+    assert.equal(received.data.includes('INTERNAL_SERVER_ERROR'), false);
+  } finally {
+    await new Promise((resolve) => customServer.close(resolve));
+  }
+
+  // Exercise real HTTP error serialization using injected provisional service
+  const runtime = await startServer({
+    config: cfg,
+    poolManager,
+    port: 0,
+    services: {
+      orderService: {
+        async listOrders() {
+          throw new Error('Unhandled sensitive SQL SELECT * FROM Orders http-unit-secret-central');
+        },
+        async getOrderById() {},
+        async createOrder() {},
+        async updateOrder() {},
+        async deleteOrder() {},
+      },
+    },
+  });
+
+  try {
+    const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
+    const res = await fetch(`${baseUrl}/api/orders`);
+    assert.equal(res.status, 500);
+    const body = await res.json();
+    assert.equal(body.error.code, 'INTERNAL_SERVER_ERROR');
+    assert.equal(JSON.stringify(body).includes('http-unit-secret'), false);
+    assert.equal(JSON.stringify(body).includes('SELECT * FROM'), false);
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test('HTTP server: handles port conflicts cleanly, closes HTTP before DB pools, is idempotent, and enforces shutdown deadline', async () => {
+  const pmA = createTrackingPoolManager();
+  const runtimeA = await startServer({ config: makeTestConfig(), poolManager: pmA, port: 0 });
+
+  try {
+    // 1. Port conflict preserves caller ownership when poolManager is injected
+    const pmConflict = createTrackingPoolManager();
+    await assert.rejects(
+      () =>
+        startServer({
+          config: makeTestConfig({ APP_PORT: String(runtimeA.address.port) }),
+          poolManager: pmConflict,
+        }),
+      (err) =>
+        err.code === 'EADDRINUSE' &&
+        err.message.includes(String(runtimeA.address.port)) &&
+        !err.message.includes('http-unit-secret')
+    );
+    assert.equal(pmConflict.getCloseCalls(), 0);
+
+    // 1b. Startup failure cleans up internally owned pools when no poolManager is injected
+    await closeAllPools();
+    const ownedPoolManager = initPools(makeTestConfig());
+    assert.equal(ownedPoolManager.isClosed(), false);
+    await assert.rejects(
+      () =>
+        startServer({
+          config: makeTestConfig({ APP_PORT: String(runtimeA.address.port) }),
+        }),
+      (err) => err.code === 'EADDRINUSE'
+    );
+    assert.equal(ownedPoolManager.isClosed(), true);
+
+    // 2. Orderly shutdown: HTTP stops listening before pools close; repeated calls are idempotent
+    const originalClose = runtimeA.server.close.bind(runtimeA.server);
+    runtimeA.server.close = (cb) => {
+      return originalClose((err) => {
+        pmA.events.push('serverClosed');
+        cb(err);
+      });
+    };
+
+    await Promise.all([runtimeA.shutdown(), runtimeA.shutdown()]);
+    assert.equal(pmA.getCloseCalls(), 1);
+    assert.deepEqual(pmA.events, ['serverClosed', 'poolsClosed']);
+    assert.equal(runtimeA.server.listening, false);
+  } finally {
+    if (runtimeA.server.listening) {
+      await runtimeA.shutdown();
+    }
+  }
+
+  // 3. Bounded shutdown deadline when pool close hangs
+  const pmHung = createTrackingPoolManager({ hangClose: true });
+  const runtimeHung = await startServer({
+    config: makeTestConfig(),
+    poolManager: pmHung,
+    port: 0,
+    shutdownTimeoutMs: 60,
+  });
+
+  await assert.rejects(
+    () => runtimeHung.shutdown(),
+    (err) => err.code === 'SHUTDOWN_TIMEOUT'
+  );
+  assert.equal(runtimeHung.server.listening, false);
+});
+
+test('HTTP server CLI: boots with valid external env despite unreachable DBs and exits on invalid config without secrets', async () => {
+  const serverEntry = path.resolve(__dirname, '../src/server.js');
+  const ephemeralPort = await getUnusedEphemeralPort();
+  const baseEnv = {
+    ...process.env,
+    NODE_ENV: 'test',
+    NODE_ID: 'even',
+    APP_HOST: '127.0.0.1',
+    APP_PORT: String(ephemeralPort),
+    DB_POOL_LIMIT: '10',
+    DB_QUEUE_LIMIT: '50',
+    DB_CONNECT_TIMEOUT_MS: '1000',
+    DB_QUERY_TIMEOUT_MS: '5000',
+    DB_CENTRAL_HOST: '127.0.0.1',
+    DB_CENTRAL_PORT: '39991',
+    DB_CENTRAL_NAME: 'roadrunner_central',
+    DB_CENTRAL_USER: 'roadrunner_app',
+    DB_CENTRAL_PASSWORD: 'cli-test-secret-pw',
+    DB_CENTRAL_TLS_MODE: 'disabled',
+    DB_CENTRAL_SSL_CA: '',
+    DB_ODD_HOST: '127.0.0.1',
+    DB_ODD_PORT: '39992',
+    DB_ODD_NAME: 'roadrunner_shard_odd',
+    DB_ODD_USER: 'roadrunner_app',
+    DB_ODD_PASSWORD: 'cli-test-secret-pw',
+    DB_ODD_TLS_MODE: 'disabled',
+    DB_ODD_SSL_CA: '',
+    DB_EVEN_HOST: '127.0.0.1',
+    DB_EVEN_PORT: '39993',
+    DB_EVEN_NAME: 'roadrunner_shard_even',
+    DB_EVEN_USER: 'roadrunner_app',
+    DB_EVEN_PASSWORD: 'cli-test-secret-pw',
+    DB_EVEN_TLS_MODE: 'disabled',
+    DB_EVEN_SSL_CA: '',
+  };
+
+  // 1. Valid CLI startup (ports 39991..39993 are closed, verifying lazy DB startup succeeds)
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [serverEntry], {
+      env: baseEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stdout = '';
+    let stderr = '';
+
+    const guard = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`CLI startup timed out. stdout=${stdout} stderr=${stderr}`));
+    }, 5000);
+
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk.toString();
+      if (stdout.includes('listening on http://127.0.0.1:')) {
+        child.kill('SIGTERM');
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+    child.on('exit', (code) => {
+      clearTimeout(guard);
+      try {
+        assert.match(stdout, /Node "even" listening on http:\/\/127\.0\.0\.1:\d+/);
+        assert.equal(stderr.includes('cli-test-secret-pw'), false);
+        assert.ok(code === 0 || code === null);
+        resolve();
+      } catch (e) {
+        reject(e);
+      }
+    });
+  });
+
+  // 2. Invalid config exits non-zero safely without leaking credentials
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [serverEntry], {
+      env: { ...baseEnv, NODE_ID: 'invalid_node' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+    child.on('exit', (code) => {
+      try {
+        assert.equal(code, 1);
+        assert.match(stderr, /Startup failed:.*NODE_ID/);
+        assert.equal(stderr.includes('cli-test-secret-pw'), false);
+        resolve();
+      } catch (e) {
+        reject(e);
+      }
+    });
+  });
+});
+
+test('HTTP server signal handler lifecycle: captures pre-readiness signals and enforces exit code', async () => {
+  // 1. Pre-readiness signal deferred until runtime is set, then shuts down and exits 0
+  {
+    const proc = new EventEmitter();
+    let runtime = null;
+    const exitCodes = [];
+    const logs = [];
+    const handlers = installSignalHandlers({
+      getRuntime: () => runtime,
+      proc,
+      logger: { log: (m) => logs.push(m), error: (m) => logs.push(m) },
+      exit: (code) => exitCodes.push(code),
+    });
+
+    proc.emit('SIGINT');
+    assert.equal(handlers.hasPendingSignal(), 'SIGINT');
+    assert.deepEqual(exitCodes, []);
+
+    let shutdownCalled = 0;
+    runtime = {
+      async shutdown() {
+        shutdownCalled += 1;
+      },
+    };
+    handlers.onSignal(handlers.hasPendingSignal());
+    await new Promise((r) => setImmediate(r));
+    assert.equal(shutdownCalled, 1);
+    assert.deepEqual(exitCodes, [0]);
+  }
+
+  // 2. Shutdown deadline exceeded triggers non-zero exit(1) without leaking internals
+  {
+    const proc = new EventEmitter();
+    const exitCodes = [];
+    const errors = [];
+    const timeoutErr = new Error('Shutdown timed out');
+    timeoutErr.code = 'SHUTDOWN_TIMEOUT';
+
+    installSignalHandlers({
+      getRuntime: () => ({
+        async shutdown() {
+          throw timeoutErr;
+        },
+      }),
+      proc,
+      logger: { log: () => {}, error: (m) => errors.push(m) },
+      exit: (code) => exitCodes.push(code),
+    });
+
+    proc.emit('SIGTERM');
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(exitCodes, [1]);
+    assert.match(errors[0], /Shutdown error: Shutdown timed out/);
+  }
+});

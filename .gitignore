@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.app.example
 .my.cnf
 .mylogin.cnf
 *.cnf
@@ -22,6 +23,8 @@ faker_*.sql
 # Temporary staging, logs, and runtime artifacts
 tmp/
 staging/
+coverage/
+.npm/
 *.tmp
 *.log
 
