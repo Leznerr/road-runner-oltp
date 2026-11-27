@@ -1,0 +1,27 @@
+{
+  "name": "road-runner-oltp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Road Runner distributed order and delivery management system (STADVDB MCO2 Group 2)",
+  "type": "commonjs",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=24.0.0 <25.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "build:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --minify",
+    "watch:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --watch",
+    "build": "npm run build:css"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "mysql2": "^3.24.6"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}
