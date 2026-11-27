@@ -197,6 +197,16 @@
           <section class="panel health-panel" aria-labelledby="health-heading">
             <header class="panel-header"><h2 id="health-heading">Database health</h2></header>
             <div id="health-status" class="state" role="status" aria-atomic="true"><strong>Database health unverified</strong><p>Choose Refresh Status to check for health information.</p></div>
+            <div id="health-observation" hidden>
+              <dl class="placement-summary health-observation">
+                <div><dt>Application node</dt><dd id="health-application"></dd></div>
+                <div><dt>Last completed check</dt><dd><time id="health-time"></time></dd></div>
+                <div><dt>Central database</dt><dd data-health-node="central"></dd></div>
+                <div><dt>Odd-ID fragment</dt><dd data-health-node="odd"></dd></div>
+                <div><dt>Even-ID fragment</dt><dd data-health-node="even"></dd></div>
+              </dl>
+            </div>
+            <p class="health-scope">Checks verify authenticated query connectivity from this application node. They do not verify data consistency, replication, or write availability.</p>
           </section>
           <section class="panel topology-panel" aria-labelledby="topology-heading">
             <header class="panel-header"><h2 id="topology-heading">Configured topology</h2></header>

@@ -20,7 +20,7 @@ Order operations use a single logical service across the central database and th
 
 ## Capabilities and constraints
 
-The approved HTTP foundation exposes provisional GET routes for orders, reports, and health. They currently return HTTP 501. The interface reports availability from these responses. Writes, live health probes, concurrency, replication, and recovery await their backend integrations. The console uses semantic HTML, vanilla JavaScript, Tailwind CSS v4, and existing Express static delivery.
+Node Status checks authenticated connectivity to all three configured databases. Order and report GET routes currently return HTTP 501. Writes, concurrency, replication, and recovery await their backend integrations. The console uses semantic HTML, vanilla JavaScript, Tailwind CSS v4, and existing Express static delivery.
 
 ## Brand commitments
 

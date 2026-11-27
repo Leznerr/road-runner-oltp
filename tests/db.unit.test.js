@@ -591,3 +591,108 @@ test('transactions (mocked failure paths): handles start failure, rollback, own 
     ]);
   }
 });
+
+const { createHealthService } = require('../src/db/health');
+
+function healthService(acquireConnection, deadlineMs) {
+  return createHealthService({ config: { nodeId: 'central' }, poolManager: { acquireConnection }, deadlineMs });
+}
+
+const nextTurn = () => new Promise((resolve) => setImmediate(resolve));
+
+test('health probes share concurrent work and release each usable connection once', async () => {
+  const acquisitions = [];
+  const releases = [];
+  const held = Promise.withResolvers();
+  const service = healthService(async (id) => {
+    acquisitions.push(id);
+    await held.promise;
+    return {
+      query: async ({sql, timeout}) => {
+        assert.equal(sql, 'SELECT 1 AS ok');
+        assert.ok(timeout > 0 && timeout < 480);
+        return [[{ ok: 1 }]];
+      },
+      release: () => releases.push(id),
+    };
+  }, 500);
+  const first = service.check();
+  const second = service.check();
+  assert.deepEqual(acquisitions, ['central', 'odd', 'even']);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  held.resolve();
+  const results = await Promise.all([first, second]);
+  assert.deepEqual(releases, acquisitions);
+  assert.deepEqual(results[0].nodes, results[1].nodes);
+  assert.equal(results[0].status, 'healthy');
+});
+
+test('health bounds repeated acquisition timeouts, releases late connections and recovers', async () => {
+  const held = new Map([['odd', Promise.withResolvers()], ['even', Promise.withResolvers()]]);
+  const calls = [];
+  const lateReleased = [];
+  const service = healthService(async (id) => {
+    calls.push(id);
+    if (held.has(id)) return held.get(id).promise;
+    return { query: async () => [[{ ok: 1 }]], release() {} };
+  }, 30);
+  const first = await service.check();
+  assert.equal(first.status, 'degraded');
+  assert.deepEqual(first.nodes.map(node => node.reason), [undefined, 'ACQUIRE_TIMEOUT', 'ACQUIRE_TIMEOUT']);
+  for (let i = 0; i < 4; i++) {
+    const report = await service.check();
+    assert.deepEqual(report.nodes.map(node => node.reason), [undefined, 'PROBE_PENDING', 'PROBE_PENDING']);
+  }
+  assert.equal(calls.filter(id => id !== 'central').length, 2);
+  held.get('odd').resolve({
+    release: () => lateReleased.push('odd'),
+    query: () => assert.fail('Late-acquired connection must never query'),
+  });
+  held.get('even').reject(Object.assign(new Error('late driver detail'), { code: 'ECONNREFUSED' }));
+  held.clear();
+  await nextTurn();
+  assert.deepEqual(lateReleased, ['odd']);
+  assert.equal((await service.check()).status, 'healthy');
+});
+
+test('health destroys a timed-out query connection and ignores its late rejection after recovery', async () => {
+  const query = Promise.withResolvers();
+  let destroyed = 0;
+  let oddCount = 0;
+  const service = healthService(async (id) => {
+    if (id === 'odd' && ++oddCount === 1) {
+      return { query: () => query.promise, release: () => assert.fail('Unsafe connection released'), destroy: () => { destroyed++; } };
+    }
+    return { query: async () => [[{ ok: 1 }]], release() {} };
+  }, 30);
+  const first = await service.check();
+  assert.equal(first.nodes[1].reason, 'QUERY_TIMEOUT');
+  assert.equal(destroyed, 1);
+  assert.equal((await service.check()).status, 'healthy');
+  query.reject(Object.assign(new Error('late query detail'), { code: 'PROTOCOL_CONNECTION_LOST' }));
+  await nextTurn();
+  assert.equal(destroyed, 1);
+});
+
+test('health distinguishes saturation, malformed results and driver query failures safely', async () => {
+  const events = [];
+  const service = healthService(async (id) => {
+    if (id === 'central') throw Object.assign(new Error('private pool detail'), { code: 'POOL_QUEUE_LIMIT' });
+    return {
+      async query() {
+        if (id === 'even') throw Object.assign(new Error('private query detail'), { code: 'ER_ACCESS_DENIED_ERROR' });
+        return [[{ ok: 0 }]];
+      },
+      release: () => events.push('release ' + id),
+      destroy: () => events.push('destroy ' + id),
+    };
+  });
+  const report = await service.check();
+  assert.equal(report.status, 'unavailable');
+  assert.deepEqual(report.nodes.map(({ status, reason }) => [status, reason]), [
+    ['unverified', 'POOL_BUSY'], ['unavailable', 'UNEXPECTED_RESULT'], ['unavailable', 'QUERY_FAILED'],
+  ]);
+  assert.deepEqual(events, ['release odd', 'destroy even']);
+  assert.ok(!JSON.stringify(report).includes('private'));
+  await assert.rejects(healthService(async () => { throw new TypeError('unexpected'); }).check(), TypeError);
+});

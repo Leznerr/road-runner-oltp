@@ -3,6 +3,7 @@
 const express = require('express');
 const { createOrderService } = require('../orders');
 const { createReportService } = require('../reports');
+const { createHealthService } = require('../db/health');
 const { createTransactionCoordinator } = require('../transactions');
 const { createReplicationManager } = require('../replication');
 const { createRecoveryManager } = require('../recovery');
@@ -35,7 +36,8 @@ function createRootRouter({ config, poolManager, services = {} }) {
   };
 
   router.locals = Object.freeze({ coordinators });
-  router.use(createHealthRouter({ config, poolManager }));
+  const healthService = services.healthService || createHealthService({ config, poolManager });
+  router.use(createHealthRouter({ healthService }));
   router.use('/api/orders', createOrdersRouter({ orderService }));
   router.use('/api/reports', createReportsRouter({ reportService }));
 

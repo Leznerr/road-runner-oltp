@@ -342,6 +342,11 @@
   .state[data-tone="success"]::before, .state[data-tone="warning"]::before, .state[data-tone="error"]::before { background: var(--state-ink); }
   .report-controls { display: flex; flex-wrap: wrap; }
   .report-controls .field { width: min(100%, 17rem); }
+  .health-observation { border-block: 1px solid var(--color-line); }
+  .health-observation [data-tone="success"] { color: var(--color-success); }
+  .health-observation [data-tone="warning"] { color: var(--color-warning); }
+  .health-observation [data-tone="error"] { color: var(--color-error); }
+  .health-scope { padding: 1rem 1.25rem; color: var(--color-secondary); font-size: 0.875rem; }
   .report-output pre { border-top: 1px solid var(--color-line); padding: 1.25rem; color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.875rem; }
   .topology-note { margin: 1rem 1.25rem 0; color: var(--color-secondary); font-size: 0.875rem; }
   .topology-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; padding: 1rem 1.25rem 1.25rem; }

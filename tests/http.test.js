@@ -198,9 +198,8 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
     assert.ok(runtime.address.port > 0);
     const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
 
-    // 1. All 7 provisional routes must respond with 501 and consistent sanitized JSON
+    // 1. The six Orders and Reports placeholders retain their 501 contracts.
     const provisionalRoutes = [
-      ['GET', '/health'],
       ['GET', '/api/orders'],
       ['GET', '/api/orders/1'],
       ['GET', '/api/reports'],
@@ -351,9 +350,93 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
 
     // Unimplemented endpoints must never query or mutate the database
     assert.equal(poolManager.getDbCallCount(), 0);
+
+    const res = await fetch(baseUrl + '/health');
+    assert.equal(res.status, 503);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.ok(res.headers.get('content-security-policy'));
+    const health = await res.json();
+    assert.deepEqual(health.application, { status: 'reachable', nodeId: 'odd' });
+    assert.equal(health.status, 'unavailable');
+    assert.deepEqual(health.nodes.map(({id, status, reason}) => [id, status, reason]), [
+      ['central', 'unavailable', 'CONNECTION_FAILED'],
+      ['odd', 'unavailable', 'CONNECTION_FAILED'],
+      ['even', 'unavailable', 'CONNECTION_FAILED'],
+    ]);
+    assert.equal(JSON.stringify(health).includes('http-unit-secret'), false);
+    assert.equal(poolManager.getDbCallCount(), 3);
   } finally {
     await runtime.shutdown();
   }
+});
+
+test('health HTTP responds with a complete no-store observation for healthy and degraded pools', async () => {
+  const poolManager = createTrackingPoolManager();
+  const calls = [];
+  let failOdd = false;
+  let unexpected = false;
+  poolManager.acquireConnection = async (id) => {
+    calls.push(id);
+    if (unexpected && id === 'odd') throw new TypeError('private implementation detail');
+    if (failOdd && id === 'odd') throw Object.assign(new Error('private driver details'), { code: 'ER_ACCESS_DENIED_ERROR' });
+    return { query: async () => [[{ ok: 1 }]], release() {} };
+  };
+  const runtime = await startServer({ config: makeTestConfig(), poolManager, port: 0 });
+  try {
+    assert.deepEqual(calls, []);
+    const url = 'http://127.0.0.1:' + runtime.address.port + '/health';
+    for (const [expected, status] of [[200, 'healthy'], [503, 'degraded']]) {
+      const res = await fetch(url);
+      const body = await res.json();
+      assert.equal(res.status, expected);
+      assert.equal(res.headers.get('cache-control'), 'no-store');
+      assert.equal(body.status, status);
+      assert.deepEqual(body.nodes.map((node) => node.id), ['central', 'odd', 'even']);
+      assert.equal(body.nodes[1].status, failOdd ? 'unavailable' : 'reachable');
+      assert.equal(body.nodes[0].status, 'reachable');
+      assert.equal(body.nodes[2].status, 'reachable');
+      assert.ok(Number.isFinite(Date.parse(body.checkedAt)));
+      assert.ok(!JSON.stringify(body).includes('private driver details'));
+      failOdd = true;
+    }
+    unexpected = true;
+    const failed = await fetch(url);
+    assert.equal(failed.status, 500);
+    assert.equal(failed.headers.get('cache-control'), 'no-store');
+    const failure = await failed.json();
+    assert.equal(failure.error.code, 'INTERNAL_SERVER_ERROR');
+    assert.ok(!JSON.stringify(failure).includes('private implementation detail'));
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test('frontend accepts structured health 503 without changing other request contracts', async () => {
+  const { readResponse } = await import('../public/js/api.mjs');
+  const body = {
+    status: 'degraded', application: { status: 'reachable', nodeId: 'central' },
+    checkedAt: '2026-11-27T00:00:00.000Z', durationMs: 13,
+    nodes: [
+      { id: 'central', status: 'reachable', durationMs: 8 },
+      { id: 'odd', status: 'timeout', durationMs: 12 },
+      { id: 'even', status: 'unverified', durationMs: 0 },
+    ],
+  };
+  const response = (value, status = 503) => Response.json(value, { status });
+  assert.deepEqual(await readResponse(response(body), 'health'), body);
+  const healthy = { ...body, status: 'healthy', nodes: body.nodes.map(node => ({ ...node, status: 'reachable' })) };
+  assert.deepEqual(await readResponse(response(healthy, 200), 'health'), healthy);
+  for (const bad of [
+    response(body, 200), response(healthy), response({ ...body, status: 'healthy' }),
+    response({ ...body, checkedAt: 'yesterday' }), response({ ...body, durationMs: -1 }),
+    response({ ...body, application: { status: 'reachable', nodeId: 'private' } }),
+    response({ ...body, nodes: [body.nodes[0], body.nodes[0], body.nodes[2]] }),
+    response({ ...body, nodes: [{ ...body.nodes[0], status: 'ready' }, ...body.nodes.slice(1)] }),
+    new Response('{', { status: 503, headers: { 'Content-Type': 'application/json' } }),
+  ]) {
+    await assert.rejects(readResponse(bad, 'health'), { code: 'UNEXPECTED_RESPONSE' });
+  }
+  await assert.rejects(readResponse(response(body), 'json'), { code: 'UNEXPECTED_RESPONSE' });
 });
 
 test('app factory error mapper: distinguishes DB error categories and suppresses internal secrets/stacks', async () => {

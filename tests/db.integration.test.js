@@ -8,6 +8,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const { isLoopbackHost, loadConfig } = require('../src/config');
+const { createHealthService } = require('../src/db/health');
 const {
   DatabaseError,
   createPoolManager,
@@ -124,6 +125,14 @@ test.after(async () => {
   if (manager && !manager.isClosed()) {
     await manager.close();
   }
+});
+
+test('integration: health service verifies authenticated connectivity through the three local pools', async () => {
+  const observation = await createHealthService({ config, poolManager: manager }).check();
+  assert.equal(observation.status, 'healthy');
+  assert.deepEqual(observation.nodes.map(({ id, status }) => [id, status]), [
+    ['central', 'reachable'], ['odd', 'reachable'], ['even', 'reachable'],
+  ]);
 });
 
 test('integration: authenticates all three pools, verifies DB identities, counts, ID ranges, and DATE strings', async () => {

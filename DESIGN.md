@@ -45,7 +45,7 @@ The bird and favicon preserve the original silhouette, pose, and cobalt and ambe
 
 [The Tailwind theme](src/styles/input.css) is the source of truth for paired light and dark tokens. Use brand blue for primary actions, focus, and selection. Reserve amber for the bird, route illustration, and supporting warning color. Use the stronger control border where a user needs an outline to identify a field. Use the quieter border for surface dividers.
 
-Pair success, warning, error, and unavailable treatments with explicit wording. Use neutral for unverified database health. The first visit follows the OS theme. Dark mode pins the selection in local storage when available.
+Pair success, warning, error, and unavailable treatments with explicit wording. Use neutral before the first database check, amber for timeouts and unverified observations, and red for failed probes. The first visit follows the OS theme. Dark mode pins the selection in local storage when available.
 
 ## Typography
 
@@ -90,4 +90,4 @@ Use 6 px field and button corners and 10 px panel corners. Keep 44 px minimum he
 
 Keep extensions on the same shell and retain one purpose per page. Add a section using the existing heading, panel, and status conventions. Use same-origin GET requests through [the API client](public/js/api.mjs) and construct DOM nodes with text content. The client validates media types, bounds its wait, and discards cancelled responses.
 
-The current success envelope for paged orders and the health payload are still unspecified. [The Orders adapter](public/js/orders.mjs) can render a bare array of canonical rows and a single canonical record. Treat that adapter as a frontend integration point and verify it against the approved success contract when the backend lands. Totals and live health claims require actual service evidence. Use `text/plain` for successful reports and preserve the existing CSP for all assets.
+The current success envelope for paged orders is still unspecified. [The Orders adapter](public/js/orders.mjs) can render a bare array of canonical rows and a single canonical record. Verify it against the approved success contract when the backend lands. Node Status validates the health payload on HTTP 200 and 503 and hides earlier results during a refresh or after a request failure. Use `text/plain` for successful reports and preserve the existing CSP for all assets.

@@ -6,7 +6,7 @@
 - **Database Baseline (Complete):** Canonical 5-column MySQL `8.0.46` (`InnoDB`) schema, verified initial `20,000`-record dataset and odd/even horizontal fragments, reproducible three-node Docker Compose development environment, cross-instance verification tooling, and maintainer source-preparation scripts. Three CCS Cloud MySQL `8.0.46` database containers are provisioned and verified at the database/TLS layer.
 - **Application & HTTP Foundation (Implemented Locally):** Private Node.js `24 LTS` (`CommonJS`) manifest, Tailwind CSS v4 static stylesheet pipeline (`src/styles/input.css` → `public/css/styles.css`), validated application environment loader ([src/config/](src/config/)), shared three-pool `mysql2/promise` and pinned-connection transaction layer ([src/db/](src/db/)), Express application factory ([src/app.js](src/app.js)), HTTP server startup/graceful-shutdown entrypoint ([src/server.js](src/server.js)), centralized JSON error handling ([src/http/errors.js](src/http/errors.js)), provisional REST route contracts ([src/routes/](src/routes/)), and domain integration boundaries ([src/orders/](src/orders/), [src/reports/](src/reports/), [src/transactions/](src/transactions/), [src/replication/](src/replication/), [src/recovery/](src/recovery/)).
 - **Operations Console:** The Express root serves Overview, Orders, Reports, Node Status, and integration pages for Concurrency, Replication, and Recovery. Orders, Reports, and Node Status display the current API availability. See [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md).
-- **Pending (Not Yet Implemented):** Live database health probes, read/search/sort/pagination queries, operational text-report generation, global ID allocation, global `orderNumber` uniqueness, distributed concurrency control, custom bidirectional replication, crash recovery, and CCS Cloud deployment of the Express application.
+- **Pending (Not Yet Implemented):** Read/search/sort/pagination queries, operational text-report generation, global ID allocation, global `orderNumber` uniqueness, distributed concurrency control, custom bidirectional replication, crash recovery, and CCS Cloud deployment of the Express application.
 
 ---
 
@@ -75,7 +75,7 @@ Ordinary team members do **not** need the original 40 MB source archive, the 87 
    ```
    *(Or `npm run dev` for Node `--watch` mode during development.)*
    The server binds to `http://<APP_HOST>:<APP_PORT>` (default `http://127.0.0.1:3001`), serves static assets from `public/`, initializes the lazy database pools without blocking startup on unreachable nodes, and handles `SIGINT`/`SIGTERM` gracefully.
-   Open the server root to use the operations console. Live order queries, report generation, and health probes return HTTP 501 at this checkpoint.
+   Open the server root to use the operations console. Node Status checks live database connectivity. Order queries and report generation return HTTP 501 at this checkpoint.
 
 ---
 
@@ -85,7 +85,7 @@ All unimplemented endpoints currently return **`501 Not Implemented`** with `{ "
 
 | Method | Endpoint | Intended Responsibility | Provisional Inputs / Notes | Status Codes |
 |---|---|---|---|---|
-| `GET` | `/health` | Application & per-node DB health | Requires explicit per-pool acquisition & probe deadlines before enabling live checks | `501` *(planned `200`, `503`)* |
+| `GET` | `/health` | Application and per-node database connectivity | Independent authenticated probes using the shared pools | `200`, `503` |
 | `GET` | `/api/orders` | List, search, sort & paginate `Orders` | Query: `page` (`1..1000`, default `1`), `limit` (`1..100`, default `25`), `sortBy` (canonical fields), `sortDir` (`ASC\|DESC`), `orderNumber`, `userId`, `deliveryRiderId`, `dateFrom`/`dateTo` (`YYYY-MM-DD`). Fragment/node routing stays behind the service boundary (location transparency). | `400`, `501` *(planned `200`, `503`)* |
 | `GET` | `/api/orders/:id` | Retrieve single order by `id` | Path param `:id` (`1..2147483647`); preserves `deliveryDate` as `YYYY-MM-DD` | `400`, `501` *(planned `200`, `404`, `503`)* |
 | `GET` | `/api/reports` | Operational `text/plain` reports | Query: `type` (`summary\|integrity\|delivery`, default `summary`) | `400`, `501` *(planned `200`, `503`)* |
@@ -96,6 +96,20 @@ All unimplemented endpoints currently return **`501 Not Implemented`** with `{ "
 Repeated or nested query parameters (such as `?orderNumber=a&orderNumber=b` or `?limit[x]=1`) return `400 BAD_REQUEST`. Invalid JSON returns `400 MALFORMED_JSON`, oversized bodies (`>64kb`) return `413 PAYLOAD_TOO_LARGE`, and unknown routes return `404 NOT_FOUND` without reflecting arbitrary request URLs or internal error metadata. Public error responses only expose allowlisted metadata fields.
 
 > **Signal Handling Note:** `SIGINT` and `SIGTERM` handlers are registered prior to announcing HTTP readiness and enforce a bounded 5,000 ms graceful shutdown deadline (`DEFAULT_SHUTDOWN_TIMEOUT_MS`, configurable programmatically via `startServer({ shutdownTimeoutMs })`). On Linux/POSIX, both signals trigger graceful JS shutdown handlers; on Windows, `SIGTERM` sent externally terminates the process directly at the OS level rather than firing JS signal listeners.
+
+### Database health
+
+Node Status checks connectivity on entry and on **Refresh Status**. Each check returns JSON with `Cache-Control: no-store`. HTTP 200 means all three probes succeeded. HTTP 503 means at least one probe did not succeed and still carries the complete observation.
+
+- `status` is `healthy` for three successes, `degraded` for one or two, and `unavailable` for zero.
+- `application` contains `status: "reachable"` and the serving `nodeId`. `checkedAt` is the UTC completion time. `durationMs` measures the current request using a monotonic clock.
+- `nodes` lists `central`, `odd`, and `even` in that order. Each entry contains `id`, `status`, `durationMs`, and an optional fixed `reason`. A node is `reachable`, `unavailable` after a failed verification, `timeout` after a deadline, or `unverified` when no probe could complete. A pending acquisition can produce an immediate unverified result with a zero duration on a subsequent request. Timeout reasons are `ACQUIRE_TIMEOUT` and `QUERY_TIMEOUT`. Unverified reasons are `POOL_BUSY`, `POOL_CLOSED`, and `PROBE_PENDING`. Failure reasons are `CONNECTION_FAILED`, `QUERY_FAILED`, and `UNEXPECTED_RESULT`.
+
+Probes run concurrently so a slow node does not delay starting either peer. Each pins a pooled connection for one authenticated read-only query with a 3-second total budget. The queue limit bounds waiter count. The probe deadline bounds how long the HTTP response waits. Overlapping requests share one probe per node. A timed-out acquisition retains its slot until it settles, and its late connection is released without running a query. A timed-out query connection is destroyed. The timeout describes the client's wait and does not confirm server-side cancellation.
+
+To verify locally, start the three Compose nodes and the application, then open Node Status or request `/health`. In an authorized local environment, stop one Compose service, refresh to see the two remaining nodes, start the service again, and refresh once it accepts queries. Run `scripts/verify-nodes.ps1` to verify the canonical datasets separately.
+
+Health observations measure authenticated query connectivity from the serving application node at a specific time. They do not verify schema completeness, data consistency, replication freshness, global write availability, or recovery. InnoDB crash recovery handles the local database's durable state. Missed remote updates require a distributed recovery mechanism.
 
 ---
 
@@ -118,7 +132,7 @@ Connect applications using the scoped non-root account `MYSQL_APP_USER` (default
 ## Shared Modules & Integration Boundaries
 
 * [src/config/](src/config/) — Loads `.env.app` via `process.loadEnvFile` (external env takes precedence; ignores `.env`), validates node ID, ports, pool/queue/timeout bounds, and TLS rules, and exposes `sanitizeConfig()`.
-* [src/db/](src/db/) — Exports `createPoolManager`, `initPools`, `getPoolManager`, `closeAllPools` (3 lazy `mysql2/promise` pools with `dateStrings: ['DATE']`, `multipleStatements: false`, bounded `queueLimit`, and distinct query timeout — `queueLimit` bounds waiter count rather than wall-clock duration, so explicit acquisition/probe deadlines are required for live health and query endpoints), deterministic modulo-2 placement (`validateOrderId`, `getFragmentNode`, `getRecordPlacement`), `DatabaseError` redaction (`toSafeJSON`), and pinned-connection `withTransaction` / `withTransactionOnManager`.
+* [src/db/](src/db/) — Exports `createPoolManager`, `initPools`, `getPoolManager`, `closeAllPools` (3 lazy `mysql2/promise` pools with `dateStrings: ['DATE']`, `multipleStatements: false`, bounded `queueLimit`, and distinct query timeout — `queueLimit` bounds waiter count rather than wall-clock duration, so the health service enforces its own acquisition and probe deadline), deterministic modulo-2 placement (`validateOrderId`, `getFragmentNode`, `getRecordPlacement`), `DatabaseError` redaction (`toSafeJSON`), and pinned-connection `withTransaction` / `withTransactionOnManager`.
 * [src/app.js](src/app.js) & [src/server.js](src/server.js) — Dependency-injected Express factory (`createApp`) and lifecycle entrypoint (`startServer`) with bounded graceful shutdown.
 * [src/http/errors.js](src/http/errors.js) & [src/routes/](src/routes/) — Sanitized HTTP error mapping and thin REST routers.
 * **Domain Boundaries Ready for Group Integration:**

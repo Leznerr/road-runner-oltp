@@ -2,8 +2,38 @@ const unavailable = {
   orders: ['Order search unavailable', 'Order search is not implemented yet.'],
   detail: ['Order lookup unavailable', 'Individual order lookup is not implemented yet.'],
   reports: ['Report generation unavailable', 'Operational reports are not implemented yet.'],
-  health: ['Database health unverified', 'Live database health checks are not implemented yet.'],
+  health: ['Database health unverified', 'This application does not provide live database checks.'],
 };
+
+export const healthNodeIds = Object.freeze(['central', 'odd', 'even']);
+const healthStates = new Set(['reachable', 'unavailable', 'timeout', 'unverified']);
+
+async function readHealth(response) {
+  let body;
+  try {
+    body = await response.json();
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new RequestFailure('UNEXPECTED_RESPONSE', response.status);
+  }
+  const validDuration = (value) => Number.isFinite(value) && value >= 0;
+  const nodeId = body?.application?.nodeId;
+  const checkedAt = typeof body?.checkedAt === 'string' ? Date.parse(body.checkedAt) : NaN;
+  const nodes = body?.nodes;
+  if (body?.application?.status !== 'reachable' || !healthNodeIds.includes(nodeId) ||
+      !Number.isFinite(checkedAt) || new Date(checkedAt).toISOString() !== body.checkedAt ||
+      !validDuration(body.durationMs) || !Array.isArray(nodes) || nodes.length !== healthNodeIds.length ||
+      !nodes.every((node, index) => node?.id === healthNodeIds[index] &&
+        healthStates.has(node.status) && validDuration(node.durationMs))) {
+    throw new RequestFailure('UNEXPECTED_RESPONSE', response.status);
+  }
+  const count = nodes.filter((node) => node.status === 'reachable').length;
+  const expected = count === nodes.length ? 'healthy' : count ? 'degraded' : 'unavailable';
+  if (body.status !== expected || response.status !== (expected === 'healthy' ? 200 : 503)) {
+    throw new RequestFailure('UNEXPECTED_RESPONSE', response.status);
+  }
+  return body;
+}
 
 const messages = new Map([
   ['UNCERTAIN_COMMIT', ['warning', 'Commit outcome uncertain', 'Verify the order before submitting the operation again.']],
@@ -43,6 +73,10 @@ export function explainFailure(error, feature) {
 
 export async function readResponse(response, type) {
   const contentType = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  if (type === 'health' && (response.status === 200 || response.status === 503)) {
+    if (contentType !== 'application/json') throw new RequestFailure('UNEXPECTED_RESPONSE', response.status);
+    return readHealth(response);
+  }
   if (!response.ok) {
     let code;
     if (contentType === 'application/json') {
@@ -114,7 +148,7 @@ export function createRequest(button, status, feature) {
       if (current === request) {
         const { title, description, tone } = explainFailure(error, feature);
         showState(status, title, description, tone);
-        onFailure?.();
+        onFailure?.(error);
       }
     } finally {
       if (current === request) {

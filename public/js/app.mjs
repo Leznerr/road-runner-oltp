@@ -1,4 +1,5 @@
 import { createRequest, showState } from './api.mjs';
+import { setupHealth } from './health.mjs';
 import { setupMascots } from './motion.mjs';
 import { setupOrders } from './orders.mjs';
 
@@ -56,24 +57,9 @@ function setupReports() {
   };
 }
 
-function setupHealth() {
-  const button = document.querySelector('#refresh-health');
-  const status = document.querySelector('#health-status');
-  const request = createRequest(button, status, 'health');
-  const refresh = () => request.run({
-    path: '/health',
-    loading: 'Checking database health…',
-    onSuccess() {
-      showState(status, 'Database health unverified', 'The application responded. Node health could not be verified from its response.', 'unavailable');
-    },
-  });
-  button.addEventListener('click', refresh);
-  return { refresh, stop: request.stop };
-}
-
 const leaveOrders = setupOrders(views.get('orders'));
 const leaveReports = setupReports();
-const health = setupHealth();
+const health = setupHealth(views.get('node-status'));
 const mascots = setupMascots(reduced);
 const routeOrder = [...views.keys()];
 
