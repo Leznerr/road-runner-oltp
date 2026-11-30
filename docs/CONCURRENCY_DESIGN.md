@@ -1,0 +1,368 @@
+# Road Runner — Transactions & Concurrency Control Design (Role B)
+
+> **Status:** Proposed design for team review. No code has been written yet.
+> **Owner:** Role B (Transactions + Concurrency).
+> **Reviewers:** Role A (Servers + Basic App), Role C (Data Sync + Access), Role D (Failure + Recovery).
+> **Feeds:** Report §3 (shared with C).
+
+---
+
+## 1. Scope and rubric mapping
+
+| MCO2 requirement | How this design covers it |
+|---|---|
+| Add / edit / delete from **any node** | `POST`, `PATCH` and `DELETE /api/orders` work on all three app instances (`NODE_ID` = `central`, `odd`, `even`). The record's location stays hidden from the user. |
+| **Concurrency control** (part of the 6-pt group-authored global update and replication algorithm) | Strict two-phase locking (2PL), with Node 1 as the global lock manager and local InnoDB row locking (§3). |
+| **12 read/write tests** (Role B) | Case 2 × 4 isolation levels × 3 node placements (§6). |
+| **Compare all 4 isolation levels with A and C** | One shared test harness runs Case 1 (A, read/read), Case 2 (B, read/write) and Case 3 (C, write/write). All 36 runs share one output format (§6.4). |
+| **Choose the highest-throughput consistent level** | A throughput benchmark per level plus consistency checks; selection rule in §5.3. |
+| **Report §3** | The algorithm, the results tables and the isolation-level justification come from this document and the test output. |
+
+Out of scope for B: propagating changes between copies (C), recovery and catch-up of missed writes (D), and reads, search and reports (A). This document defines the **contracts** B needs from each of them (§4).
+
+---
+
+## 2. System facts this design relies on
+
+- Three MySQL 8.0 InnoDB nodes.
+  - **Node 1 (`central`)** holds all rows.
+  - **Node 2 (`odd`)** holds rows with `id % 2 = 1`.
+  - **Node 3 (`even`)** holds rows with `id % 2 = 0`.
+- Each row therefore exists on exactly **two copies**: Node 1 and its parity fragment (`getRecordPlacement(id)` in `src/db/topology.js`).
+- `Orders.id` has **no `AUTO_INCREMENT`**, so ID allocation has to be coordinated across nodes.
+- `UNIQUE(orderNumber)` is enforced per node only, so global uniqueness also has to be coordinated.
+- Every app instance has pools to all three databases (`src/db/pools.js`).
+- `withTransactionOnManager(poolManager, nodeKey, isolationLevel, fn)` in `src/db/transactions.js` already provides:
+  - a transaction-scoped isolation level;
+  - a pinned connection;
+  - a confirmed rollback;
+  - an `UNCERTAIN_COMMIT` outcome that is never retried automatically.
+
+  B builds on this helper rather than replacing it.
+
+---
+
+## 3. Global update algorithm
+
+### 3.1 Summary
+
+**Strict 2PL, with Node 1 as the global (primary-site) lock manager.**
+
+- Every write first acquires a global lock for the order on Node 1.
+- It then performs a local InnoDB transaction on the **write node** and replicates to the other copy.
+- Only after that does it release the global lock.
+- All locks are held until the write is both committed **and** propagated. No lock is released before the last one is acquired. This is what makes it *strict* 2PL.
+
+Why this design:
+
+- **Writes on two copies stay ordered.** A row has two copies, and C's replication runs both ways: Node 1 → fragment and fragment → Node 1. If each copy only took its own local lock, two writers on different nodes could both "win". One global lock per order gives a single serialization point for all writers.
+- **Named locks avoid self-deadlock.** The global lock is a MySQL *user-level* lock (`GET_LOCK`), not a row lock. C's replication therefore still writes the Node 1 row freely while B holds the global lock. A row lock on Node 1 would block C's replication apply and deadlock against B.
+- **Crashed writers don't strand locks.** `GET_LOCK` locks are released automatically when their session ends.
+
+### 3.2 Write-node selection — `resolveWriteNode(servingNode, placement, op)`
+
+| Operation | Serving node `N` | Write node `W` |
+|---|---|---|
+| `PATCH` / `DELETE` | `N` holds the row (Node 1 always; Node 2/3 when parity matches) | `N` (local write) |
+| `PATCH` / `DELETE` | `N` does not hold the row (e.g., Node 2 editing an even id) | `central` |
+| `PATCH` that changes `orderNumber` | any | `central` (see §3.4) |
+| `POST` (create) | any | `central` (see §3.4) |
+
+`W` commits first. C's replication then brings the other copy up to date. Writes that commit on a fragment flow fragment → Node 1, and writes that commit on Node 1 flow Node 1 → fragment. Both directions of C's replication are therefore used during normal operation.
+
+D can override `resolveWriteNode` for failover, for example when Node 1 is down (see §8).
+
+### 3.3 Lock names and ordering
+
+| Lock | Name | Taken by |
+|---|---|---|
+| Per-order lock | `rr:order:<id>` | `PATCH` and `DELETE` |
+| ID allocator | `rr:alloc` | `POST` |
+| Order-number lock | `rr:on:<sha1(orderNumber)>` | `POST`, and `PATCH` that changes `orderNumber` |
+
+- Order numbers are hashed because MySQL lock names are limited to 64 characters, and `orderNumber` can be 50.
+- All locks are taken on **Node 1**, on one dedicated pinned connection per operation.
+- When an operation needs several locks, it acquires them in **lexicographic order** of name. This fixed global order prevents deadlock between writers.
+- MySQL 8 also detects deadlocks among user-level locks (`ER_USER_LOCK_DEADLOCK`) as a safety net.
+- `GET_LOCK` results:
+  - Returns `1` on success.
+  - Returns `0` when `LOCK_TIMEOUT_S` (proposed **5 s**) elapses. This maps to HTTP **409 `LOCK_TIMEOUT`**.
+  - Returns `NULL` or throws on error. This maps to **503**.
+
+### 3.4 Creates, global IDs and global `orderNumber` uniqueness
+
+`POST /api/orders`:
+
+1. Acquire `rr:alloc` and `rr:on:<hash>` on Node 1, in sorted order.
+2. In a Node 1 transaction:
+   - `SELECT id FROM Orders ORDER BY id DESC LIMIT 1 FOR UPDATE` → `newId = max + 1`.
+   - Check that `orderNumber` is not already present; if it is → **409 `CONFLICT`**.
+   - `INSERT` the row.
+   - `COMMIT`.
+3. `replicateMutation(...)` copies the row to the fragment chosen by `newId % 2`.
+4. Release the locks.
+
+Creates write on **Node 1 (`central`)** rather than the local node because Node 1 has to be the durable authority for `MAX(id)` and `orderNumber`.
+
+- Suppose a create committed on a fragment and its replication to Node 1 failed.
+- The next allocation would then read a stale `MAX(id)` and could hand out the same id again.
+- An `orderNumber` uniqueness check against Node 1 could miss the duplicate in the same way.
+
+The same reasoning sends `PATCH` requests that change `orderNumber` to Node 1.
+
+### 3.5 Update / delete flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as User (any node's UI)
+    participant App as App on node N
+    participant L as Node 1 (lock manager)
+    participant W as Write node W
+    participant R as Replication (Role C)
+    participant O as Other copy
+
+    U->>App: PATCH /api/orders/:id
+    App->>App: validate body, placement = getRecordPlacement(id), W = resolveWriteNode(N, placement)
+    App->>L: GET_LOCK('rr:order:<id>', 5)
+    L-->>App: 1 (granted)  — growing phase
+    App->>W: SET TRANSACTION ISOLATION LEVEL <TX_ISOLATION_LEVEL>; BEGIN
+    App->>W: SELECT ... WHERE id=? FOR UPDATE  (404 if missing)
+    App->>W: UPDATE Orders SET ... WHERE id=?
+    App->>W: COMMIT
+    App->>R: replicateMutation({op, id, before, after, sourceNode: W})
+    R->>O: idempotent apply (upsert / delete)
+    R-->>App: ok | failed
+    App->>L: RELEASE_LOCK('rr:order:<id>')  — shrinking phase
+    App-->>U: 200 { order, meta, replication }
+```
+
+### 3.6 Pseudocode
+
+```text
+function write(op, id?, fields, servingNode):
+    placement  := id ? getRecordPlacement(id) : null
+    W          := resolveWriteNode(servingNode, placement, op, fields)
+    lockNames  := sorted(locksFor(op, id, fields))
+
+    lockConn := acquire Node1 connection
+    try:
+        for name in lockNames:                         -- growing phase
+            r := GET_LOCK(name, LOCK_TIMEOUT_S) on lockConn
+            if r = 0: throw Conflict(LOCK_TIMEOUT)
+            if r is NULL: throw Unavailable
+
+        result := retry(max = 3, on = {ER_LOCK_DEADLOCK, ER_LOCK_WAIT_TIMEOUT}
+                        only if err.outcome = ROLLED_BACK):
+            withTransactionOnManager(pool, W, TX_ISOLATION_LEVEL, conn ->
+                SET SESSION innodb_lock_wait_timeout = 5
+                before := SELECT ... FOR UPDATE           -- local row X-lock
+                if op != create and before is null: throw NotFound
+                apply INSERT / UPDATE / DELETE
+                return {before, after})
+            -- UNCERTAIN_COMMIT / ROLLBACK_FAILED are never retried
+
+        replication := replicateMutation({op, id, before, after, sourceNode: W})
+                       catch e -> {status: 'failed', code: e.code}   -- commit stands; D catches up
+        return {order: after, meta, replication}
+    finally:
+        for name in reverse(lockNames): RELEASE_LOCK(name)          -- shrinking phase
+        release lockConn (destroy if tainted -> server drops its locks)
+```
+
+### 3.7 Failure semantics
+
+| Situation | Outcome | HTTP |
+|---|---|---|
+| Global lock not granted within 5 s | Nothing written | 409 `LOCK_TIMEOUT` |
+| Local deadlock or lock-wait timeout, rolled back | Retried at most 3× with jittered backoff, then reported | 409 `CONFLICT` (after retries) |
+| Duplicate `orderNumber` | Nothing written | 409 `CONFLICT` |
+| Row missing | Nothing written | 404 |
+| Write node or Node 1 unreachable | Nothing written | 503 |
+| Commit acknowledgement lost | `UNCERTAIN_COMMIT`; **not retried**; the UI tells the operator to verify | 503 + `outcome` |
+| Local commit OK, replication failed | Write stands; response carries `replication.status = 'failed'`; D's recovery replays it | 200 / 201 |
+
+---
+
+## 4. Interfaces and contracts
+
+### 4.1 Coordinator (Role B) — `src/transactions/index.js`
+
+```js
+createTransactionCoordinator({ config, poolManager, replicationManager }) → {
+  createOrder(fields, opts?)          → { order, meta, replication }
+  updateOrder(id, patch, opts?)       → { order, before, meta, replication }
+  deleteOrder(id, opts?)              → { deleted, meta, replication }
+  readOrder(id, { nodeKey, isolationLevel })   // used by the test harness
+}
+// exported helpers: resolveWriteNode, withGlobalLocks, lockNamesFor
+// meta = { writeNode, isolationLevel, attempts, lockWaitMs, txMs }
+// opts.hooks.afterWrite — test-only pause before COMMIT; ignored when NODE_ENV=production
+```
+
+`src/orders/index.js`:
+
+- Gains `parseCreateOrderBody` and `parseUpdateOrderPatch`. Allowed fields: `orderNumber` (1–50 characters), `userId` and `deliveryRiderId` (positive INT), and `deliveryDate` (`YYYY-MM-DD`). They reject `id`, unknown keys, and an empty patch.
+- Its write methods delegate to the coordinator.
+
+### 4.2 Contract required from Role C (replication)
+
+```js
+replicationManager.replicateMutation({
+  op: 'insert' | 'update' | 'delete',
+  id, before, after,               // full canonical rows (null where not applicable)
+  sourceNode: 'central' | 'odd' | 'even',
+  committedAt                      // ISO timestamp of the source commit
+}) → Promise<{ status: 'applied', targetNode }>
+```
+
+1. The call runs **while B holds the global lock**. C must **not** call `GET_LOCK` on `rr:*` names.
+2. The target is the *other* copy: `central` ↔ the parity fragment.
+3. The apply must be **idempotent**: upsert by `id`, and treat a delete of a missing row as success. This lets D replay safely.
+4. Throwing means "not propagated". B keeps the commit and reports it, and D logs and replays the change.
+5. While C's module still reports `status: 'provisional'`, B skips the call and returns `replication: { status: 'pending' }`.
+
+### 4.3 Hooks for Role D (recovery)
+
+- `resolveWriteNode` can be replaced or extended for failover writes when Node 1 is down. This also needs a fallback for the lock manager; see §8.
+- Every failed replication returns the full `{ op, id, before, after, sourceNode }` payload, ready for D's missed-write log.
+
+### 4.4 HTTP additions — `src/http/errors.js`
+
+- Add status **409** with codes `CONFLICT` and `LOCK_TIMEOUT`.
+- `ER_DUP_ENTRY` → 409.
+- Connectivity errors stay at 503.
+- Existing `UNCERTAIN_COMMIT` and `ROLLBACK_FAILED` outcomes are kept as they are.
+
+---
+
+## 5. Isolation levels
+
+### 5.1 Configuration
+
+- Add an optional `TX_ISOLATION_LEVEL` to `.env.app`, validated by `normalizeIsolationLevel`.
+- It is used by B's write transactions and by A's read transactions.
+- The proposed default is `READ COMMITTED` until the test results are in.
+
+### 5.2 Expected behavior in Case 2 (one writer, concurrent readers)
+
+| Level | Reader on the **same copy** as the uncommitted write | Reader on the **other copy** |
+|---|---|---|
+| READ UNCOMMITTED | **Dirty read:** sees the uncommitted value | Old value until C replicates (replication lag) |
+| READ COMMITTED | Old value before commit, new value after (**non-repeatable read**) | Old value until replicated |
+| REPEATABLE READ | Same snapshot for both reads (old value) | Old value until replicated |
+| SERIALIZABLE | Plain `SELECT` becomes `FOR SHARE` and **blocks** until the writer commits | Old value, or blocks if C's apply is in progress |
+
+Writers are already serialized by the global lock at every level. The isolation level therefore mostly changes what **readers** observe and how long they wait.
+
+### 5.3 Selection rule
+
+A level is **consistent** when, across all 36 runs:
+
+- no committed result exposes a dirty read;
+- no update is lost;
+- both copies match after replication.
+
+Among the consistent levels, pick the one with the **highest committed transactions/s** in the benchmark (§6.5). The final choice and its justification go into report §3, using the measured data from all of A, B and C.
+
+---
+
+## 6. Case 2 test plan (Role B's 12 runs)
+
+### 6.1 Matrix — 4 levels × 3 placements
+
+| Run | Writer (T1) | Reader(s) | What it shows |
+|---|---|---|---|
+| P1 | Node 1 | Fragment | Cross-copy read during a Node 1 write (replication lag in the Node 1 → fragment direction) |
+| P2 | Fragment (Node 2/3) | Node 1 | Cross-copy read during a fragment write (replication lag in the fragment → Node 1 direction) |
+| P3 | Node 1 | Node 1 **and** fragment at the same time | Same-copy isolation effects and cross-copy lag in one schedule |
+
+Each placement runs at READ UNCOMMITTED, READ COMMITTED, REPEATABLE READ and SERIALIZABLE, giving **12 runs**.
+
+### 6.2 Deterministic schedule (every run)
+
+```text
+T1 (writer): lock → BEGIN → UPDATE row  ── pause (afterWrite hook) ──→ COMMIT → replicate → unlock
+Tr (reader):                 BEGIN → read#1 (during pause)  …  read#2 (after T1 commit + replication) → COMMIT
+```
+
+Promise barriers enforce this exact interleaving, so a rerun produces the same schedule.
+
+### 6.3 Recorded per run
+
+- Isolation level and placement
+- Values seen by each read, before and after the writer commits
+- Anomaly flags: dirty read, non-repeatable read
+- Reader block time
+- Writer `lockWaitMs` and `txMs`
+- Retries, deadlocks and lock timeouts
+- Final row on each copy, and whether the copies match
+- Total elapsed time
+
+### 6.4 Shared harness (Cases 1–3)
+
+- **Location and command:** `scripts/concurrency/`, run with `npm run test:concurrency -- --case <1|2|3> --level <all|RU|RC|RR|SER> --target <local|cloud>`.
+- **Targets:**
+  - Local Docker Compose is the default.
+  - Cloud requires `--allow-remote`, and the harness refuses to run when `NODE_ENV=production`.
+- **Fixture rows only:**
+  - Fixture rows carry `orderNumber` prefix `MCO2-TEST-` and are created above the current max id.
+  - They are deleted in `finally`.
+  - `scripts/verify-nodes.ps1` must still pass afterwards.
+- **Case definitions:** Case 1 (A) and Case 3 (C) ship with default placements in `cases.js`, and A and C can adjust them.
+- **Output:** `validation/concurrency/case<N>_<target>.{json,md}`. All cases use identical columns, so the 36-run comparison table is a simple merge.
+
+### 6.5 Throughput benchmark (per level)
+
+- K workers run a mixed read/write workload against fixture rows for D seconds.
+- Proposed values: K = 8, D = 30 s, 70% reads and 30% writes.
+- Reported metrics: committed tx/s, p50/p95 latency, retries, lock timeouts, anomalies observed, and a final cross-copy consistency check.
+
+The final runs are recorded on the **deployed CCS Cloud system**, as the spec requires. Local runs are only for development.
+
+---
+
+## 7. UI scope (operations console)
+
+The Orders page follows `DESIGN.md`:
+
+- **New Order** form.
+- **Edit** and **Delete** in the order detail panel. Delete asks for confirmation. These replace the current "require distributed write coordination" note.
+- After each write, the live status region shows the write node, the replication status, and the existing uncertain-commit guidance.
+- **New messages** for `CONFLICT` and `LOCK_TIMEOUT` in `public/js/api.mjs`.
+- **Dependency:** Edit pre-fills from A's `GET /api/orders/:id`.
+
+---
+
+## 8. Open questions for the team
+
+1. **C:** Do you agree to the write-local model with two-way replication and the `replicateMutation` contract in §4.2, especially the requirement to be idempotent and to run under B's lock?
+2. **D:** When Node 1 is down, the lock manager and the ID allocator are unavailable. Options:
+   - **(a)** Reject creates and writes that change `orderNumber`, but allow updates and deletes on fragments using a fallback lock on the fragment.
+   - **(b)** Reject all writes until Node 1 recovers.
+
+   Which one fits your recovery strategy?
+3. **A:** Will your read and search paths use `TX_ISOLATION_LEVEL` and `withTransactionOnManager`, so the isolation comparison covers the real read code?
+4. **All:** Is the pool size sufficient? Each write pins 2 Node 1 connections when `W = central` (one for the locks, one for the transaction), so `DB_POOL_LIMIT` should be at least 2 × the expected concurrent writers.
+
+---
+
+## 9. Implementation stages (after this design is approved)
+
+| Stage | Deliverable | Main files |
+|---|---|---|
+| 1 | Coordinator, write service, wiring, 409 mapping, `TX_ISOLATION_LEVEL` | `src/transactions/index.js`, `src/orders/index.js`, `src/routes/index.js`, `src/http/errors.js`, `src/config/env.js` |
+| 2 | Unit and HTTP tests (offline) | `tests/transactions.unit.test.js`, `tests/http.test.js` |
+| 3 | Add/edit/delete UI | `public/js/api.mjs`, `public/js/orders.mjs`, `public/index.html` |
+| 4 | Shared concurrency harness, Case 2 runs, throughput benchmark | `scripts/concurrency/*`, `validation/concurrency/*`, `package.json` |
+| 5 | Report §3 draft, README, GenAI usage entry | `docs/`, `README.md`, `docs/GENAI_USAGE.md` |
+
+Files that stay unchanged: `sql/01_schema.sql`, `datasets/*`, and the replication and recovery internals.
+
+---
+
+## 10. References
+
+- P. A. Bernstein, V. Hadzilacos, and N. Goodman. 1987. *Concurrency Control and Recovery in Database Systems*. Addison-Wesley. (Two-phase locking, strict 2PL.)
+- M. T. Özsu and P. Valduriez. 2020. *Principles of Distributed Database Systems* (4th ed.). Springer. (Centralized / primary-site lock managers, replica control.)
+- Oracle. *MySQL 8.0 Reference Manual*: §15.7.2.1 "Transaction Isolation Levels", §15.7.1 "InnoDB Locking", §14.14 "Locking Functions" (`GET_LOCK`, `RELEASE_LOCK`).
