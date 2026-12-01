@@ -2,6 +2,7 @@ const unavailable = {
   orders: ['Order search unavailable', 'Order search is not implemented yet.'],
   detail: ['Order lookup unavailable', 'Individual order lookup is not implemented yet.'],
   reports: ['Report generation unavailable', 'Operational reports are not implemented yet.'],
+  write: ['Order changes unavailable', 'Adding, editing, and deleting orders is not available on this node.'],
   health: ['Database health unverified', 'This application does not provide live database checks.'],
 };
 
@@ -47,6 +48,8 @@ const messages = new Map([
   ['UNEXPECTED_RESPONSE', ['error', 'Unexpected response', 'The application returned a format this console cannot display.']],
   ['BAD_REQUEST', ['error', 'Check the request', 'Review the input values and try again.']],
   ['NOT_FOUND', ['error', 'The requested item was not found', 'Check the request and try again.']],
+  ['CONFLICT', ['warning', 'The change conflicts with existing data', 'Another order may already use this order number, or the order changed at the same time. Check the order and try again.']],
+  ['LOCK_TIMEOUT', ['warning', 'The order is being changed elsewhere', 'Another transaction holds the lock for this order. Try again in a moment.']],
   ['SERVICE_UNAVAILABLE', ['error', 'Service temporarily unavailable', 'Try again later.']],
   ['DATABASE_ERROR', ['error', 'Database request failed', 'Try again later.']],
 ]);
@@ -66,7 +69,7 @@ export function explainFailure(error, feature) {
   }
   const code = error.code === 'VALIDATION_ERROR' ? 'BAD_REQUEST' : error.code;
   const [tone, title, description] = messages.get(code) ??
-    messages.get({ 400: 'BAD_REQUEST', 404: 'NOT_FOUND', 503: 'SERVICE_UNAVAILABLE' }[error.status]) ??
+    messages.get({ 400: 'BAD_REQUEST', 404: 'NOT_FOUND', 409: 'CONFLICT', 503: 'SERVICE_UNAVAILABLE' }[error.status]) ??
     ['error', 'Application error', 'The application could not complete the request. Try again later.'];
   return { tone, title, description };
 }
@@ -103,12 +106,19 @@ export async function readResponse(response, type) {
   }
 }
 
-async function get(path, type, signal) {
+const methods = new Set(['GET', 'POST', 'PATCH', 'DELETE']);
+
+async function send(path, { type = 'json', method = 'GET', body, signal }) {
+  if (!methods.has(method)) throw new RequestFailure('UNEXPECTED_RESPONSE');
   const deadline = AbortSignal.timeout(10000);
+  const headers = { Accept: type === 'text' ? 'text/plain, application/json' : 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   try {
     const response = await fetch(path, {
+      method,
       signal: AbortSignal.any([signal, deadline]),
-      headers: { Accept: type === 'text' ? 'text/plain, application/json' : 'application/json' },
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
       cache: 'no-store',
       redirect: 'error',
     });
@@ -135,14 +145,14 @@ export function createRequest(button, status, feature) {
     return active;
   }
 
-  async function run({ path, type = 'json', loading, onSuccess, onFailure }) {
+  async function run({ path, type = 'json', method = 'GET', body, loading, onSuccess, onFailure }) {
     if (current) return;
     const request = new AbortController();
     current = request;
     button?.setAttribute('aria-disabled', 'true');
     showState(status, loading, '', 'loading');
     try {
-      const value = await get(path, type, request.signal);
+      const value = await send(path, { type, method, body, signal: request.signal });
       if (current === request) onSuccess(value);
     } catch (error) {
       if (current === request) {

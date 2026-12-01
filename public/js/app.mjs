@@ -1,4 +1,5 @@
 import { createRequest, showState } from './api.mjs';
+import { setupConcurrency } from './concurrency.mjs';
 import { setupHealth } from './health.mjs';
 import { setupMascots } from './motion.mjs';
 import { setupOrders } from './orders.mjs';
@@ -59,6 +60,7 @@ function setupReports() {
 
 const leaveOrders = setupOrders(views.get('orders'));
 const leaveReports = setupReports();
+setupConcurrency(views.get('concurrency'));
 const health = setupHealth(views.get('node-status'));
 const mascots = setupMascots(reduced);
 const routeOrder = [...views.keys()];

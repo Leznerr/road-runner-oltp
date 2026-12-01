@@ -188,6 +188,67 @@ test('console client sends only approved query keys and preserves transaction ou
   assert.throws(() => readOrderList([{ id: 1 }]), { code: 'UNEXPECTED_RESPONSE' });
 });
 
+test('console order editor builds safe write payloads, validates inputs, and checks write results', async () => {
+  const { writeIssue, writePayload, readWriteResult } = await import('../public/js/orders.mjs');
+  const { explainFailure, RequestFailure } = await import('../public/js/api.mjs');
+  const form = (values) => new URLSearchParams(values);
+
+  const full = form({ orderNumber: ' MCO2-UI-1 ', userId: '12', deliveryDate: '2026-12-15', deliveryRiderId: '7' });
+  assert.equal(writeIssue('add', full), null);
+  assert.deepEqual(writePayload('add', full), {
+    orderNumber: 'MCO2-UI-1',
+    userId: 12,
+    deliveryDate: '2026-12-15',
+    deliveryRiderId: 7,
+  });
+  assert.deepEqual(writeIssue('add', form({ orderNumber: 'X', userId: '1', deliveryDate: '2026-12-15' })), [
+    'deliveryRiderId',
+    'Delivery rider ID is required.',
+  ]);
+  assert.equal(writeIssue('add', form({ orderNumber: 'X', userId: '0', deliveryDate: '2026-12-15', deliveryRiderId: '1' }))[0], 'userId');
+  assert.equal(writeIssue('add', form({ orderNumber: 'X', userId: '1', deliveryDate: '2026-02-30', deliveryRiderId: '1' }))[0], 'deliveryDate');
+  assert.equal(writeIssue('add', form({ orderNumber: 'N'.repeat(51), userId: '1', deliveryDate: '2026-12-15', deliveryRiderId: '1' }))[0], 'orderNumber');
+
+  // Edit sends only the fields that were filled in.
+  const partial = form({ id: '20001', orderNumber: '', userId: '', deliveryDate: '', deliveryRiderId: '99' });
+  assert.equal(writeIssue('edit', partial), null);
+  assert.deepEqual(writePayload('edit', partial), { deliveryRiderId: 99 });
+  assert.deepEqual(writeIssue('edit', form({ id: '20001' })), ['orderNumber', 'Change at least one field.']);
+  assert.equal(writeIssue('edit', form({ id: 'abc', userId: '1' }))[0], 'id');
+
+  // Delete requires an ID and an explicit confirmation, and sends no body.
+  assert.equal(writeIssue('delete', form({ id: '20001' }))[0], 'confirm');
+  assert.equal(writeIssue('delete', form({ id: '20001', confirm: 'on' })), null);
+  assert.equal(writePayload('delete', form({ id: '20001', confirm: 'on' })), undefined);
+  assert.equal(writeIssue('merge', full)[0], 'mode');
+
+  const order = { id: 20001, orderNumber: 'MCO2-UI-1', userId: 12, deliveryDate: '2026-12-15', deliveryRiderId: 7 };
+  const meta = { writeNode: 'central', isolationLevel: 'READ COMMITTED', attempts: 1, lockWaitMs: 1.5, txMs: 3 };
+  assert.deepEqual(readWriteResult({ order, meta, replication: { status: 'pending' } }).order, order);
+  assert.deepEqual(readWriteResult({ deleted: order, meta, replication: { status: 'failed', code: 'ECONNREFUSED' } }).replication, {
+    status: 'failed',
+    code: 'ECONNREFUSED',
+  });
+  for (const bad of [
+    { order, meta: { ...meta, writeNode: 'mars' }, replication: { status: 'pending' } },
+    { order, meta: { ...meta, attempts: 0 }, replication: { status: 'pending' } },
+    { order, meta, replication: { status: 'maybe' } },
+    { order: { ...order, deliveryDate: 'soon' }, meta, replication: { status: 'pending' } },
+    { meta, replication: { status: 'pending' } },
+  ]) {
+    assert.throws(() => readWriteResult(bad), { code: 'UNEXPECTED_RESPONSE' });
+  }
+
+  const raw = '<b>secret</b>';
+  for (const code of ['CONFLICT', 'LOCK_TIMEOUT']) {
+    const message = explainFailure(new RequestFailure(code, 409), 'write');
+    assert.equal(message.tone, 'warning');
+    assert.equal(JSON.stringify(message).includes(raw), false);
+  }
+  assert.equal(explainFailure(new RequestFailure('SOMETHING_NEW', 409), 'write').tone, 'warning');
+  assert.match(explainFailure(new RequestFailure('NOT_IMPLEMENTED', 501), 'write').title, /unavailable/i);
+});
+
 test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 413, static CSS, and security headers', async () => {
   const poolManager = createTrackingPoolManager();
   const cfg = makeTestConfig({ NODE_ID: 'odd' });

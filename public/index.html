@@ -163,14 +163,37 @@
             <div id="detail-status" class="state" role="status" aria-atomic="true"><strong></strong><p></p></div>
             <dl id="detail-fields" class="placement-summary" hidden></dl>
             <div class="detail-actions button-group">
-              <button class="button" type="button" disabled aria-describedby="write-note">Edit order</button>
-              <button class="button" type="button" disabled aria-describedby="write-note">Delete order</button>
+              <button id="detail-edit" class="button" type="button" disabled>Edit order</button>
+              <button id="detail-delete" class="button" type="button" disabled>Delete order</button>
             </div>
           </section>
-          <div class="workspace-note">
-            <button class="button" type="button" disabled aria-describedby="write-note"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#plus"></use></svg> Add order</button>
-            <p id="write-note">Adding, editing, and deleting orders require distributed write coordination.</p>
-          </div>
+          <form id="order-editor" class="panel editor-panel" novalidate aria-labelledby="editor-heading">
+            <header class="panel-header"><h2 id="editor-heading" tabindex="-1">Add or change an order</h2></header>
+            <fieldset class="mode-group">
+              <legend>Change type</legend>
+              <label><input type="radio" name="mode" value="add" checked> Add</label>
+              <label><input type="radio" name="mode" value="edit"> Edit</label>
+              <label><input type="radio" name="mode" value="delete"> Delete</label>
+            </fieldset>
+            <p id="editor-hint" class="editor-hint">Enter all four fields. The order ID is assigned automatically.</p>
+            <div class="editor-grid">
+              <label class="field" for="editor-id" data-modes="edit delete" hidden>Order ID<input id="editor-id" name="id" type="text" inputmode="numeric" spellcheck="false" autocomplete="off"></label>
+              <label class="field" for="editor-order-number" data-modes="add edit">Order number<input id="editor-order-number" name="orderNumber" type="text" maxlength="50" spellcheck="false" autocomplete="off"></label>
+              <label class="field" for="editor-customer" data-modes="add edit">Customer ID<input id="editor-customer" name="userId" type="text" inputmode="numeric" spellcheck="false" autocomplete="off"></label>
+              <label class="field" for="editor-date" data-modes="add edit">Delivery date<input id="editor-date" name="deliveryDate" type="date" min="0100-01-01" max="9999-12-31"></label>
+              <label class="field" for="editor-rider" data-modes="add edit">Delivery rider ID<input id="editor-rider" name="deliveryRiderId" type="text" inputmode="numeric" spellcheck="false" autocomplete="off"></label>
+            </div>
+            <label class="confirm-field" for="editor-confirm" data-modes="delete" hidden><input id="editor-confirm" name="confirm" type="checkbox"> <span id="editor-confirm-text">I understand this order will be deleted.</span></label>
+            <div class="search-footer">
+              <div class="button-group">
+                <button id="editor-reset" class="button" type="button">Clear Form</button>
+                <button id="editor-submit" class="button primary-button" type="submit"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#plus"></use></svg> <span>Add Order</span></button>
+              </div>
+            </div>
+            <p id="editor-validation" class="form-error" role="alert" hidden></p>
+            <div id="write-status" class="state" role="status" aria-atomic="true"><strong>No changes submitted</strong><p>Choose a change type and fill in the order fields.</p></div>
+            <dl id="write-result" class="placement-summary" hidden></dl>
+          </form>
         </section>
 
         <section data-view="reports" data-section="Workspace" data-title="Reports" aria-labelledby="reports-heading" hidden>
@@ -221,7 +244,25 @@
 
         <section data-view="concurrency" data-section="Distributed system" data-title="Concurrency" aria-labelledby="concurrency-heading" hidden>
           <header class="page-heading"><div><h1 id="concurrency-heading" tabindex="-1">Concurrency</h1><p>Coordination of concurrent requests across the database nodes.</p></div></header>
-          <div class="panel state" data-tone="unavailable"><strong>Distributed concurrency is not implemented</strong><p>Transaction activity will be available when distributed coordination is integrated.</p></div>
+          <section class="panel protocol-panel" aria-labelledby="protocol-heading">
+            <header class="panel-header"><h2 id="protocol-heading">Write protocol</h2></header>
+            <ol class="protocol-steps">
+              <li><strong>Lock.</strong> Acquire the order's global lock on the central database. Writers to the same order wait here.</li>
+              <li><strong>Write.</strong> Change the order inside a local transaction on the node that holds it, locking the row first.</li>
+              <li><strong>Replicate.</strong> Copy the committed change to the other node while the global lock is still held.</li>
+              <li><strong>Release.</strong> Release the global lock so the next writer can proceed.</li>
+            </ol>
+          </section>
+          <section class="panel results-panel" aria-labelledby="write-log-heading">
+            <header class="panel-header"><h2 id="write-log-heading">Writes in this session</h2></header>
+            <div class="table-scroll" role="region" aria-label="Writes in this session">
+              <table>
+                <thead><tr><th scope="col">Change</th><th scope="col" class="numeric">Order ID</th><th scope="col">Write node</th><th scope="col">Isolation level</th><th scope="col" class="numeric">Lock wait (ms)</th><th scope="col" class="numeric">Attempts</th><th scope="col">Replication</th></tr></thead>
+                <tbody id="write-log-rows"></tbody>
+              </table>
+            </div>
+            <div id="write-log-status" class="state" role="status" aria-atomic="true"><strong>No writes yet</strong><p>Changes made on the Orders page appear here with their locking details.</p></div>
+          </section>
         </section>
 
         <section data-view="replication" data-section="Distributed system" data-title="Replication" aria-labelledby="replication-heading" hidden>
