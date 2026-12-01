@@ -17,22 +17,27 @@ const { createReportsRouter } = require('./reports');
 function createRootRouter({ config, poolManager, services = {} }) {
   const router = express.Router();
 
+  // Build order: replication (Role C) -> transaction coordinator (Role B) -> order service.
+  // The coordinator calls replicateMutation after each local commit while holding the
+  // global lock; see docs/CONCURRENCY_DESIGN.md §4.
+  const replicationManager =
+    services.replicationManager || createReplicationManager({ config, poolManager });
+  const transactionCoordinator =
+    services.transactionCoordinator ||
+    createTransactionCoordinator({ config, poolManager, replicationManager });
+  const recoveryManager =
+    services.recoveryManager || createRecoveryManager({ config, poolManager });
+
   const orderService =
-    services.orderService || createOrderService({ config, poolManager });
+    services.orderService ||
+    createOrderService({ config, poolManager, transactionCoordinator });
   const reportService =
     services.reportService || createReportService({ config, poolManager });
 
-  // Retain provisional coordinators cleanly inside module boundaries for future wiring.
   const coordinators = {
-    transactions:
-      services.transactionCoordinator ||
-      createTransactionCoordinator({ config, poolManager }),
-    replication:
-      services.replicationManager ||
-      createReplicationManager({ config, poolManager }),
-    recovery:
-      services.recoveryManager ||
-      createRecoveryManager({ config, poolManager }),
+    transactions: transactionCoordinator,
+    replication: replicationManager,
+    recovery: recoveryManager,
   };
 
   router.locals = Object.freeze({ coordinators });

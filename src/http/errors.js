@@ -10,6 +10,7 @@ const TRUSTED_INTERNAL_TOKEN = Symbol('trustedInternalToken');
 const DEFAULT_PUBLIC_MESSAGES = Object.freeze({
   400: 'Invalid request',
   404: 'Requested resource was not found',
+  409: 'Request conflicts with the current state of the resource',
   413: 'Request body exceeds the maximum allowed limit',
   501: 'Requested functionality is not implemented yet',
   503: 'Service is temporarily unavailable',
@@ -31,6 +32,8 @@ const ALLOWED_PUBLIC_ERROR_CODES = new Set([
   'BAD_REQUEST',
   'MALFORMED_JSON',
   'NOT_FOUND',
+  'CONFLICT',
+  'LOCK_TIMEOUT',
   'PAYLOAD_TOO_LARGE',
   'NOT_IMPLEMENTED',
   'SERVICE_UNAVAILABLE',
@@ -85,6 +88,7 @@ const ALLOWED_DB_ERROR_CODES = new Set([
   'ER_CON_COUNT_ERROR',
   'ER_LOCK_DEADLOCK',
   'ER_LOCK_WAIT_TIMEOUT',
+  'ER_USER_LOCK_DEADLOCK',
   'ER_DUP_ENTRY',
   'POOL_CLOSED',
   'POOL_QUEUE_LIMIT',
@@ -93,6 +97,13 @@ const ALLOWED_DB_ERROR_CODES = new Set([
   'INVALID_QUERY_OPTIONS',
   'INVALID_TRANSACTION_CALLBACK',
   'DB_ERROR',
+]);
+
+const CONFLICT_DB_ERROR_CODES = new Set([
+  'ER_DUP_ENTRY',
+  'ER_LOCK_DEADLOCK',
+  'ER_LOCK_WAIT_TIMEOUT',
+  'ER_USER_LOCK_DEADLOCK',
 ]);
 
 function sanitizePublicDetails(rawDetails) {
@@ -226,6 +237,16 @@ function notFound(message = DEFAULT_PUBLIC_MESSAGES[404]) {
   );
 }
 
+function conflict(message, details = null, code = 'CONFLICT') {
+  return new HttpError(
+    409,
+    code,
+    sanitizeTrustedMessage(message, DEFAULT_PUBLIC_MESSAGES[409]),
+    details,
+    TRUSTED_INTERNAL_TOKEN
+  );
+}
+
 function payloadTooLarge(message = DEFAULT_PUBLIC_MESSAGES[413]) {
   return new HttpError(
     413,
@@ -258,7 +279,7 @@ function serviceUnavailable(message, details = null, code = 'SERVICE_UNAVAILABLE
 
 function mapUntrustedHttpError(err) {
   const status =
-    Number.isInteger(err.status) && [400, 404, 413, 500, 501, 503].includes(err.status)
+    Number.isInteger(err.status) && [400, 404, 409, 413, 500, 501, 503].includes(err.status)
       ? err.status
       : 500;
   const code = ALLOWED_PUBLIC_ERROR_CODES.has(err.code) ? err.code : 'INTERNAL_SERVER_ERROR';
@@ -330,7 +351,22 @@ function mapToHttpError(err) {
       );
     }
 
-    // 3. Confirmed pre-commit rollback or pre-begin failure
+    // 3. Write conflicts with a confirmed (or not yet started) transaction:
+    //    duplicate unique keys and lock contention that survived bounded retries.
+    if (
+      CONFLICT_DB_ERROR_CODES.has(err.code) &&
+      (err.outcome === null || err.outcome === 'ROLLED_BACK' || err.outcome === 'FAILED_BEFORE_BEGIN')
+    ) {
+      return conflict(
+        err.code === 'ER_DUP_ENTRY'
+          ? 'A record with the same unique value already exists'
+          : 'The record is locked by a concurrent transaction; try again',
+        safeDetails,
+        'CONFLICT'
+      );
+    }
+
+    // 4. Confirmed pre-commit rollback or pre-begin failure
     if (err.outcome === 'ROLLED_BACK') {
       return new HttpError(
         hasConnectivityIssue ? 503 : 500,
@@ -351,7 +387,7 @@ function mapToHttpError(err) {
       );
     }
 
-    // 4. Generic client-side query timeout (outside classified transaction outcomes)
+    // 5. Generic client-side query timeout (outside classified transaction outcomes)
     if (err.isTimeout) {
       return serviceUnavailable(
         'Database query timeout reached; server-side execution status is unknown',
@@ -360,7 +396,7 @@ function mapToHttpError(err) {
       );
     }
 
-    // 5. Generic connection / queue unavailability
+    // 6. Generic connection / queue unavailability
     if (hasConnectivityIssue) {
       return serviceUnavailable(
         'Target database node is currently unavailable',
@@ -397,6 +433,7 @@ module.exports = {
   sanitizePublicDetails,
   badRequest,
   notFound,
+  conflict,
   payloadTooLarge,
   notImplemented,
   serviceUnavailable,

@@ -491,8 +491,8 @@ test('app factory error mapper: distinguishes DB error categories and suppresses
         outcome: 'ROLLED_BACK',
         rollbackConfirmed: true,
       }),
-      expectedStatus: 500,
-      expectedCode: 'TRANSACTION_ROLLED_BACK',
+      expectedStatus: 409,
+      expectedCode: 'CONFLICT',
     },
     {
       // Transaction outcome priority over connection + timeout flags, preserving outerOutcome

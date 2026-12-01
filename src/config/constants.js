@@ -8,6 +8,14 @@ const VALID_NODE_ENVS = Object.freeze(['development', 'test', 'production']);
 const VALID_NODE_IDS = Object.freeze(['central', 'odd', 'even']);
 const VALID_TLS_MODES = Object.freeze(['disabled', 'verify_ca', 'verify_identity']);
 
+const VALID_ISOLATION_LEVELS = Object.freeze([
+  'READ UNCOMMITTED',
+  'READ COMMITTED',
+  'REPEATABLE READ',
+  'SERIALIZABLE',
+]);
+const DEFAULT_TX_ISOLATION_LEVEL = 'READ COMMITTED';
+
 const DB_NODES = Object.freeze([
   Object.freeze({ key: 'central', envPrefix: 'DB_CENTRAL' }),
   Object.freeze({ key: 'odd', envPrefix: 'DB_ODD' }),
@@ -27,6 +35,9 @@ const BOUNDS = Object.freeze({
   QUERY_TIMEOUT_MIN_MS: 500,
   QUERY_TIMEOUT_MAX_MS: 300000,
   DEFAULT_QUERY_TIMEOUT_MS: 10000,
+  LOCK_TIMEOUT_MIN_S: 1,
+  LOCK_TIMEOUT_MAX_S: 30,
+  DEFAULT_LOCK_TIMEOUT_S: 5,
 });
 
 const REDACTED_VALUE = '[REDACTED]';
@@ -35,6 +46,8 @@ module.exports = {
   VALID_NODE_ENVS,
   VALID_NODE_IDS,
   VALID_TLS_MODES,
+  VALID_ISOLATION_LEVELS,
+  DEFAULT_TX_ISOLATION_LEVEL,
   DB_NODES,
   BOUNDS,
   REDACTED_VALUE,
