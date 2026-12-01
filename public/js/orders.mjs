@@ -48,6 +48,82 @@ export function readOrderList(value) {
   return value.map(readOrder);
 }
 
+export const writeModes = Object.freeze(['add', 'edit', 'delete']);
+const writeFields = [
+  ['orderNumber', 'Order number'],
+  ['userId', 'Customer ID'],
+  ['deliveryDate', 'Delivery date'],
+  ['deliveryRiderId', 'Delivery rider ID'],
+];
+const nodeIds = new Set(['central', 'odd', 'even']);
+const isolationLevels = new Set(['READ UNCOMMITTED', 'READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE']);
+const replicationStates = new Set(['pending', 'applied', 'failed']);
+
+function trimmed(values, key) {
+  const value = values.get(key);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+// Returns [field, message] for the first invalid editor input, or null.
+export function writeIssue(mode, values) {
+  if (!writeModes.includes(mode)) return ['mode', 'Choose a change type.'];
+  if (mode !== 'add') {
+    const id = trimmed(values, 'id');
+    if (!/^\d+$/.test(id) || !validId(Number(id))) {
+      return ['id', 'Order ID must be a whole number from 1 to 2,147,483,647.'];
+    }
+  }
+  if (mode === 'delete') {
+    return values.get('confirm') === 'on' ? null : ['confirm', 'Confirm that the order should be deleted.'];
+  }
+  let filled = 0;
+  for (const [key, label] of writeFields) {
+    const value = trimmed(values, key);
+    if (!value) {
+      if (mode === 'add') return [key, label + ' is required.'];
+      continue;
+    }
+    filled += 1;
+    if (key === 'orderNumber' && [...value].length > 50) return [key, 'Order number must be 50 characters or fewer.'];
+    if ((key === 'userId' || key === 'deliveryRiderId') && (!/^\d+$/.test(value) || !validId(Number(value)))) {
+      return [key, label + ' must be a whole number from 1 to 2,147,483,647.'];
+    }
+    if (key === 'deliveryDate' && !validDate(value)) return [key, 'Enter a valid delivery date.'];
+  }
+  if (mode === 'edit' && filled === 0) return ['orderNumber', 'Change at least one field.'];
+  return null;
+}
+
+// Builds the JSON body for POST/PATCH. Edit mode omits blank fields; delete sends no body.
+export function writePayload(mode, values) {
+  if (mode === 'delete') return undefined;
+  const body = {};
+  for (const [key] of writeFields) {
+    const value = trimmed(values, key);
+    if (!value) continue;
+    body[key] = key === 'userId' || key === 'deliveryRiderId' ? Number(value) : value;
+  }
+  return Object.keys(body).length ? body : null;
+}
+
+// Validates the coordinator's write response before anything is rendered.
+export function readWriteResult(value) {
+  const order = value?.order ?? value?.deleted;
+  const meta = value?.meta;
+  const replication = value?.replication;
+  if (!meta || !nodeIds.has(meta.writeNode) || !isolationLevels.has(meta.isolationLevel) ||
+      !Number.isInteger(meta.attempts) || meta.attempts < 1 ||
+      !Number.isFinite(meta.lockWaitMs) || meta.lockWaitMs < 0 ||
+      !replication || !replicationStates.has(replication.status)) {
+    throw new RequestFailure('UNEXPECTED_RESPONSE');
+  }
+  return {
+    order: readOrder(order),
+    meta,
+    replication: { status: replication.status, code: typeof replication.code === 'string' ? replication.code : undefined },
+  };
+}
+
 function validationIssue(query, form) {
   for (const [key, label] of [['userId', 'Customer ID'], ['deliveryRiderId', 'Delivery rider ID']]) {
     const value = query.get(key);
@@ -65,6 +141,172 @@ function validationIssue(query, form) {
     return ['dateTo', 'Set the end date on or after the start date.'];
   }
   return null;
+}
+
+const submitLabels = { add: 'Add Order', edit: 'Save Changes', delete: 'Delete Order' };
+const modeHints = {
+  add: 'Enter all four fields. The order ID is assigned automatically.',
+  edit: 'Enter the order ID, then only the fields to change. Leave a field blank to keep its current value.',
+  delete: 'Enter the order ID and confirm the deletion.',
+};
+const replicationLabels = {
+  pending: 'Pending (replication module not connected)',
+  applied: 'Applied to the other copy',
+  failed: 'Failed (recovery will retry)',
+};
+
+function setupEditor(view) {
+  const $ = (selector) => view.querySelector(selector);
+  const form = $('#order-editor');
+  const submit = $('#editor-submit');
+  const submitLabel = submit.querySelector('span');
+  const submitIcon = submit.querySelector('svg');
+  const hint = $('#editor-hint');
+  const validation = $('#editor-validation');
+  const status = $('#write-status');
+  const result = $('#write-result');
+  const confirmText = $('#editor-confirm-text');
+  const request = createRequest(submit, status, 'write');
+  let invalidField;
+
+  const mode = () => new FormData(form).get('mode');
+
+  function clearValidation() {
+    invalidField?.removeAttribute('aria-invalid');
+    invalidField?.removeAttribute('aria-describedby');
+    invalidField = undefined;
+    validation.hidden = true;
+    validation.textContent = '';
+  }
+
+  function applyMode() {
+    const current = mode();
+    for (const element of form.querySelectorAll('[data-modes]')) {
+      const visible = element.dataset.modes.split(' ').includes(current);
+      element.hidden = !visible;
+      for (const input of element.querySelectorAll('input')) input.disabled = !visible;
+    }
+    hint.textContent = modeHints[current];
+    submitLabel.textContent = submitLabels[current];
+    submit.classList.toggle('danger-button', current === 'delete');
+    submit.classList.toggle('primary-button', current !== 'delete');
+    // SVGElement has no `hidden` IDL property, so set the attribute directly.
+    submitIcon.toggleAttribute('hidden', current !== 'add');
+    updateConfirmText();
+    clearValidation();
+  }
+
+  function updateConfirmText() {
+    const id = form.elements.id.value.trim();
+    confirmText.textContent = id ? 'I understand order ' + id + ' will be deleted.' : 'I understand this order will be deleted.';
+  }
+
+  function showResult(op, { order, meta, replication }) {
+    const rows = [
+      ['Order ID', order.id],
+      ['Order number', order.orderNumber],
+      ['Write node', meta.writeNode],
+      ['Isolation level', meta.isolationLevel],
+      ['Lock wait', meta.lockWaitMs + ' ms'],
+      ['Attempts', meta.attempts],
+      ['Replication', replicationLabels[replication.status] + (replication.code ? ' (' + replication.code + ')' : '')],
+    ];
+    result.replaceChildren(...rows.map(([label, value]) => {
+      const item = document.createElement('div');
+      const term = document.createElement('dt');
+      const definition = document.createElement('dd');
+      term.textContent = label;
+      definition.textContent = String(value);
+      item.append(term, definition);
+      return item;
+    }));
+    result.hidden = false;
+    document.dispatchEvent(new CustomEvent('roadrunner:write', {
+      detail: { op, id: order.id, ...meta, replication: replication.status },
+    }));
+  }
+
+  function setMode(next, order) {
+    form.elements.mode.value = next;
+    applyMode();
+    form.elements.id.value = String(order.id);
+    for (const [key] of writeFields) form.elements[key].value = next === 'edit' ? String(order[key]) : '';
+    form.elements.confirm.checked = false;
+    updateConfirmText();
+    result.hidden = true;
+    showState(status, next === 'edit' ? 'Editing order ' + order.id : 'Ready to delete order ' + order.id,
+      next === 'edit' ? 'Change the fields, then choose Save Changes.' : 'Confirm the deletion, then choose Delete Order.');
+    $('#editor-heading').focus();
+  }
+
+  form.addEventListener('change', (event) => {
+    if (event.target.name === 'mode') {
+      request.stop();
+      result.hidden = true;
+      applyMode();
+      showState(status, 'No changes submitted', modeHints[mode()]);
+    }
+  });
+  form.addEventListener('input', (event) => {
+    if (event.target.name === 'id') updateConfirmText();
+    if (invalidField === event.target) clearValidation();
+  });
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (request.pending) return;
+    clearValidation();
+    const current = mode();
+    const values = new FormData(form);
+    const issue = writeIssue(current, values);
+    if (issue) {
+      invalidField = form.elements[issue[0]];
+      invalidField?.setAttribute('aria-invalid', 'true');
+      invalidField?.setAttribute('aria-describedby', validation.id);
+      validation.hidden = false;
+      validation.textContent = issue[1];
+      invalidField?.focus();
+      return;
+    }
+    const id = values.get('id')?.trim();
+    const target = current === 'add'
+      ? { path: '/api/orders', method: 'POST', loading: 'Adding order…', done: 'Order added' }
+      : current === 'edit'
+        ? { path: '/api/orders/' + id, method: 'PATCH', loading: 'Saving changes…', done: 'Order updated' }
+        : { path: '/api/orders/' + id, method: 'DELETE', loading: 'Deleting order…', done: 'Order deleted' };
+    result.hidden = true;
+    request.run({
+      path: target.path,
+      method: target.method,
+      body: writePayload(current, values),
+      loading: target.loading,
+      onSuccess(value) {
+        const written = readWriteResult(value);
+        showResult(current, written);
+        showState(status, target.done + ' (ID ' + written.order.id + ')',
+          written.replication.status === 'applied' ? 'Both copies are up to date.' : 'The change is committed on ' + written.meta.writeNode + '.',
+          written.replication.status === 'failed' ? 'warning' : 'success');
+        // Clear inputs that would repeat the same change if submitted again.
+        if (current === 'add') for (const [key] of writeFields) form.elements[key].value = '';
+        if (current === 'delete') {
+          form.elements.id.value = '';
+          form.elements.confirm.checked = false;
+          updateConfirmText();
+        }
+      },
+    });
+  });
+
+  $('#editor-reset').addEventListener('click', () => {
+    request.stop();
+    form.reset();
+    result.hidden = true;
+    applyMode();
+    showState(status, 'No changes submitted', 'Choose a change type and fill in the order fields.');
+  });
+
+  applyMode();
+  return { setMode, stop: () => request.stop() };
 }
 
 export function setupOrders(view) {
@@ -86,6 +328,10 @@ export function setupOrders(view) {
   const detailFields = $('#detail-fields');
   const searchRequest = createRequest(search, status, 'orders');
   const detailRequest = createRequest(null, detailStatus, 'detail');
+  const detailEdit = $('#detail-edit');
+  const detailDelete = $('#detail-delete');
+  const editor = setupEditor(view);
+  let detailOrder;
   let submitted;
   let currentPage;
   let pagination;
@@ -102,6 +348,9 @@ export function setupOrders(view) {
 
   function closeDetail(restoreFocus = false) {
     detailRequest.stop();
+    detailOrder = undefined;
+    detailEdit.disabled = true;
+    detailDelete.disabled = true;
     detail.hidden = true;
     detailFields.replaceChildren();
     if (restoreFocus && detailTrigger?.isConnected) detailTrigger.focus();
@@ -132,6 +381,9 @@ export function setupOrders(view) {
           detailFields.append(item);
         }
         detailFields.hidden = false;
+        detailOrder = order;
+        detailEdit.disabled = false;
+        detailDelete.disabled = false;
         showState(detailStatus, 'Order details loaded', '', 'success');
       },
     });
@@ -274,9 +526,12 @@ export function setupOrders(view) {
     if (next.getAttribute('aria-disabled') === 'false') loadPage(currentPage + 1);
   });
   $('#close-detail').addEventListener('click', () => closeDetail(true));
+  detailEdit.addEventListener('click', () => detailOrder && editor.setMode('edit', detailOrder));
+  detailDelete.addEventListener('click', () => detailOrder && editor.setMode('delete', detailOrder));
 
   return () => {
     if (searchRequest.stop()) ready();
     closeDetail();
+    editor.stop();
   };
 }
