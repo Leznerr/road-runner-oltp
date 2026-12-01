@@ -335,3 +335,38 @@ test('sanitizeConfig redacts all database credentials', () => {
   assert.equal(safe.databases.even.password, '[REDACTED]');
   assert.equal(serialized.includes('super-secret'), false);
 });
+
+test('transaction settings: defaults to READ COMMITTED and a 5 s lock timeout', () => {
+  const cfg = loadConfig({ env: makeValidLocalEnv() });
+  assert.deepEqual(cfg.transactions, { isolationLevel: 'READ COMMITTED', lockTimeoutS: 5 });
+  assert.ok(Object.isFrozen(cfg.transactions));
+  assert.deepEqual(sanitizeConfig(cfg).transactions, cfg.transactions);
+});
+
+test('transaction settings: accepts all four isolation levels case- and whitespace-insensitively', () => {
+  for (const [raw, expected] of [
+    ['read uncommitted', 'READ UNCOMMITTED'],
+    [' Read   Committed ', 'READ COMMITTED'],
+    ['REPEATABLE READ', 'REPEATABLE READ'],
+    ['serializable', 'SERIALIZABLE'],
+  ]) {
+    const cfg = loadConfig({ env: makeValidLocalEnv({ TX_ISOLATION_LEVEL: raw, LOCK_TIMEOUT_S: '12' }) });
+    assert.equal(cfg.transactions.isolationLevel, expected);
+    assert.equal(cfg.transactions.lockTimeoutS, 12);
+  }
+});
+
+test('transaction settings: rejects unknown isolation levels and out-of-range lock timeouts', () => {
+  for (const level of ['SNAPSHOT', 'READ-COMMITTED', 'READ COMMITTED; DROP TABLE Orders']) {
+    assert.throws(
+      () => loadConfig({ env: makeValidLocalEnv({ TX_ISOLATION_LEVEL: level }) }),
+      (err) => err instanceof ConfigValidationError && /TX_ISOLATION_LEVEL/.test(err.message)
+    );
+  }
+  for (const timeout of ['0', '31', '-1', '2.5', 'abc']) {
+    assert.throws(
+      () => loadConfig({ env: makeValidLocalEnv({ LOCK_TIMEOUT_S: timeout }) }),
+      (err) => err instanceof ConfigValidationError && /LOCK_TIMEOUT_S/.test(err.message)
+    );
+  }
+});

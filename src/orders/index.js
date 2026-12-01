@@ -121,6 +121,97 @@ function parseListOrdersQuery(query = {}) {
   });
 }
 
+const WRITABLE_ORDER_FIELDS = Object.freeze(ORDER_FIELDS.filter((f) => f !== 'id'));
+const MAX_ORDER_NUMBER_LENGTH = 50;
+
+function readBodyObject(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw badRequest('Request body must be a JSON object', null, 'VALIDATION_ERROR');
+  }
+  const unknown = Object.keys(body).filter((k) => !WRITABLE_ORDER_FIELDS.includes(k));
+  if (unknown.length > 0) {
+    throw badRequest(
+      `Unsupported order field(s); allowed: [${WRITABLE_ORDER_FIELDS.join(', ')}]`,
+      null,
+      'VALIDATION_ERROR'
+    );
+  }
+  return body;
+}
+
+function parseBodyInt(value, fieldName) {
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) {
+      throw badRequest(`Invalid "${fieldName}": expected a positive integer`);
+    }
+    return parsePositiveInt(String(value), fieldName);
+  }
+  if (typeof value === 'string') {
+    return parsePositiveInt(value.trim(), fieldName);
+  }
+  throw badRequest(`Invalid "${fieldName}": expected a positive integer`);
+}
+
+function parseBodyOrderNumber(value) {
+  if (typeof value !== 'string') {
+    throw badRequest('Invalid "orderNumber": expected a string');
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > MAX_ORDER_NUMBER_LENGTH) {
+    throw badRequest(
+      `Invalid "orderNumber": expected 1 to ${MAX_ORDER_NUMBER_LENGTH} characters`
+    );
+  }
+  return trimmed;
+}
+
+function parseBodyDate(value) {
+  if (typeof value !== 'string') {
+    throw badRequest('Invalid "deliveryDate": expected YYYY-MM-DD date string');
+  }
+  return parseIsoDate(value.trim(), 'deliveryDate');
+}
+
+const FIELD_PARSERS = Object.freeze({
+  orderNumber: parseBodyOrderNumber,
+  userId: (v) => parseBodyInt(v, 'userId'),
+  deliveryDate: parseBodyDate,
+  deliveryRiderId: (v) => parseBodyInt(v, 'deliveryRiderId'),
+});
+
+/**
+ * Validates a POST /api/orders body. All four writable fields are required;
+ * `id` is allocated globally by the transaction coordinator and is rejected here.
+ */
+function parseCreateOrderBody(body) {
+  const input = readBodyObject(body);
+  const out = {};
+  for (const field of WRITABLE_ORDER_FIELDS) {
+    if (!Object.hasOwn(input, field) || input[field] === null) {
+      throw badRequest(`Missing required field "${field}"`, null, 'VALIDATION_ERROR');
+    }
+    out[field] = FIELD_PARSERS[field](input[field]);
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * Validates a PATCH /api/orders/:id body: at least one writable field, no `id`.
+ */
+function parseUpdateOrderPatch(body) {
+  const input = readBodyObject(body);
+  const out = {};
+  for (const field of WRITABLE_ORDER_FIELDS) {
+    if (Object.hasOwn(input, field)) {
+      out[field] = FIELD_PARSERS[field](input[field]);
+    }
+  }
+  if (Object.keys(out).length === 0) {
+    throw badRequest('Update must change at least one order field', null, 'VALIDATION_ERROR');
+  }
+  return Object.freeze(out);
+}
+
 function parseOrderIdParam(rawId) {
   if (typeof rawId !== 'string' || !/^\d+$/.test(rawId.trim())) {
     throw badRequest('Invalid order ID parameter: expected positive integer');
@@ -129,13 +220,24 @@ function parseOrderIdParam(rawId) {
 }
 
 /**
- * Provisional order service boundary.
- * Leaves distributed write authority, global ID allocation, global orderNumber uniqueness,
- * and automatic read fallback decisions open for coordinated group implementation.
+ * Order service boundary.
+ * Writes (create/update/delete) validate input and delegate to the Role B transaction
+ * coordinator, which owns global locking, write-node selection, global ID allocation,
+ * and orderNumber uniqueness. Reads remain provisional for Role A.
  */
-function createOrderService({ config, poolManager }) {
+function createOrderService({ config, poolManager, transactionCoordinator = null }) {
   if (!config || !poolManager) {
     throw new TypeError('createOrderService requires config and poolManager');
+  }
+
+  function requireCoordinator(endpoint) {
+    if (!transactionCoordinator) {
+      throw notImplemented('Order writes require the transaction coordinator', {
+        endpoint,
+        nodeId: config.nodeId,
+      });
+    }
+    return transactionCoordinator;
   }
 
   return Object.freeze({
@@ -151,32 +253,16 @@ function createOrderService({ config, poolManager }) {
         nodeId: config.nodeId,
       });
     },
-    async createOrder() {
-      throw notImplemented(
-        'Order creation is not implemented yet; requires distributed ID and write coordination',
-        {
-          endpoint: 'POST /api/orders',
-          nodeId: config.nodeId,
-        }
-      );
+    async createOrder(body) {
+      const fields = parseCreateOrderBody(body);
+      return requireCoordinator('POST /api/orders').createOrder(fields);
     },
-    async updateOrder() {
-      throw notImplemented(
-        'Order update is not implemented yet; requires distributed concurrency and replication coordination',
-        {
-          endpoint: 'PATCH /api/orders/:id',
-          nodeId: config.nodeId,
-        }
-      );
+    async updateOrder({ id, patch }) {
+      const fields = parseUpdateOrderPatch(patch);
+      return requireCoordinator('PATCH /api/orders/:id').updateOrder(id, fields);
     },
-    async deleteOrder() {
-      throw notImplemented(
-        'Order deletion is not implemented yet; requires distributed concurrency and replication coordination',
-        {
-          endpoint: 'DELETE /api/orders/:id',
-          nodeId: config.nodeId,
-        }
-      );
+    async deleteOrder({ id }) {
+      return requireCoordinator('DELETE /api/orders/:id').deleteOrder(id);
     },
   });
 }
@@ -188,5 +274,7 @@ module.exports = {
   MAX_PAGE,
   parseListOrdersQuery,
   parseOrderIdParam,
+  parseCreateOrderBody,
+  parseUpdateOrderPatch,
   createOrderService,
 };

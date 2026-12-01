@@ -1,0 +1,626 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const {
+  createTransactionCoordinator,
+  lockNamesFor,
+  resolveWriteNode,
+  MAX_ATTEMPTS,
+} = require('../src/transactions');
+const { getRecordPlacement } = require('../src/db');
+const { HttpError, mapToHttpError } = require('../src/http/errors');
+
+/**
+ * In-memory three-node cluster that mimics the subset of mysql2 connection
+ * behaviour the coordinator uses. Every statement is recorded in `events`
+ * so tests can assert ordering (lock -> tx -> commit -> replicate -> unlock).
+ */
+function createFakeCluster({ rows = [], inject = {} } = {}) {
+  const data = {
+    central: new Map(),
+    odd: new Map(),
+    even: new Map(),
+  };
+  for (const row of rows) {
+    data.central.set(row.id, { ...row });
+    data[row.id % 2 === 1 ? 'odd' : 'even'].set(row.id, { ...row });
+  }
+  const events = [];
+  const heldLocks = new Set();
+  let connSeq = 0;
+
+  function makeConnection(node) {
+    connSeq += 1;
+    const connId = connSeq;
+    let pending = null; // uncommitted copy of this node's rows
+
+    const table = () => pending || data[node];
+
+    function fail(stage, sql, params) {
+      const hook = inject[stage];
+      if (typeof hook === 'function') {
+        const err = hook({ node, sql, params, events });
+        if (err) {
+          throw err;
+        }
+      }
+    }
+
+    function handle(sql, params = []) {
+      if (sql.startsWith('SELECT GET_LOCK')) {
+        events.push(`lock:${params[0]}`);
+        fail('getLock', sql, params);
+        const granted = inject.lockResult ? inject.lockResult(params[0]) : 1;
+        if (granted === 1) heldLocks.add(params[0]);
+        return [[{ granted }]];
+      }
+      if (sql.startsWith('SELECT RELEASE_LOCK')) {
+        events.push(`unlock:${params[0]}`);
+        heldLocks.delete(params[0]);
+        return [[{ released: 1 }]];
+      }
+      if (sql.startsWith('SET TRANSACTION ISOLATION LEVEL')) {
+        events.push(`${node}:iso:${sql.replace('SET TRANSACTION ISOLATION LEVEL ', '')}`);
+        return [[]];
+      }
+      if (sql.startsWith('SET SESSION innodb_lock_wait_timeout')) {
+        return [[]];
+      }
+      if (sql.startsWith('SELECT `id`')) {
+        events.push(`${node}:select${sql.endsWith('FOR UPDATE') ? ':forUpdate' : ''}`);
+        const row = table().get(params[0]);
+        return [row ? [{ ...row }] : []];
+      }
+      if (sql.startsWith('SELECT id FROM Orders WHERE orderNumber')) {
+        const [orderNumber, excludeId] = params;
+        const hit = [...table().values()].find(
+          (r) =>
+            r.orderNumber.toLowerCase() === String(orderNumber).toLowerCase() && r.id !== excludeId
+        );
+        return [hit ? [{ id: hit.id }] : []];
+      }
+      if (sql.startsWith('SELECT id FROM Orders ORDER BY id DESC')) {
+        const ids = [...table().keys()];
+        return [ids.length ? [{ id: Math.max(...ids) }] : []];
+      }
+      if (sql.startsWith('INSERT INTO Orders')) {
+        fail('write', sql, params);
+        events.push(`${node}:insert:${params[0]}`);
+        const [id, orderNumber, userId, deliveryDate, deliveryRiderId] = params;
+        table().set(id, { id, orderNumber, userId, deliveryDate, deliveryRiderId });
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.startsWith('UPDATE Orders SET')) {
+        fail('write', sql, params);
+        const id = params.at(-1);
+        events.push(`${node}:update:${id}`);
+        const columns = [...sql.matchAll(/`(\w+)` = \?/g)].map((m) => m[1]);
+        const row = { ...table().get(id) };
+        columns.forEach((c, i) => {
+          row[c] = params[i];
+        });
+        table().set(id, row);
+        return [{ affectedRows: 1 }];
+      }
+      if (sql.startsWith('DELETE FROM Orders')) {
+        fail('write', sql, params);
+        events.push(`${node}:delete:${params[0]}`);
+        table().delete(params[0]);
+        return [{ affectedRows: 1 }];
+      }
+      throw new Error(`Unexpected SQL in fake cluster: ${sql}`);
+    }
+
+    return {
+      connId,
+      async query(sql, params) {
+        return handle(typeof sql === 'string' ? sql : sql.sql, params);
+      },
+      async execute(sql, params) {
+        return handle(typeof sql === 'string' ? sql : sql.sql, params);
+      },
+      async beginTransaction() {
+        events.push(`${node}:begin`);
+        pending = new Map([...data[node]].map(([k, v]) => [k, { ...v }]));
+      },
+      async commit() {
+        fail('commit', 'COMMIT', []);
+        events.push(`${node}:commit`);
+        data[node] = pending;
+        pending = null;
+      },
+      async rollback() {
+        events.push(`${node}:rollback`);
+        pending = null;
+      },
+      release() {
+        events.push(`${node}:release`);
+      },
+      destroy() {
+        events.push(`${node}:destroy`);
+        if (node === 'central') heldLocks.clear();
+      },
+    };
+  }
+
+  const poolManager = {
+    nodeIds: ['central', 'odd', 'even'],
+    async acquireConnection(node) {
+      if (inject.acquire) {
+        const err = inject.acquire(node);
+        if (err) throw err;
+      }
+      return makeConnection(node);
+    },
+    secrets: () => ['unit-secret-pw'],
+  };
+
+  return { poolManager, data, events, heldLocks };
+}
+
+function makeConfig(overrides = {}) {
+  return {
+    env: 'test',
+    nodeId: 'central',
+    transactions: { isolationLevel: 'READ COMMITTED', lockTimeoutS: 5 },
+    ...overrides,
+  };
+}
+
+function makeReplication(cluster, behaviour = {}) {
+  const calls = [];
+  return {
+    calls,
+    status: behaviour.status || 'active',
+    async replicateMutation(mutation) {
+      calls.push({ mutation, locksHeld: [...cluster.heldLocks] });
+      cluster.events.push(`replicate:${mutation.op}:${mutation.id}:${mutation.sourceNode}`);
+      if (behaviour.throws) {
+        throw behaviour.throws;
+      }
+      return { targetNode: mutation.sourceNode === 'central' ? 'odd' : 'central' };
+    },
+  };
+}
+
+function dbError(code, message = 'simulated') {
+  const err = new Error(`${message} unit-secret-pw`);
+  err.code = code;
+  return err;
+}
+
+const ROW_7 = Object.freeze({
+  id: 7,
+  orderNumber: 'ORD-7',
+  userId: 10,
+  deliveryDate: '2026-01-07',
+  deliveryRiderId: 70,
+});
+const ROW_8 = Object.freeze({
+  id: 8,
+  orderNumber: 'ORD-8',
+  userId: 11,
+  deliveryDate: '2026-01-08',
+  deliveryRiderId: 80,
+});
+
+test('resolveWriteNode: creates and orderNumber changes go to central; others write the local copy when held', () => {
+  const odd = getRecordPlacement(7);
+  const even = getRecordPlacement(8);
+
+  for (const serving of ['central', 'odd', 'even']) {
+    assert.equal(resolveWriteNode(serving, null, 'create', { orderNumber: 'X' }), 'central');
+    assert.equal(resolveWriteNode(serving, odd, 'update', { orderNumber: 'X' }), 'central');
+  }
+
+  const matrix = [
+    // [servingNode, placement, expected write node]
+    ['central', odd, 'central'],
+    ['central', even, 'central'],
+    ['odd', odd, 'odd'],
+    ['odd', even, 'central'],
+    ['even', even, 'even'],
+    ['even', odd, 'central'],
+  ];
+  for (const [serving, placement, expected] of matrix) {
+    assert.equal(resolveWriteNode(serving, placement, 'update', { userId: 1 }), expected);
+    assert.equal(resolveWriteNode(serving, placement, 'delete'), expected);
+  }
+
+  assert.throws(() => resolveWriteNode('nowhere', odd, 'update'), TypeError);
+  assert.throws(() => resolveWriteNode('odd', odd, 'merge'), TypeError);
+});
+
+test('lockNamesFor: sorted global order, <= 64 chars, case-insensitive orderNumber hashing', () => {
+  const longNumber = 'N'.repeat(50);
+  const create = lockNamesFor('create', null, { orderNumber: longNumber });
+  assert.equal(create[0], 'rr:alloc');
+  assert.match(create[1], /^rr:on:[0-9a-f]{40}$/);
+  assert.deepEqual([...create], [...create].sort());
+
+  const update = lockNamesFor('update', 2147483647, { orderNumber: longNumber, userId: 1 });
+  assert.deepEqual([...update], [...update].sort());
+  assert.ok(update.includes('rr:order:2147483647'));
+  for (const name of [...create, ...update]) {
+    assert.ok(name.length <= 64, `${name} exceeds MySQL lock-name limit`);
+  }
+
+  assert.deepEqual(lockNamesFor('update', 5, { userId: 1 }), ['rr:order:5']);
+  assert.deepEqual(lockNamesFor('delete', 5), ['rr:order:5']);
+  assert.deepEqual(
+    lockNamesFor('create', null, { orderNumber: 'abc' }),
+    lockNamesFor('create', null, { orderNumber: 'ABC' })
+  );
+  assert.throws(() => lockNamesFor('update', 0, {}), /Invalid orderId/);
+});
+
+test('updateOrder: strict 2PL ordering — lock, local tx on the fragment, commit, replicate under lock, unlock', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7] });
+  const replication = makeReplication(cluster);
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+  });
+
+  const result = await coordinator.updateOrder(7, { deliveryRiderId: 99 });
+
+  assert.deepEqual(cluster.events, [
+    'lock:rr:order:7',
+    'odd:iso:READ COMMITTED',
+    'odd:begin',
+    'odd:select:forUpdate',
+    'odd:update:7',
+    'odd:select',
+    'odd:commit',
+    'odd:release',
+    'replicate:update:7:odd',
+    'unlock:rr:order:7',
+    'central:release',
+  ]);
+  assert.equal(result.order.deliveryRiderId, 99);
+  assert.equal(result.before.deliveryRiderId, 70);
+  assert.equal(result.meta.writeNode, 'odd');
+  assert.equal(result.meta.isolationLevel, 'READ COMMITTED');
+  assert.equal(result.meta.attempts, 1);
+  assert.ok(result.meta.lockWaitMs >= 0 && result.meta.txMs >= 0);
+  assert.deepEqual(result.replication, { status: 'applied', targetNode: 'central' });
+
+  assert.equal(replication.calls.length, 1);
+  const [{ mutation, locksHeld }] = replication.calls;
+  assert.deepEqual(locksHeld, ['rr:order:7'], 'replication must run while the global lock is held');
+  assert.equal(mutation.op, 'update');
+  assert.equal(mutation.sourceNode, 'odd');
+  assert.deepEqual(mutation.before, ROW_7);
+  assert.equal(mutation.after.deliveryRiderId, 99);
+  assert.ok(!Number.isNaN(Date.parse(mutation.committedAt)));
+
+  // The local fragment changed; the central copy is left for replication (Role C).
+  assert.equal(cluster.data.odd.get(7).deliveryRiderId, 99);
+  assert.equal(cluster.data.central.get(7).deliveryRiderId, 70);
+  assert.equal(cluster.heldLocks.size, 0);
+});
+
+test('updateOrder: per-call isolation level override is validated and applied', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_8] });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  });
+
+  const result = await coordinator.updateOrder(8, { userId: 5 }, { isolationLevel: 'serializable' });
+  assert.equal(result.meta.isolationLevel, 'SERIALIZABLE');
+  assert.ok(cluster.events.includes('central:iso:SERIALIZABLE'));
+
+  await assert.rejects(
+    coordinator.updateOrder(8, { userId: 5 }, { isolationLevel: 'SNAPSHOT' }),
+    (err) => err.code === 'INVALID_ISOLATION_LEVEL'
+  );
+});
+
+test('global lock: timeout -> 409 LOCK_TIMEOUT and NULL -> 503, without starting a local transaction', async () => {
+  for (const [lockResult, status, code] of [
+    [0, 409, 'LOCK_TIMEOUT'],
+    [null, 503, 'DB_UNAVAILABLE'],
+  ]) {
+    const cluster = createFakeCluster({ rows: [ROW_7], inject: { lockResult: () => lockResult } });
+    const coordinator = createTransactionCoordinator({
+      config: makeConfig(),
+      poolManager: cluster.poolManager,
+    });
+    await assert.rejects(coordinator.updateOrder(7, { userId: 1 }), (err) => {
+      assert.ok(err instanceof HttpError);
+      assert.equal(err.status, status);
+      assert.equal(err.code, code);
+      return true;
+    });
+    assert.equal(cluster.events.some((e) => e.endsWith(':begin')), false);
+    assert.equal(cluster.events.some((e) => e.startsWith('unlock:')), false);
+  }
+});
+
+test('global lock: unreachable lock manager maps to 503 without leaking secrets', async () => {
+  const cluster = createFakeCluster({
+    rows: [ROW_7],
+    inject: { acquire: () => dbError('ECONNREFUSED', 'connect failed') },
+  });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  });
+  const err = await coordinator.deleteOrder(7).catch((e) => e);
+  const mapped = mapToHttpError(err);
+  assert.equal(mapped.status, 503);
+  assert.equal(mapped.code, 'DB_UNAVAILABLE');
+  assert.equal(JSON.stringify(mapped.toResponseBody()).includes('unit-secret-pw'), false);
+});
+
+test('global locks are released in reverse order even when the local transaction fails', async () => {
+  const cluster = createFakeCluster({
+    rows: [ROW_7],
+    inject: { write: () => dbError('ER_BAD_NULL_ERROR', 'write failed') },
+  });
+  const replication = makeReplication(cluster);
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+  });
+
+  const err = await coordinator.updateOrder(7, { orderNumber: 'NEW-7' }).catch((e) => e);
+  assert.equal(err.outcome, 'ROLLED_BACK');
+  assert.equal(mapToHttpError(err).status, 500);
+
+  const lockEvents = cluster.events.filter((e) => e.startsWith('lock:') || e.startsWith('unlock:'));
+  const acquired = lockEvents.filter((e) => e.startsWith('lock:')).map((e) => e.slice(5));
+  const released = lockEvents.filter((e) => e.startsWith('unlock:')).map((e) => e.slice(7));
+  assert.deepEqual(acquired, [...acquired].sort());
+  assert.deepEqual(released, [...acquired].reverse());
+  assert.equal(cluster.heldLocks.size, 0);
+  assert.equal(replication.calls.length, 0, 'a rolled-back write must not be replicated');
+  assert.equal(cluster.data.central.get(7).orderNumber, 'ORD-7');
+});
+
+test('missing rows return 404 without writing or replicating', async () => {
+  const cluster = createFakeCluster({ rows: [] });
+  const replication = makeReplication(cluster);
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+  });
+
+  for (const op of [() => coordinator.updateOrder(7, { userId: 1 }), () => coordinator.deleteOrder(7)]) {
+    await assert.rejects(op(), (err) => err instanceof HttpError && err.status === 404);
+  }
+  assert.equal(cluster.events.some((e) => /:(update|delete):/.test(e)), false);
+  assert.equal(replication.calls.length, 0);
+  assert.equal(cluster.heldLocks.size, 0);
+});
+
+test('retry policy: rolled-back deadlocks are retried with bounded attempts', async () => {
+  let failures = 1;
+  const cluster = createFakeCluster({
+    rows: [ROW_8],
+    inject: {
+      write: () => (failures-- > 0 ? dbError('ER_LOCK_DEADLOCK', 'Deadlock found') : null),
+    },
+  });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  });
+
+  const result = await coordinator.updateOrder(8, { userId: 3 });
+  assert.equal(result.meta.attempts, 2);
+  assert.equal(cluster.events.filter((e) => e === 'central:begin').length, 2);
+  assert.equal(cluster.events.filter((e) => e === 'central:rollback').length, 1);
+  assert.equal(cluster.data.central.get(8).userId, 3);
+
+  // Persistent lock-wait timeouts stop after MAX_ATTEMPTS and surface as 409.
+  const stuck = createFakeCluster({
+    rows: [ROW_8],
+    inject: { write: () => dbError('ER_LOCK_WAIT_TIMEOUT', 'Lock wait timeout') },
+  });
+  const stuckCoordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: stuck.poolManager,
+  });
+  const err = await stuckCoordinator.updateOrder(8, { userId: 3 }).catch((e) => e);
+  assert.equal(err.code, 'ER_LOCK_WAIT_TIMEOUT');
+  assert.equal(err.outcome, 'ROLLED_BACK');
+  assert.equal(stuck.events.filter((e) => e === 'central:begin').length, MAX_ATTEMPTS);
+  const mapped = mapToHttpError(err);
+  assert.equal(mapped.status, 409);
+  assert.equal(mapped.code, 'CONFLICT');
+  assert.equal(stuck.heldLocks.size, 0);
+});
+
+test('retry policy: an uncertain commit is never retried and never replicated', async () => {
+  const cluster = createFakeCluster({
+    rows: [ROW_8],
+    inject: { commit: () => dbError('PROTOCOL_CONNECTION_LOST', 'connection lost') },
+  });
+  const replication = makeReplication(cluster);
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+  });
+
+  const err = await coordinator.updateOrder(8, { userId: 3 }).catch((e) => e);
+  assert.equal(err.outcome, 'UNCERTAIN_COMMIT');
+  assert.equal(cluster.events.filter((e) => e === 'central:begin').length, 1);
+  assert.equal(replication.calls.length, 0);
+  assert.equal(mapToHttpError(err).code, 'UNCERTAIN_COMMIT');
+  assert.equal(cluster.heldLocks.size, 0);
+});
+
+test('replication outcome: provisional -> pending, failure keeps the commit and reports a safe code', async () => {
+  const provisional = createFakeCluster({ rows: [ROW_7] });
+  const pending = await createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: provisional.poolManager,
+    replicationManager: { status: 'provisional', replicateMutation: () => assert.fail('must not call') },
+  }).updateOrder(7, { userId: 2 });
+  assert.deepEqual(pending.replication, { status: 'pending' });
+
+  const noManager = createFakeCluster({ rows: [ROW_7] });
+  const none = await createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: noManager.poolManager,
+  }).deleteOrder(7);
+  assert.deepEqual(none.replication, { status: 'pending' });
+
+  for (const [thrown, expectedCode] of [
+    [Object.assign(new Error('peer down'), { code: 'ECONNREFUSED' }), 'ECONNREFUSED'],
+    [Object.assign(new Error('x'), { code: 'bad code; DROP TABLE' }), 'REPLICATION_FAILED'],
+    [new Error('no code'), 'REPLICATION_FAILED'],
+  ]) {
+    const cluster = createFakeCluster({ rows: [ROW_7] });
+    const result = await createTransactionCoordinator({
+      config: makeConfig(),
+      poolManager: cluster.poolManager,
+      replicationManager: makeReplication(cluster, { throws: thrown }),
+    }).updateOrder(7, { userId: 4 });
+    assert.deepEqual(result.replication, { status: 'failed', code: expectedCode });
+    assert.equal(result.order.userId, 4, 'the committed write must still be reported');
+    assert.equal(cluster.data.central.get(7).userId, 4);
+    assert.equal(cluster.heldLocks.size, 0);
+  }
+});
+
+test('createOrder: allocates MAX(id)+1 on central under rr:alloc + orderNumber locks', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7, ROW_8] });
+  const replication = makeReplication(cluster);
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'even' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+  });
+
+  const fields = { orderNumber: 'NEW-1', userId: 1, deliveryDate: '2026-12-15', deliveryRiderId: 2 };
+  const result = await coordinator.createOrder(fields);
+
+  assert.equal(result.order.id, 9);
+  assert.equal(result.meta.writeNode, 'central');
+  assert.equal(result.placement.fragmentNode, 'odd');
+  assert.deepEqual(cluster.data.central.get(9), { id: 9, ...fields });
+  assert.equal(cluster.data.odd.has(9), false, 'fragment copy is Role C\'s replication job');
+
+  const locks = cluster.events.filter((e) => e.startsWith('lock:'));
+  assert.equal(locks.length, 2);
+  assert.equal(locks[0], 'lock:rr:alloc');
+  assert.match(locks[1], /^lock:rr:on:/);
+  assert.equal(replication.calls[0].mutation.op, 'insert');
+  assert.equal(replication.calls[0].mutation.before, null);
+  assert.equal(replication.calls[0].locksHeld.length, 2);
+});
+
+test('createOrder and orderNumber updates: duplicates -> 409 CONFLICT with nothing written', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7, ROW_8] });
+  const replication = makeReplication(cluster);
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+  });
+
+  await assert.rejects(
+    coordinator.createOrder({
+      orderNumber: 'ord-7',
+      userId: 1,
+      deliveryDate: '2026-12-15',
+      deliveryRiderId: 2,
+    }),
+    (err) => err instanceof HttpError && err.status === 409 && err.code === 'CONFLICT'
+  );
+  await assert.rejects(
+    coordinator.updateOrder(7, { orderNumber: 'ORD-8' }),
+    (err) => err instanceof HttpError && err.status === 409
+  );
+
+  // Renaming to its own current orderNumber is not a conflict, and goes through central.
+  const same = await coordinator.updateOrder(7, { orderNumber: 'ORD-7' });
+  assert.equal(same.meta.writeNode, 'central');
+
+  assert.equal(cluster.events.some((e) => e.includes(':insert:')), false);
+  assert.equal(cluster.data.central.size, 2);
+  assert.equal(replication.calls.length, 1);
+  assert.equal(cluster.heldLocks.size, 0);
+});
+
+test('createOrder: an empty table starts global IDs at 1', async () => {
+  const cluster = createFakeCluster({ rows: [] });
+  const result = await createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  }).createOrder({ orderNumber: 'FIRST', userId: 1, deliveryDate: '2026-01-01', deliveryRiderId: 1 });
+  assert.equal(result.order.id, 1);
+});
+
+test('updateOrder rejects an empty patch before acquiring any lock', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7] });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  });
+  await assert.rejects(
+    coordinator.updateOrder(7, {}),
+    (err) => err instanceof HttpError && err.status === 400
+  );
+  await assert.rejects(
+    coordinator.updateOrder(7, { id: 9 }),
+    (err) => err instanceof HttpError && err.status === 400
+  );
+  assert.deepEqual(cluster.events, []);
+});
+
+test('afterWrite hook runs inside the open transaction in test, and is ignored in production', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7] });
+  const seen = [];
+  await createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  }).updateOrder(7, { userId: 2 }, {
+    hooks: {
+      afterWrite: (ctx) => {
+        seen.push(ctx);
+        assert.equal(cluster.events.at(-1), 'central:select', 'hook must run before COMMIT');
+      },
+    },
+  });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].op, 'update');
+  assert.equal(seen[0].after.userId, 2);
+
+  const prodCluster = createFakeCluster({ rows: [ROW_7] });
+  await createTransactionCoordinator({
+    config: makeConfig({ env: 'production' }),
+    poolManager: prodCluster.poolManager,
+  }).updateOrder(7, { userId: 3 }, {
+    hooks: { afterWrite: () => assert.fail('hooks must be disabled in production') },
+  });
+});
+
+test('readOrder: plain read on the requested copy at the requested isolation level', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7] });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  });
+
+  assert.deepEqual(await coordinator.readOrder(7), ROW_7);
+  assert.ok(cluster.events.includes('odd:iso:READ COMMITTED'), 'defaults to the fragment copy');
+
+  const fromCentral = await coordinator.readOrder(7, {
+    nodeKey: 'central',
+    isolationLevel: 'READ UNCOMMITTED',
+  });
+  assert.deepEqual(fromCentral, ROW_7);
+  assert.ok(cluster.events.includes('central:iso:READ UNCOMMITTED'));
+  assert.equal(cluster.events.some((e) => e.startsWith('lock:')), false, 'reads take no global lock');
+  assert.equal(await coordinator.readOrder(9, { nodeKey: 'central' }), null);
+});

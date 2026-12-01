@@ -7,6 +7,8 @@ const {
   VALID_NODE_ENVS,
   VALID_NODE_IDS,
   VALID_TLS_MODES,
+  VALID_ISOLATION_LEVELS,
+  DEFAULT_TX_ISOLATION_LEVEL,
   DB_NODES,
   BOUNDS,
   REDACTED_VALUE,
@@ -75,6 +77,24 @@ function readOptionalIntInRange(env, name, min, max, defaultValue) {
     return defaultValue;
   }
   return parseValidatedInteger(String(raw).trim(), name, min, max);
+}
+
+/**
+ * Reads an optional transaction isolation level, accepting any case and
+ * collapsing repeated whitespace (e.g. "read  committed" -> "READ COMMITTED").
+ */
+function readIsolationLevel(env, name, defaultValue) {
+  const raw = env[name];
+  if (raw === undefined || String(raw).trim() === '') {
+    return defaultValue;
+  }
+  const normalized = String(raw).trim().replace(/\s+/g, ' ').toUpperCase();
+  if (!VALID_ISOLATION_LEVELS.includes(normalized)) {
+    throw new ConfigValidationError(
+      `Invalid ${name}: expected one of [${VALID_ISOLATION_LEVELS.join(', ')}]`
+    );
+  }
+  return normalized;
 }
 
 function readPassword(env, name) {
@@ -241,6 +261,19 @@ function loadConfig(options = {}) {
     BOUNDS.DEFAULT_QUERY_TIMEOUT_MS
   );
 
+  const isolationLevel = readIsolationLevel(
+    env,
+    'TX_ISOLATION_LEVEL',
+    DEFAULT_TX_ISOLATION_LEVEL
+  );
+  const lockTimeoutS = readOptionalIntInRange(
+    env,
+    'LOCK_TIMEOUT_S',
+    BOUNDS.LOCK_TIMEOUT_MIN_S,
+    BOUNDS.LOCK_TIMEOUT_MAX_S,
+    BOUNDS.DEFAULT_LOCK_TIMEOUT_S
+  );
+
   const databases = {};
   for (const node of DB_NODES) {
     databases[node.key] = parseDatabaseNodeConfig(env, node.envPrefix, baseDir);
@@ -258,6 +291,10 @@ function loadConfig(options = {}) {
       queueLimit,
       connectTimeoutMs,
       queryTimeoutMs,
+    }),
+    transactions: Object.freeze({
+      isolationLevel,
+      lockTimeoutS,
     }),
     databases: Object.freeze(databases),
   });
@@ -280,6 +317,7 @@ function sanitizeConfig(config) {
     nodeId: config.nodeId,
     app: { ...config.app },
     pool: { ...config.pool },
+    transactions: { ...config.transactions },
     databases: redactedDatabases,
   };
 }

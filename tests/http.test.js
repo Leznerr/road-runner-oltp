@@ -198,14 +198,11 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
     assert.ok(runtime.address.port > 0);
     const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
 
-    // 1. The six Orders and Reports placeholders retain their 501 contracts.
+    // 1. The three Role A read/report placeholders retain their 501 contracts.
     const provisionalRoutes = [
       ['GET', '/api/orders'],
       ['GET', '/api/orders/1'],
       ['GET', '/api/reports'],
-      ['POST', '/api/orders', '{}'],
-      ['PATCH', '/api/orders/2', '{}'],
-      ['DELETE', '/api/orders/2'],
     ];
 
     for (const [method, routePath, body] of provisionalRoutes) {
@@ -240,6 +237,39 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
 
       const res = await fetch(`${baseUrl}/api/orders?node=odd&page=1000`);
       assert.equal(res.status, 501);
+    }
+
+    // 1c. Writes validate request bodies before touching any database.
+    for (const [method, routePath, body] of [
+      ['POST', '/api/orders', '{}'],
+      ['POST', '/api/orders', '[]'],
+      ['POST', '/api/orders', JSON.stringify({ id: 9, orderNumber: 'X', userId: 1, deliveryDate: '2026-01-01', deliveryRiderId: 1 })],
+      ['POST', '/api/orders', JSON.stringify({ orderNumber: 'X', userId: 1, deliveryDate: '2026-02-30', deliveryRiderId: 1 })],
+      ['PATCH', '/api/orders/2', '{}'],
+      ['PATCH', '/api/orders/2', JSON.stringify({ userId: -4 })],
+      ['PATCH', '/api/orders/2', JSON.stringify({ secretKey: 'http-unit-secret' })],
+    ]) {
+      const res = await fetch(`${baseUrl}${routePath}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      assert.equal(res.status, 400, `${method} ${routePath} ${body} expected 400`);
+      const payload = await res.json();
+      assert.ok(['BAD_REQUEST', 'VALIDATION_ERROR'].includes(payload.error.code));
+      assert.equal(JSON.stringify(payload).includes('http-unit-secret'), false);
+    }
+    assert.equal(poolManager.getDbCallCount(), 0, 'invalid writes must not reach the database');
+
+    // 1d. A valid write against an unreachable lock manager -> 503 without leaking secrets.
+    {
+      const res = await fetch(`${baseUrl}/api/orders/2`, { method: 'DELETE' });
+      assert.equal(res.status, 503);
+      const payload = await res.json();
+      assert.equal(payload.error.code, 'DB_UNAVAILABLE');
+      assert.equal(payload.error.details.nodeKey, 'central');
+      assert.equal(JSON.stringify(payload).includes('http-unit-secret'), false);
+      assert.equal(poolManager.getDbCallCount(), 1);
     }
 
     // 2. Invalid parameters, pagination bounds & repeated/nested query params -> 400 BAD_REQUEST
@@ -348,8 +378,8 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
       assert.ok(css.includes('tailwindcss'));
     }
 
-    // Unimplemented endpoints must never query or mutate the database
-    assert.equal(poolManager.getDbCallCount(), 0);
+    // Only the valid DELETE above may have reached the database.
+    assert.equal(poolManager.getDbCallCount(), 1);
 
     const res = await fetch(baseUrl + '/health');
     assert.equal(res.status, 503);
@@ -364,9 +394,101 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
       ['even', 'unavailable', 'CONNECTION_FAILED'],
     ]);
     assert.equal(JSON.stringify(health).includes('http-unit-secret'), false);
-    assert.equal(poolManager.getDbCallCount(), 3);
+    assert.equal(poolManager.getDbCallCount(), 4);
   } finally {
     await runtime.shutdown();
+  }
+});
+
+test('order write HTTP contracts: 201/200 success, 404, 409 conflict and lock timeout shapes', async () => {
+  const { conflict, notFound } = require('../src/http/errors');
+  const calls = [];
+  const order = { id: 20001, orderNumber: 'MCO2-TEST-1', userId: 1, deliveryDate: '2026-12-15', deliveryRiderId: 2 };
+  const meta = { writeNode: 'central', isolationLevel: 'READ COMMITTED', attempts: 1, lockWaitMs: 1, txMs: 2 };
+  const transactionCoordinator = {
+    async createOrder(fields) {
+      calls.push(['create', fields]);
+      if (fields.orderNumber === 'DUP') {
+        throw conflict('An order with this orderNumber already exists');
+      }
+      return { order, meta, replication: { status: 'pending' } };
+    },
+    async updateOrder(id, patch) {
+      calls.push(['update', id, patch]);
+      if (id === 404) throw notFound('Order was not found');
+      if (id === 409) {
+        throw conflict('The order is locked by a concurrent transaction; try again', null, 'LOCK_TIMEOUT');
+      }
+      return { order: { ...order, ...patch }, before: order, meta, replication: { status: 'pending' } };
+    },
+    async deleteOrder(id) {
+      calls.push(['delete', id]);
+      if (id === 404) throw notFound('Order was not found');
+      return { deleted: order, meta, replication: { status: 'pending' } };
+    },
+  };
+  const app = createApp({
+    config: makeTestConfig(),
+    poolManager: createTrackingPoolManager(),
+    services: { transactionCoordinator },
+  });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api/orders`;
+  const send = async (method, path, body) => {
+    const res = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: await res.json() };
+  };
+
+  try {
+    const created = await send('POST', '', {
+      orderNumber: '  MCO2-TEST-1 ',
+      userId: '1',
+      deliveryDate: '2026-12-15',
+      deliveryRiderId: 2,
+    });
+    assert.equal(created.status, 201);
+    assert.deepEqual(created.body.order, order);
+    assert.deepEqual(created.body.replication, { status: 'pending' });
+    assert.deepEqual(calls.at(-1), [
+      'create',
+      { orderNumber: 'MCO2-TEST-1', userId: 1, deliveryDate: '2026-12-15', deliveryRiderId: 2 },
+    ]);
+
+    const dup = await send('POST', '', {
+      orderNumber: 'DUP',
+      userId: 1,
+      deliveryDate: '2026-12-15',
+      deliveryRiderId: 2,
+    });
+    assert.equal(dup.status, 409);
+    assert.equal(dup.body.error.code, 'CONFLICT');
+
+    const updated = await send('PATCH', '/20001', { deliveryRiderId: 9 });
+    assert.equal(updated.status, 200);
+    assert.equal(updated.body.order.deliveryRiderId, 9);
+    assert.deepEqual(calls.at(-1), ['update', 20001, { deliveryRiderId: 9 }]);
+
+    const missing = await send('PATCH', '/404', { userId: 3 });
+    assert.equal(missing.status, 404);
+    assert.equal(missing.body.error.code, 'NOT_FOUND');
+
+    const locked = await send('PATCH', '/409', { userId: 3 });
+    assert.equal(locked.status, 409);
+    assert.equal(locked.body.error.code, 'LOCK_TIMEOUT');
+
+    const deleted = await send('DELETE', '/20001');
+    assert.equal(deleted.status, 200);
+    assert.deepEqual(deleted.body.deleted, order);
+
+    const deletedMissing = await send('DELETE', '/404');
+    assert.equal(deletedMissing.status, 404);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });
 
@@ -491,8 +613,8 @@ test('app factory error mapper: distinguishes DB error categories and suppresses
         outcome: 'ROLLED_BACK',
         rollbackConfirmed: true,
       }),
-      expectedStatus: 500,
-      expectedCode: 'TRANSACTION_ROLLED_BACK',
+      expectedStatus: 409,
+      expectedCode: 'CONFLICT',
     },
     {
       // Transaction outcome priority over connection + timeout flags, preserving outerOutcome
