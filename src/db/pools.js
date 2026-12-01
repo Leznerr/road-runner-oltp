@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const mysql = require('mysql2/promise');
-const { DB_NODES } = require('../config/constants');
+const { BOUNDS, DB_NODES } = require('../config/constants');
 const { loadConfig, validateDatabaseTlsSettings } = require('../config');
 const { DatabaseError, sanitizeDatabaseError } = require('./errors');
 const { assertNodeKey } = require('./topology');
@@ -91,12 +91,37 @@ function resolveQueryTimeoutMs(options, defaultTimeoutMs) {
 }
 
 /**
+ * Resolves the acquisition deadline: undefined -> configured default,
+ * 0/null -> unbounded (wait for a free connection indefinitely).
+ */
+function resolveAcquireTimeoutMs(options, defaultTimeoutMs) {
+  if (!options || options.timeoutMs === undefined) {
+    return defaultTimeoutMs;
+  }
+  if (options.timeoutMs === 0 || options.timeoutMs === null) {
+    return 0;
+  }
+  if (
+    typeof options.timeoutMs !== 'number' ||
+    !Number.isSafeInteger(options.timeoutMs) ||
+    options.timeoutMs < 1
+  ) {
+    throw new DatabaseError('Acquire timeoutMs must be a positive integer or 0', {
+      code: 'INVALID_QUERY_OPTIONS',
+    });
+  }
+  return options.timeoutMs;
+}
+
+/**
  * Creates a manager holding three independent lazy mysql2/promise pools
  * for central, odd, and even databases.
  */
 function createPoolManager(config, deps = {}) {
   const driver = deps.mysql || mysql;
   const secrets = collectSecrets(config);
+  const defaultAcquireTimeoutMs =
+    (config.pool && config.pool.acquireTimeoutMs) || BOUNDS.DEFAULT_ACQUIRE_TIMEOUT_MS;
   const pools = new Map();
   let closed = false;
 
@@ -136,12 +161,59 @@ function createPoolManager(config, deps = {}) {
     }
   }
 
-  async function acquireConnection(nodeKey) {
+  /**
+   * Acquires a pooled connection, waiting at most `timeoutMs` (default
+   * DB_ACQUIRE_TIMEOUT_MS; 0 = unbounded). mysql2 pools have no acquire timeout and
+   * a queued getConnection() cannot be cancelled, so on timeout the caller gets
+   * POOL_ACQUIRE_TIMEOUT and the connection that arrives later is released back
+   * to the pool without running any statement on it.
+   */
+  async function acquireConnection(nodeKey, options = {}) {
     const pool = ensureOpen(nodeKey);
+    const timeoutMs = resolveAcquireTimeoutMs(options, defaultAcquireTimeoutMs);
+    const pending = pool.getConnection();
+
+    if (timeoutMs === 0) {
+      try {
+        return await pending;
+      } catch (err) {
+        throw sanitizeDatabaseError(err, nodeKey, {}, secrets);
+      }
+    }
+
+    let timer;
+    let timedOut = false;
+    pending.then(
+      (conn) => {
+        if (timedOut && conn && typeof conn.release === 'function') {
+          conn.release();
+        }
+      },
+      () => {
+        // A late failure after the caller already timed out has no one to report to.
+      }
+    );
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(
+          new DatabaseError(
+            `[${nodeKey}] Timed out waiting ${timeoutMs} ms for a free database connection`,
+            { nodeKey, code: 'POOL_ACQUIRE_TIMEOUT', isTimeout: true, isTransient: true }
+          )
+        );
+      }, timeoutMs);
+    });
+
     try {
-      return await pool.getConnection();
+      return await Promise.race([pending, deadline]);
     } catch (err) {
+      if (err instanceof DatabaseError && err.code === 'POOL_ACQUIRE_TIMEOUT') {
+        throw err;
+      }
       throw sanitizeDatabaseError(err, nodeKey, {}, secrets);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

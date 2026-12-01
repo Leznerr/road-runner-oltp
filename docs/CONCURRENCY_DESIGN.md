@@ -181,7 +181,12 @@ function write(op, id?, fields, servingNode):
 - **Local FIFO per lock name.** Writers that are waiting for an order queue in memory, not inside `GET_LOCK` on a pooled connection.
 - **Session cap.** No more than half of the central pool may hold lock sessions at once, so the second connection is always available.
 
-Without these two mechanisms, 16 concurrent writers against a pool of 10 deadlocked the pool. Throughput fell to 6–102 tx/s and writes ended in `LOCK_TIMEOUT`. With them, 32 writers ran with no errors (§6.5).
+A third safeguard covers everything else that uses the pool: readers, replication and tooling.
+- **Waiting for a connection is time-limited.** mysql2 pools have no acquire timeout, so `acquireConnection` enforces `DB_ACQUIRE_TIMEOUT_MS` (default 5 s) and returns 503 when it expires.
+- **No connection leaks.** A connection that frees up after its caller gave up is released straight back to the pool.
+- **One deadline per write.** The lock connection uses whatever remains of the write's `LOCK_TIMEOUT_S` budget.
+
+Without the first two mechanisms, 16 concurrent writers against a pool of 10 deadlocked the pool. Throughput fell to 6–102 tx/s and writes ended in `LOCK_TIMEOUT`. With them, 32 writers ran with no errors (§6.5).
 
 ### 3.7 Failure semantics
 
@@ -192,7 +197,8 @@ Without these two mechanisms, 16 concurrent writers against a pool of 10 deadloc
 | Duplicate `orderNumber` | Nothing written | 409 `CONFLICT` |
 | Row missing | Nothing written | 404 |
 | Write node or Node 1 unreachable | Nothing written | 503 |
-| Commit acknowledgement lost | `UNCERTAIN_COMMIT`; **not retried**; the UI tells the operator to verify | 503 + `outcome` |
+| Every pooled connection busy past `DB_ACQUIRE_TIMEOUT_MS`, or past the remaining lock budget for the lock connection | Nothing written. Any connection that arrives later goes back to the pool unused. | 503 `DB_UNAVAILABLE` ("busy") |
+| Commit acknowledgement lost | `UNCERTAIN_COMMIT`; **not retried**; the UI tells the operator to verify | 500 `UNCERTAIN_COMMIT` + `outcome` |
 | Local commit OK, replication failed | Write stands; response carries `replication.status = 'failed'`; D's recovery replays it | 200 / 201 |
 
 ---

@@ -772,3 +772,77 @@ test('withTransactionOnConnection: same protocol on a caller-held connection, ne
     (err) => err.code === 'INVALID_ISOLATION_LEVEL'
   );
 });
+
+test('pools (mocked): bounded acquisition times out, releases the late connection, and leaves normal acquires unchanged', async () => {
+  const pending = [];
+  let behaviour = 'hang';
+  const mockMysql = {
+    createPool() {
+      return {
+        on() {},
+        getConnection() {
+          if (behaviour === 'immediate') {
+            return Promise.resolve({ id: 'fast', release() {} });
+          }
+          return new Promise((resolve, reject) => {
+            pending.push({ resolve, reject });
+          });
+        },
+        async end() {},
+      };
+    },
+  };
+  const manager = createPoolManager(makeConfig({ DB_ACQUIRE_TIMEOUT_MS: '150' }), { mysql: mockMysql });
+
+  // 1. Default deadline from DB_ACQUIRE_TIMEOUT_MS.
+  const startedAt = Date.now();
+  await assert.rejects(manager.acquireConnection('central'), (err) => {
+    assert.ok(err instanceof DatabaseError);
+    assert.equal(err.code, 'POOL_ACQUIRE_TIMEOUT');
+    assert.equal(err.nodeKey, 'central');
+    assert.equal(err.isTimeout, true);
+    assert.equal(err.isTransient, true);
+    assert.equal(err.message.includes('unit-secret'), false);
+    return true;
+  });
+  const waited = Date.now() - startedAt;
+  assert.ok(waited >= 140 && waited < 1000, `timed out after ${waited} ms`);
+
+  // 2. The connection that arrives later goes straight back to the pool, exactly once.
+  let releases = 0;
+  pending.shift().resolve({ release: () => { releases += 1; } });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(releases, 1);
+
+  // 3. A late failure after timing out is swallowed (no unhandled rejection).
+  const lateFailure = manager.acquireConnection('odd', { timeoutMs: 20 });
+  await assert.rejects(lateFailure, { code: 'POOL_ACQUIRE_TIMEOUT' });
+  pending.shift().reject(Object.assign(new Error('late failure'), { code: 'ECONNRESET' }));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  // 4. A connection that arrives before the deadline is returned and not released.
+  const inTime = manager.acquireConnection('even', { timeoutMs: 500 });
+  let inTimeReleases = 0;
+  const conn = { release: () => { inTimeReleases += 1; } };
+  pending.shift().resolve(conn);
+  assert.equal(await inTime, conn);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(inTimeReleases, 0);
+
+  // 5. timeoutMs: 0 waits without a deadline.
+  const unbounded = manager.acquireConnection('central', { timeoutMs: 0 });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const late = { release() {} };
+  pending.shift().resolve(late);
+  assert.equal(await unbounded, late);
+
+  // 6. Invalid options are rejected before touching the pool.
+  const before = pending.length;
+  await assert.rejects(manager.acquireConnection('central', { timeoutMs: -5 }), { code: 'INVALID_QUERY_OPTIONS' });
+  assert.equal(pending.length, before);
+
+  // 7. Ordinary immediate acquisition is unaffected.
+  behaviour = 'immediate';
+  assert.equal((await manager.acquireConnection('central')).id, 'fast');
+  await manager.close();
+});

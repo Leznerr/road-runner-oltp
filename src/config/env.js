@@ -261,6 +261,14 @@ function loadConfig(options = {}) {
     BOUNDS.DEFAULT_QUERY_TIMEOUT_MS
   );
 
+  const acquireTimeoutMs = readOptionalIntInRange(
+    env,
+    'DB_ACQUIRE_TIMEOUT_MS',
+    BOUNDS.ACQUIRE_TIMEOUT_MIN_MS,
+    BOUNDS.ACQUIRE_TIMEOUT_MAX_MS,
+    BOUNDS.DEFAULT_ACQUIRE_TIMEOUT_MS
+  );
+
   const isolationLevel = readIsolationLevel(
     env,
     'TX_ISOLATION_LEVEL',
@@ -291,6 +299,7 @@ function loadConfig(options = {}) {
       queueLimit,
       connectTimeoutMs,
       queryTimeoutMs,
+      acquireTimeoutMs,
     }),
     transactions: Object.freeze({
       isolationLevel,

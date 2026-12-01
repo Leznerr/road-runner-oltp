@@ -444,6 +444,37 @@ test('integration (concurrency): global 2PL lock serializes concurrent writers t
   assert.equal(locks[0].allocHolder, null, 'no global lock may stay held after the test');
 });
 
+test('integration (pool): acquisition is bounded when every connection is busy, and the pool recovers', async () => {
+  const small = createPoolManager({ ...config, pool: { ...config.pool, connectionLimit: 2 } });
+  try {
+    const held = [await small.acquireConnection('central'), await small.acquireConnection('central')];
+
+    const startedAt = Date.now();
+    await assert.rejects(
+      small.acquireConnection('central', { timeoutMs: 300 }),
+      (err) => err instanceof DatabaseError && err.code === 'POOL_ACQUIRE_TIMEOUT' && err.isTimeout
+    );
+    const waited = Date.now() - startedAt;
+    assert.ok(waited >= 280 && waited < 2000, `acquire gave up after ${waited} ms`);
+
+    // Freeing a connection lets the abandoned waiter take it and hand it straight back.
+    held[0].release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    held[1].release();
+
+    // Both slots are usable again: no connection leaked to the timed-out caller.
+    const again = [
+      await small.acquireConnection('central', { timeoutMs: 1000 }),
+      await small.acquireConnection('central', { timeoutMs: 1000 }),
+    ];
+    const [rows] = await again[0].query('SELECT 1 AS ok');
+    assert.equal(rows[0].ok, 1);
+    again.forEach((conn) => conn.release());
+  } finally {
+    await small.close();
+  }
+});
+
 test('integration (TLS driver-level): rejects untrusted CA and verifies trusted container CA over mysql2', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-live-tls-'));
   const wrongCaPath = path.join(tmpDir, 'wrong-ca.pem');
