@@ -13,7 +13,9 @@
  *   --allow-remote             Permit non-loopback database hosts (CCS Cloud).
  *   --bench                    Also measure throughput per level.
  *   --duration <seconds>       Benchmark duration per level (default 10).
- *   --workers <n>              Benchmark concurrency (default 4).
+ *   --workers <n>              Benchmark concurrency (default 8).
+ *   --hot-rows <n>             Orders the benchmark spreads its load over (default 20;
+ *                              1 = every worker contends for the same order).
  *
  * Every run uses fixture orders prefixed `MCO2-TEST-` above the current max id;
  * they are removed from all three nodes when the harness exits.
@@ -48,7 +50,8 @@ function parseHarnessOptions(argv) {
       'allow-remote': { type: 'boolean', default: false },
       bench: { type: 'boolean', default: false },
       duration: { type: 'string', default: '10' },
-      workers: { type: 'string', default: '4' },
+      workers: { type: 'string', default: '8' },
+      'hot-rows': { type: 'string', default: '20' },
     },
     strict: true,
   });
@@ -64,6 +67,8 @@ function parseHarnessOptions(argv) {
   const workers = Number(values.workers);
   if (!Number.isInteger(durationS) || durationS < 1 || durationS > 600) throw new Error('--duration must be 1..600');
   if (!Number.isInteger(workers) || workers < 1 || workers > 32) throw new Error('--workers must be 1..32');
+  const hotRows = Number(values['hot-rows']);
+  if (!Number.isInteger(hotRows) || hotRows < 1 || hotRows > 100) throw new Error('--hot-rows must be 1..100');
 
   return {
     caseNumber,
@@ -73,6 +78,7 @@ function parseHarnessOptions(argv) {
     bench: values.bench,
     durationS,
     workers,
+    hotRows,
   };
 }
 
@@ -170,7 +176,7 @@ async function runHarness(options) {
         const bench = await measureIsolationLevelThroughput(ctx, level, {
           workers: options.workers,
           durationS: options.durationS,
-          rows: 20,
+          rows: options.hotRows,
         });
         benchmarks.push(bench);
         console.log(`bench  ${level.padEnd(16)} ${bench.txPerSecond} tx/s, p95 ${bench.p95Ms} ms, errors ${bench.errorTotal}`);

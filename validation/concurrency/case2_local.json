@@ -2,8 +2,8 @@
   "caseNumber": 2,
   "target": "local",
   "environment": {
-    "generatedAt": "2026-12-01T05:01:13.918Z",
-    "gitCommit": "71a9277",
+    "generatedAt": "2026-12-01T05:24:10.596Z",
+    "gitCommit": "a07c05e",
     "servingNodeId": "central",
     "mysqlVersions": [
       "central 8.0.46",
@@ -24,7 +24,7 @@
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.38,
+        "lockWaitMs": 0.33,
         "txMs": 4.14,
         "attempts": 1
       },
@@ -43,7 +43,7 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 23.88
+      "totalMs": 25.45
     },
     {
       "case": 2,
@@ -55,8 +55,8 @@
         "node": "even",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.23,
-        "txMs": 3.6,
+        "lockWaitMs": 1.3,
+        "txMs": 3.58,
         "attempts": 1
       },
       "readers": [
@@ -74,7 +74,7 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 14.18
+      "totalMs": 17.8
     },
     {
       "case": 2,
@@ -86,8 +86,8 @@
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.22,
-        "txMs": 3.29,
+        "lockWaitMs": 0.26,
+        "txMs": 3.66,
         "attempts": 1
       },
       "readers": [
@@ -116,7 +116,7 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 12.81
+      "totalMs": 14.04
     },
     {
       "case": 2,
@@ -128,8 +128,8 @@
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.19,
-        "txMs": 2.27,
+        "lockWaitMs": 0.21,
+        "txMs": 2.46,
         "attempts": 1
       },
       "readers": [
@@ -147,7 +147,7 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 9.91
+      "totalMs": 11.57
     },
     {
       "case": 2,
@@ -159,8 +159,8 @@
         "node": "odd",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.18,
-        "txMs": 2.32,
+        "lockWaitMs": 0.2,
+        "txMs": 2.17,
         "attempts": 1
       },
       "readers": [
@@ -178,7 +178,7 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 10.01
+      "totalMs": 10.06
     },
     {
       "case": 2,
@@ -190,8 +190,8 @@
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.18,
-        "txMs": 2.26,
+        "lockWaitMs": 0.22,
+        "txMs": 2.1,
         "attempts": 1
       },
       "readers": [
@@ -220,7 +220,7 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 10.27
+      "totalMs": 10.15
     },
     {
       "case": 2,
@@ -232,8 +232,8 @@
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.21,
-        "txMs": 2.2,
+        "lockWaitMs": 0.23,
+        "txMs": 2.5,
         "attempts": 1
       },
       "readers": [
@@ -251,7 +251,7 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 10.7
+      "totalMs": 11.75
     },
     {
       "case": 2,
@@ -263,8 +263,8 @@
         "node": "even",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.18,
-        "txMs": 2.32,
+        "lockWaitMs": 0.2,
+        "txMs": 2.42,
         "attempts": 1
       },
       "readers": [
@@ -282,7 +282,7 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 9.92
+      "totalMs": 10.5
     },
     {
       "case": 2,
@@ -294,8 +294,8 @@
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.18,
-        "txMs": 1.93,
+        "lockWaitMs": 0.24,
+        "txMs": 2.19,
         "attempts": 1
       },
       "readers": [
@@ -324,7 +324,7 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 9.52
+      "totalMs": 10.72
     },
     {
       "case": 2,
@@ -336,8 +336,8 @@
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.22,
-        "txMs": 2.62,
+        "lockWaitMs": 0.23,
+        "txMs": 2.67,
         "attempts": 1
       },
       "readers": [
@@ -353,9 +353,9 @@
           "sawCommittedValue": false
         }
       ],
-      "replicationBlockedMs": 1009,
+      "replicationBlockedMs": 1010,
       "converged": true,
-      "totalMs": 1019.3
+      "totalMs": 1021.38
     },
     {
       "case": 2,
@@ -367,8 +367,8 @@
         "node": "odd",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.35,
-        "txMs": 3.71,
+        "lockWaitMs": 0.64,
+        "txMs": 5.75,
         "attempts": 1
       },
       "readers": [
@@ -384,9 +384,9 @@
           "sawCommittedValue": false
         }
       ],
-      "replicationBlockedMs": 1009,
+      "replicationBlockedMs": 1010,
       "converged": true,
-      "totalMs": 1025.95
+      "totalMs": 1032.96
     },
     {
       "case": 2,
@@ -398,8 +398,8 @@
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.54,
-        "txMs": 308.34,
+        "lockWaitMs": 0.61,
+        "txMs": 307.87,
         "attempts": 1
       },
       "readers": [
@@ -409,7 +409,7 @@
           "read1": 1100,
           "read2": 1100,
           "blocked": true,
-          "blockedMs": 305.42,
+          "blockedMs": 304.66,
           "dirtyRead": false,
           "nonRepeatableRead": false,
           "sawCommittedValue": true
@@ -428,23 +428,23 @@
       ],
       "replicationBlockedMs": 1007,
       "converged": true,
-      "totalMs": 1329.72
+      "totalMs": 1331.35
     }
   ],
   "benchmarks": [
     {
       "level": "READ UNCOMMITTED",
-      "workers": 4,
+      "workers": 8,
       "durationS": 10,
       "rows": 20,
-      "committedTx": 14882,
-      "txPerSecond": 1487.5,
-      "reads": 10358,
-      "writes": 4524,
-      "writesPerSecond": 452.2,
-      "p50Ms": 1.18,
-      "p95Ms": 6.71,
-      "writeP95Ms": 9.12,
+      "committedTx": 20164,
+      "txPerSecond": 2015.1,
+      "reads": 14199,
+      "writes": 5965,
+      "writesPerSecond": 596.1,
+      "p50Ms": 1.61,
+      "p95Ms": 12.13,
+      "writeP95Ms": 15.73,
       "retries": 0,
       "errors": {},
       "errorTotal": 0,
@@ -452,17 +452,17 @@
     },
     {
       "level": "READ COMMITTED",
-      "workers": 4,
+      "workers": 8,
       "durationS": 10,
       "rows": 20,
-      "committedTx": 15379,
-      "txPerSecond": 1537.7,
-      "reads": 10784,
-      "writes": 4595,
-      "writesPerSecond": 459.4,
-      "p50Ms": 1.16,
-      "p95Ms": 6.48,
-      "writeP95Ms": 8.45,
+      "committedTx": 18885,
+      "txPerSecond": 1887.4,
+      "reads": 13068,
+      "writes": 5817,
+      "writesPerSecond": 581.4,
+      "p50Ms": 1.68,
+      "p95Ms": 12.83,
+      "writeP95Ms": 16.86,
       "retries": 0,
       "errors": {},
       "errorTotal": 0,
@@ -470,17 +470,17 @@
     },
     {
       "level": "REPEATABLE READ",
-      "workers": 4,
+      "workers": 8,
       "durationS": 10,
       "rows": 20,
-      "committedTx": 15088,
-      "txPerSecond": 1507.9,
-      "reads": 10573,
-      "writes": 4515,
-      "writesPerSecond": 451.2,
-      "p50Ms": 1.19,
-      "p95Ms": 6.56,
-      "writeP95Ms": 8.72,
+      "committedTx": 18728,
+      "txPerSecond": 1871.7,
+      "reads": 13158,
+      "writes": 5570,
+      "writesPerSecond": 556.7,
+      "p50Ms": 1.72,
+      "p95Ms": 13.05,
+      "writeP95Ms": 17.29,
       "retries": 0,
       "errors": {},
       "errorTotal": 0,
@@ -488,17 +488,17 @@
     },
     {
       "level": "SERIALIZABLE",
-      "workers": 4,
+      "workers": 8,
       "durationS": 10,
       "rows": 20,
-      "committedTx": 15172,
-      "txPerSecond": 1516.5,
-      "reads": 10652,
-      "writes": 4520,
-      "writesPerSecond": 451.8,
-      "p50Ms": 1.19,
-      "p95Ms": 6.53,
-      "writeP95Ms": 8.34,
+      "committedTx": 18758,
+      "txPerSecond": 1875.3,
+      "reads": 13071,
+      "writes": 5687,
+      "writesPerSecond": 568.6,
+      "p50Ms": 1.74,
+      "p95Ms": 12.65,
+      "writeP95Ms": 16.35,
       "retries": 0,
       "errors": {},
       "errorTotal": 0,
@@ -509,7 +509,7 @@
     "verdicts": [
       {
         "level": "READ UNCOMMITTED",
-        "txPerSecond": 1487.5,
+        "txPerSecond": 2015.1,
         "consistent": false,
         "reasons": [
           "dirty read observed"
@@ -517,19 +517,19 @@
       },
       {
         "level": "READ COMMITTED",
-        "txPerSecond": 1537.7,
+        "txPerSecond": 1887.4,
         "consistent": true,
         "reasons": []
       },
       {
         "level": "REPEATABLE READ",
-        "txPerSecond": 1507.9,
+        "txPerSecond": 1871.7,
         "consistent": true,
         "reasons": []
       },
       {
         "level": "SERIALIZABLE",
-        "txPerSecond": 1516.5,
+        "txPerSecond": 1875.3,
         "consistent": true,
         "reasons": []
       }

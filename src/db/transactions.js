@@ -67,18 +67,7 @@ async function setTransactionIsolation(connection, isolationLevel) {
   return canonical;
 }
 
-/**
- * Executes `callback(connection)` inside a local InnoDB transaction on one pinned
- * pool connection. Never auto-retries ambiguous commit failures.
- *
- * Callback contract:
- * - Execute all statements on the provided `connection` (do not acquire separate pool connections).
- * - Do not issue manual transaction boundaries (START TRANSACTION, BEGIN, COMMIT, ROLLBACK)
- *   or session-wide isolation changes (SET SESSION TRANSACTION ISOLATION LEVEL).
- * - Do not execute DDL or statements that cause implicit commits in MySQL (CREATE, ALTER,
- *   DROP, TRUNCATE, LOCK TABLES), as they break atomicity and cannot be rolled back.
- */
-async function withTransactionOnManager(poolManager, nodeKey, isolationLevel, callback) {
+function validateTransactionRequest(nodeKey, isolationLevel, callback) {
   assertNodeKey(nodeKey);
   const canonicalLevel = normalizeIsolationLevel(isolationLevel);
   if (typeof callback !== 'function') {
@@ -87,12 +76,16 @@ async function withTransactionOnManager(poolManager, nodeKey, isolationLevel, ca
       code: 'INVALID_TRANSACTION_CALLBACK',
     });
   }
+  return canonicalLevel;
+}
 
-  const secrets = typeof poolManager.secrets === 'function' ? poolManager.secrets() : [];
-  const conn = await poolManager.acquireConnection(nodeKey);
-
+/**
+ * Core transaction protocol on an already-pinned connection. Never releases or
+ * destroys `conn`; instead sets `state.shouldDestroy` when the connection must
+ * not be reused (uncertain commit, failed rollback, or failure before BEGIN).
+ */
+async function executeTransaction(conn, nodeKey, canonicalLevel, callback, secrets, state) {
   let inTransaction = false;
-  let shouldDestroy = false;
   let ownCommitUncertain = false;
 
   try {
@@ -108,7 +101,7 @@ async function withTransactionOnManager(poolManager, nodeKey, isolationLevel, ca
       return result;
     } catch (commitErr) {
       ownCommitUncertain = true;
-      shouldDestroy = true;
+      state.shouldDestroy = true;
       inTransaction = false;
       throw sanitizeDatabaseError(
         commitErr,
@@ -133,7 +126,7 @@ async function withTransactionOnManager(poolManager, nodeKey, isolationLevel, ca
         await conn.rollback();
         rollbackConfirmed = true;
       } catch (rollbackErr) {
-        shouldDestroy = true;
+        state.shouldDestroy = true;
         const rbCode = rollbackErr && rollbackErr.code ? rollbackErr.code : 'UNKNOWN';
         throw sanitizeDatabaseError(
           err,
@@ -151,7 +144,7 @@ async function withTransactionOnManager(poolManager, nodeKey, isolationLevel, ca
         );
       }
     } else {
-      shouldDestroy = true;
+      state.shouldDestroy = true;
     }
 
     throw sanitizeDatabaseError(
@@ -169,13 +162,59 @@ async function withTransactionOnManager(poolManager, nodeKey, isolationLevel, ca
       },
       secrets
     );
+  }
+}
+
+/**
+ * Executes `callback(connection)` inside a local InnoDB transaction on one pinned
+ * pool connection. Never auto-retries ambiguous commit failures.
+ *
+ * Callback contract:
+ * - Execute all statements on the provided `connection` (do not acquire separate pool connections).
+ * - Do not issue manual transaction boundaries (START TRANSACTION, BEGIN, COMMIT, ROLLBACK)
+ *   or session-wide isolation changes (SET SESSION TRANSACTION ISOLATION LEVEL).
+ * - Do not execute DDL or statements that cause implicit commits in MySQL (CREATE, ALTER,
+ *   DROP, TRUNCATE, LOCK TABLES), as they break atomicity and cannot be rolled back.
+ */
+async function withTransactionOnManager(poolManager, nodeKey, isolationLevel, callback) {
+  const canonicalLevel = validateTransactionRequest(nodeKey, isolationLevel, callback);
+  const secrets = typeof poolManager.secrets === 'function' ? poolManager.secrets() : [];
+  const conn = await poolManager.acquireConnection(nodeKey);
+  const state = { shouldDestroy: false };
+
+  try {
+    return await executeTransaction(conn, nodeKey, canonicalLevel, callback, secrets, state);
   } finally {
-    if (shouldDestroy || isConnectionTainted(conn)) {
+    if (state.shouldDestroy || isConnectionTainted(conn)) {
       if (typeof conn.destroy === 'function') {
         conn.destroy();
       }
     } else if (typeof conn.release === 'function') {
       conn.release();
+    }
+  }
+}
+
+/**
+ * Same transaction protocol and callback contract as withTransactionOnManager, but on
+ * a connection the caller already holds (e.g. the session that owns GET_LOCK locks,
+ * which survive COMMIT/ROLLBACK). Never releases or destroys `conn`; calls
+ * `onConnectionUnusable()` when the caller must destroy it instead of reusing it.
+ */
+async function withTransactionOnConnection(
+  conn,
+  nodeKey,
+  isolationLevel,
+  callback,
+  { secrets = [], onConnectionUnusable } = {}
+) {
+  const canonicalLevel = validateTransactionRequest(nodeKey, isolationLevel, callback);
+  const state = { shouldDestroy: false };
+  try {
+    return await executeTransaction(conn, nodeKey, canonicalLevel, callback, secrets, state);
+  } finally {
+    if ((state.shouldDestroy || isConnectionTainted(conn)) && typeof onConnectionUnusable === 'function') {
+      onConnectionUnusable();
     }
   }
 }
@@ -190,5 +229,6 @@ module.exports = {
   isConnectionTainted,
   setTransactionIsolation,
   withTransactionOnManager,
+  withTransactionOnConnection,
   withTransaction,
 };
