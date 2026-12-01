@@ -1,0 +1,312 @@
+'use strict';
+
+const { performance } = require('node:perf_hooks');
+const { getRecordPlacement } = require('../../src/db');
+const { createFixture, readCopies, copiesConverged } = require('./fixtures');
+
+/**
+ * Deterministic concurrency schedules for the three MCO2 cases.
+ *   Case 1 (Role A): concurrent reads of the same order.
+ *   Case 2 (Role B): one writer and concurrent readers of the same order.
+ *   Case 3 (Role C): concurrent writers to the same order.
+ * Node roles are symbolic: 'central', 'fragment' (the copy that holds the row),
+ * and 'other' (the fragment node that does not hold it).
+ */
+
+const BLOCK_THRESHOLD_MS = 300;
+const REPLICATION_WAIT_MS = 1000;
+const WRITER_HOLD_MS = 300;
+
+const LEVELS = Object.freeze({
+  RU: 'READ UNCOMMITTED',
+  RC: 'READ COMMITTED',
+  RR: 'REPEATABLE READ',
+  SER: 'SERIALIZABLE',
+});
+
+const PLACEMENTS = Object.freeze({
+  1: [
+    { id: 'P1', label: 'central + fragment readers', readers: ['central', 'fragment'] },
+    { id: 'P2', label: 'two fragment readers', readers: ['fragment', 'fragment'] },
+    { id: 'P3', label: 'two central readers', readers: ['central', 'central'] },
+  ],
+  2: [
+    { id: 'P1', label: 'write on central, read on fragment', writer: 'central', readers: ['fragment'] },
+    { id: 'P2', label: 'write on fragment, read on central', writer: 'fragment', readers: ['central'] },
+    { id: 'P3', label: 'write on central, read on central + fragment', writer: 'central', readers: ['central', 'fragment'] },
+  ],
+  3: [
+    { id: 'P1', label: 'writers served by central and fragment', writers: ['central', 'fragment'] },
+    { id: 'P2', label: 'writers served by fragment and other fragment', writers: ['fragment', 'other'] },
+    { id: 'P3', label: 'two writers served by fragment', writers: ['fragment', 'fragment'] },
+  ],
+});
+
+function elapsedMs(startedAt) {
+  return Math.round((performance.now() - startedAt) * 100) / 100;
+}
+
+function delay(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function deferred() {
+  let resolve;
+  const promise = new Promise((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+}
+
+function resolveNode(role, placement) {
+  if (role === 'central') return 'central';
+  if (role === 'fragment') return placement.fragmentNode;
+  return placement.fragmentNode === 'odd' ? 'even' : 'odd';
+}
+
+/** Opens a pinned connection with an explicit transaction at `level`. */
+async function openReader(poolManager, nodeKey, level) {
+  const conn = await poolManager.acquireConnection(nodeKey);
+  await conn.query(`SET TRANSACTION ISOLATION LEVEL ${level}`);
+  await conn.beginTransaction();
+  return { nodeKey, conn };
+}
+
+async function closeReader(reader) {
+  try {
+    await reader.conn.commit();
+    reader.conn.release();
+  } catch {
+    reader.conn.destroy();
+  }
+}
+
+async function timedRead(reader, id) {
+  const startedAt = performance.now();
+  const [rows] = await reader.conn.execute('SELECT deliveryRiderId FROM Orders WHERE id = ?', [id]);
+  return { value: rows[0] ? Number(rows[0].deliveryRiderId) : null, ms: elapsedMs(startedAt) };
+}
+
+/** Starts a read and records whether it has finished yet. */
+function trackedRead(reader, id) {
+  const state = { done: false };
+  const promise = timedRead(reader, id).then((r) => {
+    state.done = true;
+    return r;
+  });
+  return { state, promise };
+}
+
+/** Case 1: concurrent transactions read the same order from different nodes. */
+async function runConcurrentReadsCase(ctx, level, placementSpec) {
+  const startedAt = performance.now();
+  const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c1-${ctx.next()}`);
+  const placement = getRecordPlacement(row.id);
+  const readers = await Promise.all(
+    placementSpec.readers.map((role) => openReader(ctx.poolManager, resolveNode(role, placement), level))
+  );
+  try {
+    const reads = await Promise.all(readers.map((r) => timedRead(r, row.id)));
+    const values = reads.map((r) => r.value);
+    return {
+      case: 1,
+      level,
+      placement: placementSpec.id,
+      placementLabel: placementSpec.label,
+      orderId: row.id,
+      readers: readers.map((r, i) => ({ node: r.nodeKey, value: values[i], readMs: reads[i].ms })),
+      consistent: values.every((v) => v === row.deliveryRiderId),
+      converged: copiesConverged(await readCopies(ctx.poolManager, placement)),
+      totalMs: elapsedMs(startedAt),
+    };
+  } finally {
+    await Promise.all(readers.map(closeReader));
+  }
+}
+
+/**
+ * Case 2: one transaction updates an order while concurrent transactions read it.
+ * The writer pauses before COMMIT so each reader's first read happens while the
+ * write is uncommitted; the second read happens after commit + replication.
+ */
+async function runReadsDuringWriteCase(ctx, level, placementSpec) {
+  const startedAt = performance.now();
+  const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c2-${ctx.next()}`);
+  const placement = getRecordPlacement(row.id);
+  const writerNode = resolveNode(placementSpec.writer, placement);
+  const oldValue = row.deliveryRiderId;
+  const newValue = oldValue + 1000;
+
+  const readers = await Promise.all(
+    placementSpec.readers.map((role) => openReader(ctx.poolManager, resolveNode(role, placement), level))
+  );
+  const written = deferred();
+  const release = deferred();
+  const committed = ctx.signals.waitFor('committed', row.id);
+  const replicated = ctx.signals.waitFor('replicated', row.id);
+
+  const writer = ctx.coordinator
+    .updateOrder(row.id, { deliveryRiderId: newValue }, {
+      servingNode: writerNode,
+      isolationLevel: level,
+      hooks: {
+        afterWrite: async () => {
+          written.resolve();
+          await release.promise;
+        },
+      },
+    })
+    .then((value) => ({ value }), (error) => ({ error }));
+
+  let observations;
+  try {
+    await written.promise;
+    // Read #1 while the writer's transaction is open and uncommitted.
+    const first = readers.map((r) => trackedRead(r, row.id));
+    await Promise.race([Promise.all(first.map((f) => f.promise)), delay(BLOCK_THRESHOLD_MS)]);
+    const blocked = first.map((f) => !f.state.done);
+    release.resolve();
+    const read1 = await Promise.all(first.map((f) => f.promise));
+
+    // Read #2 after the commit has been replicated (or after a bounded wait if
+    // the reader's own shared lock is holding the replication apply back).
+    const committedAt = (await committed).at;
+    const replicatedInTime = await Promise.race([
+      replicated.then(() => true),
+      delay(REPLICATION_WAIT_MS).then(() => false),
+    ]);
+    const read2 = await Promise.all(readers.map((r) => timedRead(r, row.id)));
+    observations = { blocked, read1, read2, replicatedInTime, committedAt };
+  } finally {
+    release.resolve();
+    await Promise.all(readers.map(closeReader));
+  }
+
+  const outcome = await writer;
+  if (outcome.error) throw outcome.error;
+  const replicatedAt = (await replicated).at;
+  const copies = await readCopies(ctx.poolManager, placement);
+  const { meta } = outcome.value;
+
+  return {
+    case: 2,
+    level,
+    placement: placementSpec.id,
+    placementLabel: placementSpec.label,
+    orderId: row.id,
+    writer: {
+      node: meta.writeNode,
+      oldValue,
+      newValue,
+      lockWaitMs: meta.lockWaitMs,
+      txMs: meta.txMs,
+      attempts: meta.attempts,
+    },
+    readers: readers.map((r, i) => {
+      const read1 = observations.read1[i];
+      const read2 = observations.read2[i];
+      const blocked = observations.blocked[i];
+      return {
+        node: r.nodeKey,
+        sameCopyAsWriter: r.nodeKey === meta.writeNode,
+        read1: read1.value,
+        read2: read2.value,
+        blocked,
+        blockedMs: blocked ? read1.ms : 0,
+        dirtyRead: !blocked && read1.value === newValue,
+        nonRepeatableRead: read1.value !== read2.value,
+        sawCommittedValue: read2.value === newValue,
+      };
+    }),
+    replicationBlockedMs: observations.replicatedInTime
+      ? 0
+      : Math.round(replicatedAt - observations.committedAt),
+    converged: copiesConverged(copies) && copies.central.deliveryRiderId === newValue,
+    totalMs: elapsedMs(startedAt),
+  };
+}
+
+/**
+ * Case 3: two transactions served by different nodes update the same order.
+ * The first writer holds its transaction open so the second must wait on the
+ * global lock; the run checks serialization, lost updates, and convergence.
+ */
+async function runConcurrentWritesCase(ctx, level, placementSpec) {
+  const startedAt = performance.now();
+  const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c3-${ctx.next()}`);
+  const placement = getRecordPlacement(row.id);
+  const [firstRole, secondRole] = placementSpec.writers;
+  const values = [row.deliveryRiderId + 1000, row.deliveryRiderId + 2000];
+  const written = deferred();
+  const commitOrder = [];
+
+  const first = ctx.coordinator
+    .updateOrder(row.id, { deliveryRiderId: values[0] }, {
+      servingNode: resolveNode(firstRole, placement),
+      isolationLevel: level,
+      hooks: {
+        afterWrite: async () => {
+          written.resolve();
+          await delay(WRITER_HOLD_MS);
+        },
+      },
+    })
+    .then((r) => {
+      commitOrder.push('W1');
+      return r;
+    });
+  await written.promise;
+  const second = ctx.coordinator
+    .updateOrder(row.id, { deliveryRiderId: values[1] }, {
+      servingNode: resolveNode(secondRole, placement),
+      isolationLevel: level,
+    })
+    .then((r) => {
+      commitOrder.push('W2');
+      return r;
+    });
+
+  const [r1, r2] = await Promise.all([first, second]);
+  const copies = await readCopies(ctx.poolManager, placement);
+  return {
+    case: 3,
+    level,
+    placement: placementSpec.id,
+    placementLabel: placementSpec.label,
+    orderId: row.id,
+    writers: [r1, r2].map((r, i) => ({
+      servedBy: resolveNode(placementSpec.writers[i], placement),
+      writeNode: r.meta.writeNode,
+      value: values[i],
+      sawBefore: r.before.deliveryRiderId,
+      lockWaitMs: r.meta.lockWaitMs,
+      attempts: r.meta.attempts,
+    })),
+    commitOrder,
+    serialized: r2.before.deliveryRiderId === values[0],
+    lostUpdate: copies.central.deliveryRiderId !== values[1],
+    converged: copiesConverged(copies),
+    totalMs: elapsedMs(startedAt),
+  };
+}
+
+const CASE_RUNNERS = Object.freeze({
+  1: runConcurrentReadsCase,
+  2: runReadsDuringWriteCase,
+  3: runConcurrentWritesCase,
+});
+
+module.exports = {
+  LEVELS,
+  PLACEMENTS,
+  CASE_RUNNERS,
+  BLOCK_THRESHOLD_MS,
+  REPLICATION_WAIT_MS,
+  runConcurrentReadsCase,
+  runReadsDuringWriteCase,
+  runConcurrentWritesCase,
+  delay,
+  elapsedMs,
+};

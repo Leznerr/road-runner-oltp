@@ -1,0 +1,87 @@
+'use strict';
+
+const { EventEmitter } = require('node:events');
+const { getRecordPlacement, withTransactionOnManager } = require('../../src/db');
+
+/**
+ * TEST STAND-IN for Role C's replication. It is used only by the concurrency
+ * harness while `src/replication` is still provisional, so that cross-copy
+ * reads in Cases 1–3 observe realistic propagation. It is NOT the group's
+ * replication algorithm and must not be wired into the application.
+ *
+ * It applies a committed mutation to the *other* copy of the row
+ * (central <-> parity fragment) in its own local transaction, idempotently
+ * (upsert by id; deleting a missing row is a no-op), which is the contract in
+ * docs/CONCURRENCY_DESIGN.md §4.2.
+ */
+function createStandInReplicator({ poolManager, lockTimeoutS }) {
+  async function replicateMutation(mutation) {
+    const placement = getRecordPlacement(mutation.id);
+    const targetNode = mutation.sourceNode === 'central' ? placement.fragmentNode : 'central';
+
+    await withTransactionOnManager(poolManager, targetNode, 'READ COMMITTED', async (conn) => {
+      await conn.query('SET SESSION innodb_lock_wait_timeout = ?', [lockTimeoutS]);
+      if (mutation.op === 'delete') {
+        await conn.execute('DELETE FROM Orders WHERE id = ?', [mutation.id]);
+        return;
+      }
+      const row = mutation.after;
+      await conn.execute(
+        'INSERT INTO Orders (id, orderNumber, userId, deliveryDate, deliveryRiderId) VALUES (?, ?, ?, ?, ?) ' +
+          'ON DUPLICATE KEY UPDATE orderNumber = VALUES(orderNumber), userId = VALUES(userId), ' +
+          'deliveryDate = VALUES(deliveryDate), deliveryRiderId = VALUES(deliveryRiderId)',
+        [row.id, row.orderNumber, row.userId, row.deliveryDate, row.deliveryRiderId]
+      );
+    });
+
+    return { targetNode };
+  }
+
+  return Object.freeze({ status: 'stand-in', replicateMutation });
+}
+
+/**
+ * Wraps a replication manager (Role C's real one, or the stand-in) and emits
+ * `committed` (the coordinator called replicate, i.e. the local commit is done)
+ * and `replicated` / `replicationFailed` events that drive the harness schedules.
+ */
+function createSignalingReplicator(inner) {
+  const events = new EventEmitter();
+  events.setMaxListeners(0);
+
+  async function replicateMutation(mutation) {
+    events.emit('committed', mutation);
+    try {
+      const outcome = await inner.replicateMutation(mutation);
+      events.emit('replicated', mutation, outcome);
+      return outcome;
+    } catch (err) {
+      events.emit('replicationFailed', mutation, err);
+      throw err;
+    }
+  }
+
+  function waitFor(eventName, id) {
+    return new Promise((resolve) => {
+      const listener = (mutation, ...rest) => {
+        if (mutation.id === id) {
+          events.off(eventName, listener);
+          resolve({ mutation, rest, at: performance.now() });
+        }
+      };
+      events.on(eventName, listener);
+    });
+  }
+
+  return Object.freeze({
+    status: 'active',
+    innerStatus: inner.status,
+    replicateMutation,
+    waitFor,
+  });
+}
+
+module.exports = {
+  createStandInReplicator,
+  createSignalingReplicator,
+};

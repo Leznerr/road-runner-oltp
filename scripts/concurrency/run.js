@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Shared concurrency test harness for MCO2 (Cases 1–3 × 4 isolation levels).
+ *
+ *   npm run test:concurrency -- --case 2 --level all --target local --bench
+ *
+ * Options:
+ *   --case <1|2|3>             Case to run (required). 1 = A, 2 = B, 3 = C.
+ *   --level <all|RU|RC|RR|SER> Isolation level(s) (default: all).
+ *   --target <local|cloud>     local = Docker Compose nodes (default); cloud needs --allow-remote.
+ *   --allow-remote             Permit non-loopback database hosts (CCS Cloud).
+ *   --bench                    Also measure throughput per level.
+ *   --duration <seconds>       Benchmark duration per level (default 10).
+ *   --workers <n>              Benchmark concurrency (default 4).
+ *
+ * Every run uses fixture orders prefixed `MCO2-TEST-` above the current max id;
+ * they are removed from all three nodes when the harness exits.
+ */
+
+const { execFileSync } = require('node:child_process');
+const { parseArgs } = require('node:util');
+const { isLoopbackHost, loadConfig } = require('../../src/config');
+const { createPoolManager } = require('../../src/db');
+const { createReplicationManager } = require('../../src/replication');
+const { createTransactionCoordinator } = require('../../src/transactions');
+const { LEVELS, PLACEMENTS, CASE_RUNNERS } = require('./cases');
+const { measureIsolationLevelThroughput } = require('./bench');
+const { removeFixtures } = require('./fixtures');
+const { createSignalingReplicator, createStandInReplicator } = require('./replicator');
+const { writeCaseReport } = require('./report');
+
+const LOCAL_TARGETS = Object.freeze({
+  central: { database: 'roadrunner_central', port: 3311 },
+  odd: { database: 'roadrunner_shard_odd', port: 3312 },
+  even: { database: 'roadrunner_shard_even', port: 3313 },
+});
+const MIN_POOL_LIMIT = 6;
+
+function parseHarnessOptions(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      case: { type: 'string' },
+      level: { type: 'string', default: 'all' },
+      target: { type: 'string', default: 'local' },
+      'allow-remote': { type: 'boolean', default: false },
+      bench: { type: 'boolean', default: false },
+      duration: { type: 'string', default: '10' },
+      workers: { type: 'string', default: '4' },
+    },
+    strict: true,
+  });
+
+  const caseNumber = Number(values.case);
+  if (![1, 2, 3].includes(caseNumber)) throw new Error('--case must be 1, 2, or 3');
+  const levelKeys = values.level === 'all' ? Object.keys(LEVELS) : [values.level.toUpperCase()];
+  for (const key of levelKeys) {
+    if (!LEVELS[key]) throw new Error('--level must be all, RU, RC, RR, or SER');
+  }
+  if (!['local', 'cloud'].includes(values.target)) throw new Error('--target must be local or cloud');
+  const durationS = Number(values.duration);
+  const workers = Number(values.workers);
+  if (!Number.isInteger(durationS) || durationS < 1 || durationS > 600) throw new Error('--duration must be 1..600');
+  if (!Number.isInteger(workers) || workers < 1 || workers > 32) throw new Error('--workers must be 1..32');
+
+  return {
+    caseNumber,
+    levels: levelKeys.map((k) => LEVELS[k]),
+    target: values.target,
+    allowRemote: values['allow-remote'],
+    bench: values.bench,
+    durationS,
+    workers,
+  };
+}
+
+/** Refuses to mutate anything other than the intended, authorized databases. */
+function assertAuthorizedTarget(config, options) {
+  if (config.env === 'production') {
+    throw new Error('Refusing to run the concurrency harness with NODE_ENV=production.');
+  }
+  if (config.pool.connectionLimit < MIN_POOL_LIMIT) {
+    throw new Error(`The harness needs DB_POOL_LIMIT >= ${MIN_POOL_LIMIT} (got ${config.pool.connectionLimit}).`);
+  }
+  if (options.target === 'cloud') {
+    if (!options.allowRemote) {
+      throw new Error('--target cloud requires --allow-remote (and APP_ENV_FILE pointing at the cloud env).');
+    }
+    return;
+  }
+  for (const [nodeKey, expected] of Object.entries(LOCAL_TARGETS)) {
+    const db = config.databases[nodeKey];
+    if (!isLoopbackHost(db.host) || db.port !== expected.port || db.database !== expected.database) {
+      throw new Error(
+        `--target local expects ${nodeKey} at 127.0.0.1:${expected.port}/${expected.database}; ` +
+          'use --target cloud --allow-remote for remote nodes.'
+      );
+    }
+  }
+}
+
+async function describeEnvironment(poolManager, config, replicationLabel) {
+  const versions = [];
+  for (const nodeKey of ['central', 'odd', 'even']) {
+    const [rows] = await poolManager.execute(nodeKey, 'SELECT VERSION() AS version');
+    versions.push(`${nodeKey} ${rows[0].version}`);
+  }
+  let gitCommit = 'unknown';
+  try {
+    gitCommit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+  } catch {
+    // Not a git checkout (e.g. a deployed copy); leave as unknown.
+  }
+  return {
+    generatedAt: new Date().toISOString(),
+    gitCommit,
+    servingNodeId: config.nodeId,
+    mysqlVersions: versions,
+    lockTimeoutS: config.transactions.lockTimeoutS,
+    replication: replicationLabel,
+  };
+}
+
+async function runHarness(options) {
+  const config = loadConfig();
+  assertAuthorizedTarget(config, options);
+  const poolManager = createPoolManager(config);
+
+  const roleC = createReplicationManager({ config, poolManager });
+  const useStandIn = roleC.status === 'provisional';
+  const inner = useStandIn
+    ? createStandInReplicator({ poolManager, lockTimeoutS: config.transactions.lockTimeoutS })
+    : roleC;
+  const signals = createSignalingReplicator(inner);
+  const coordinator = createTransactionCoordinator({ config, poolManager, replicationManager: signals });
+
+  let sequence = 0;
+  const ctx = {
+    poolManager,
+    coordinator,
+    signals,
+    runTag: Date.now().toString(36),
+    next: () => {
+      sequence += 1;
+      return sequence;
+    },
+  };
+
+  const runs = [];
+  const benchmarks = [];
+  try {
+    const removedBefore = await removeFixtures(poolManager);
+    if (removedBefore) console.log(`Removed ${removedBefore} leftover fixture rows from an earlier run.`);
+    const environment = await describeEnvironment(
+      poolManager,
+      config,
+      useStandIn ? 'test stand-in (Role C replication not yet integrated)' : 'Role C replication module'
+    );
+
+    const runner = CASE_RUNNERS[options.caseNumber];
+    for (const level of options.levels) {
+      for (const placement of PLACEMENTS[options.caseNumber]) {
+        const result = await runner(ctx, level, placement);
+        runs.push(result);
+        console.log(`case ${options.caseNumber} ${level.padEnd(16)} ${placement.id} ${placement.label}: done in ${result.totalMs} ms`);
+      }
+      if (options.bench) {
+        const bench = await measureIsolationLevelThroughput(ctx, level, {
+          workers: options.workers,
+          durationS: options.durationS,
+          rows: 20,
+        });
+        benchmarks.push(bench);
+        console.log(`bench  ${level.padEnd(16)} ${bench.txPerSecond} tx/s, p95 ${bench.p95Ms} ms, errors ${bench.errorTotal}`);
+      }
+    }
+
+    const report = writeCaseReport({
+      caseNumber: options.caseNumber,
+      target: options.target,
+      environment,
+      runs,
+      benchmarks,
+    });
+    console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
+    if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
+  } finally {
+    const removed = await removeFixtures(poolManager);
+    console.log(`Cleaned up ${removed} fixture rows.`);
+    await poolManager.close();
+  }
+}
+
+if (require.main === module) {
+  let options;
+  try {
+    options = parseHarnessOptions(process.argv.slice(2));
+  } catch (err) {
+    console.error(`Usage error: ${err.message}`);
+    process.exit(2);
+  }
+  runHarness(options).catch((err) => {
+    console.error(`Concurrency harness failed: ${err.message}`);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = {
+  parseHarnessOptions,
+  assertAuthorizedTarget,
+  runHarness,
+};

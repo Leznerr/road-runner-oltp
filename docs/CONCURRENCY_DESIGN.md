@@ -311,6 +311,11 @@ Promise barriers enforce this exact interleaving, so a rerun produces the same s
   - `scripts/verify-nodes.ps1` must still pass afterwards.
 - **Case definitions:** Case 1 (A) and Case 3 (C) ship with default placements in `cases.js`, and A and C can adjust them.
 - **Output:** `validation/concurrency/case<N>_<target>.{json,md}`. All cases use identical columns, so the 36-run comparison table is a simple merge.
+- **Replication during runs:**
+  - Until Role C's module leaves `provisional`, the harness uses a **test stand-in replicator** (`scripts/concurrency/replicator.js`). The stand-in idempotently upserts or deletes the other copy, so that reads across copies behave realistically.
+  - The stand-in is never wired into the app. Once C's module is live, the harness uses it automatically, and each report states which one ran.
+- **Benchmark flags:** `--bench [--duration <s>] [--workers <n>]`. The default is 4 workers, because each write pins 2 Node 1 connections and the pool would otherwise starve (§8 Q4).
+- **Local Case 2 results:** [`validation/concurrency/case2_local.md`](../validation/concurrency/case2_local.md). These are development runs only; the graded runs are repeated on CCS Cloud.
 
 ### 6.5 Throughput benchmark (per level)
 
