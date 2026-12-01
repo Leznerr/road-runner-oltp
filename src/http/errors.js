@@ -92,6 +92,7 @@ const ALLOWED_DB_ERROR_CODES = new Set([
   'ER_DUP_ENTRY',
   'POOL_CLOSED',
   'POOL_QUEUE_LIMIT',
+  'POOL_ACQUIRE_TIMEOUT',
   'INVALID_ISOLATION_LEVEL',
   'INVALID_QUERY_PARAMS',
   'INVALID_QUERY_OPTIONS',
@@ -328,7 +329,8 @@ function mapToHttpError(err) {
       err.isConnectionError ||
         err.isTimeout ||
         err.code === 'POOL_CLOSED' ||
-        err.code === 'POOL_QUEUE_LIMIT'
+        err.code === 'POOL_QUEUE_LIMIT' ||
+        err.code === 'POOL_ACQUIRE_TIMEOUT'
     );
 
     // 1. Propagated or own uncertain commit takes highest priority
@@ -349,6 +351,12 @@ function mapToHttpError(err) {
         safeDetails,
         TRUSTED_INTERNAL_TOKEN
       );
+    }
+
+    // 2b. Every pooled connection stayed busy past the acquire deadline: overload,
+    //     not a conflict and not a query timeout. Nothing ran on the server.
+    if (err.code === 'POOL_ACQUIRE_TIMEOUT') {
+      return serviceUnavailable('The database is busy; try again', safeDetails, 'DB_UNAVAILABLE');
     }
 
     // 3. Write conflicts with a confirmed (or not yet started) transaction:

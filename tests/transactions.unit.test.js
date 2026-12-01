@@ -819,3 +819,40 @@ test('admission gate: lock sessions are capped at half the central pool so repli
   assert.equal(cluster.openConnections.central, 0);
   assert.equal(cluster.heldLocks.size, 0);
 });
+
+test('pool acquire deadline: the lock connection waits only for the remaining lock budget, then 503 and full recovery', async () => {
+  const { DatabaseError } = require('../src/db');
+  const cluster = createFakeCluster({ rows: [ROW_8] });
+  const seenTimeouts = [];
+  let failNext = true;
+  const poolManager = {
+    ...cluster.poolManager,
+    async acquireConnection(node, options) {
+      if (node === 'central') seenTimeouts.push(options && options.timeoutMs);
+      if (node === 'central' && failNext) {
+        failNext = false;
+        throw new DatabaseError('[central] Timed out waiting 5000 ms for a free database connection', {
+          nodeKey: 'central',
+          code: 'POOL_ACQUIRE_TIMEOUT',
+          isTimeout: true,
+          isTransient: true,
+        });
+      }
+      return cluster.poolManager.acquireConnection(node, options);
+    },
+  };
+  const coordinator = createTransactionCoordinator({ config: makeConfig(), poolManager });
+
+  const err = await coordinator.updateOrder(8, { userId: 2 }).catch((e) => e);
+  assert.equal(err.code, 'POOL_ACQUIRE_TIMEOUT');
+  const mapped = mapToHttpError(err);
+  assert.equal(mapped.status, 503);
+  assert.equal(mapped.code, 'DB_UNAVAILABLE');
+  assert.ok(seenTimeouts[0] >= 1 && seenTimeouts[0] <= 5000, `lock acquire used ${seenTimeouts[0]} ms`);
+  assert.equal(cluster.heldLocks.size, 0);
+
+  // The in-memory queue and session slot were released: the next writer goes straight through.
+  const ok = await coordinator.updateOrder(8, { userId: 3 });
+  assert.equal(ok.order.userId, 3);
+  assert.equal(cluster.openConnections.central, 0);
+});

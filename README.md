@@ -11,7 +11,7 @@
 | Application & HTTP foundation: config, three shared pools, transactions, Express app, error handling, graceful shutdown | A | **Complete** |
 | Operations console: Overview, Orders, Reports, Node Status, Concurrency, Replication, Recovery | A / B | **Complete for the implemented features.** Node Status runs live health checks. The Orders page can add, edit and delete orders, and the Concurrency page shows the write protocol and a log of the writes made in the session. |
 | Add / edit / delete orders (`POST`/`PATCH`/`DELETE /api/orders`) | B | **Complete.** Writes work from any node. Node 1 allocates global IDs and enforces global `orderNumber` uniqueness. |
-| Concurrency control: strict 2PL with Node 1 as the global lock manager | B | **Complete.** Per-order `GET_LOCK` locks are taken in a fixed order, deadlocks are retried only after a confirmed rollback, and a commit with an uncertain outcome is never retried. Writers queue in memory and lock sessions are capped, so concurrent writes cannot exhaust the Node 1 connection pool. See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md). |
+| Concurrency control: strict 2PL with Node 1 as the global lock manager | B | **Complete.** Per-order `GET_LOCK` locks are taken in a fixed order, deadlocks are retried only after a confirmed rollback, and a commit with an uncertain outcome is never retried. Writers queue in memory and lock sessions are capped, so concurrent writes cannot exhaust the Node 1 connection pool. Every wait for a pooled connection is time-limited (`DB_ACQUIRE_TIMEOUT_MS`). See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md). |
 | Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C | **Harness complete** (`npm run test:concurrency`). Case 2 has been run locally ([results](validation/concurrency/case2_local.md)). The graded runs on CCS Cloud are still pending. |
 | Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`), text reports | A | **Pending.** These routes return `501`. |
 | Two-way replication (`replicateMutation`) | C | **Pending.** Writes report `replication: "pending"` until it is connected. The contract is in [§4.2 of the design doc](docs/CONCURRENCY_DESIGN.md). |
@@ -104,6 +104,7 @@ npm run test:concurrency -- --case 2 --level all --bench
 | `Cannot connect to the Docker daemon` / `docker.sock` errors | Start Docker Desktop. On macOS with Colima, run `colima start`. On Linux, run `sudo systemctl start docker`. |
 | `permission denied` on `docker` (Linux) | Add yourself to the `docker` group (see Prerequisites) or prefix the commands with `sudo`. |
 | `Ports are not available` / port `3311`–`3313` already in use | Another MySQL is using the port. Change `NODE1_PORT`, `NODE2_PORT` and `NODE3_PORT` in `.env` **and** the matching `DB_*_PORT` values in `.env.app`. |
+| Requests return `503 DB_UNAVAILABLE` "The database is busy" under heavy load | Every pooled connection stayed busy past `DB_ACQUIRE_TIMEOUT_MS`. Raise `DB_POOL_LIMIT`, or raise `DB_ACQUIRE_TIMEOUT_MS` if waiting longer is acceptable. |
 | `Access denied for user 'roadrunner_app'` | The volumes were created with a different password. Run `docker compose down -v`, then `docker compose up -d --wait`. |
 | `Unsupported engine` on `npm ci` | Install Node `24` (`nvm install 24`, or `fnm install 24`). |
 | Line-ending warnings on Windows | Already handled: `.gitattributes` keeps the SQL seeds and scripts at LF on every OS. |
@@ -146,12 +147,13 @@ Errors always use `{ "error": { "code", "message", "details" } }`. Routes that a
 
 Error responses never echo arbitrary request URLs or internal details; only allowlisted metadata fields are exposed.
 
-**Transaction settings in `.env.app`** (both optional):
+**Transaction and pool settings in `.env.app`** (all optional):
 
 | Setting | Default | Allowed values |
 |---|---|---|
 | `TX_ISOLATION_LEVEL` | `READ COMMITTED` | `READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ`, `SERIALIZABLE` |
 | `LOCK_TIMEOUT_S` | `5` | `1`–`30` seconds |
+| `DB_ACQUIRE_TIMEOUT_MS` | `5000` | `100`–`60000` ms. Longest wait for a free pooled connection before returning `503 DB_UNAVAILABLE` |
 
 ### Database health
 

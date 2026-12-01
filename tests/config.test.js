@@ -66,6 +66,7 @@ test('loads valid local development configuration with Compose defaults and opti
     queueLimit: 50,
     connectTimeoutMs: 3000,
     queryTimeoutMs: 10000,
+    acquireTimeoutMs: 5000,
   });
 
   assert.equal(cfg.databases.central.port, 3311);
@@ -367,6 +368,20 @@ test('transaction settings: rejects unknown isolation levels and out-of-range lo
     assert.throws(
       () => loadConfig({ env: makeValidLocalEnv({ LOCK_TIMEOUT_S: timeout }) }),
       (err) => err instanceof ConfigValidationError && /LOCK_TIMEOUT_S/.test(err.message)
+    );
+  }
+});
+
+test('pool acquire timeout: defaults to 5000 ms and enforces 100..60000', () => {
+  assert.equal(loadConfig({ env: makeValidLocalEnv() }).pool.acquireTimeoutMs, 5000);
+  assert.equal(
+    loadConfig({ env: makeValidLocalEnv({ DB_ACQUIRE_TIMEOUT_MS: '250' }) }).pool.acquireTimeoutMs,
+    250
+  );
+  for (const bad of ['99', '60001', '0', '-1', '1.5', 'soon']) {
+    assert.throws(
+      () => loadConfig({ env: makeValidLocalEnv({ DB_ACQUIRE_TIMEOUT_MS: bad }) }),
+      (err) => err instanceof ConfigValidationError && /DB_ACQUIRE_TIMEOUT_MS/.test(err.message)
     );
   }
 });

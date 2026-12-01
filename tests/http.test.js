@@ -845,6 +845,17 @@ test('app factory error mapper: distinguishes DB error categories and suppresses
       },
     },
     {
+      err: new DatabaseError('[central] Timed out waiting 5000 ms for a free database connection', {
+        nodeKey: 'central',
+        code: 'POOL_ACQUIRE_TIMEOUT',
+        isTimeout: true,
+        isTransient: true,
+      }),
+      expectedStatus: 503,
+      expectedCode: 'DB_UNAVAILABLE',
+      expectedMessage: 'The database is busy; try again',
+    },
+    {
       err: new Error('SELECT * FROM Orders WHERE password="http-unit-secret-central"'),
       expectedStatus: 500,
       expectedCode: 'INTERNAL_SERVER_ERROR',

@@ -303,7 +303,10 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
       leaveGate = await lockSessionGate.enter(deadline, lockTimeoutError);
 
       try {
-        conn = await poolManager.acquireConnection(LOCK_NODE);
+        // Waiting for a pooled connection spends the same per-write lock budget.
+        conn = await poolManager.acquireConnection(LOCK_NODE, {
+          timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())),
+        });
       } catch (err) {
         throw sanitizeDatabaseError(err, LOCK_NODE, {}, secrets);
       }
