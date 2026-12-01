@@ -70,7 +70,14 @@ Why this design:
 
 `W` commits first. C's replication then brings the other copy up to date. Writes that commit on a fragment flow fragment → Node 1, and writes that commit on Node 1 flow Node 1 → fragment. Both directions of C's replication are therefore used during normal operation.
 
-D can override `resolveWriteNode` for failover, for example when Node 1 is down (see §8).
+**When a fragment is down**, the write fails over to Node 1, using `runOnWriteNode` in `src/transactions/index.js`:
+- **Trigger:** the chosen write node is a fragment that cannot be reached at all, meaning a connection error before `BEGIN`, so nothing ran there.
+- **What happens:** the transaction reruns on Node 1, which holds every row, while the same global lock is still held.
+- **What the response says:** `meta.writeNode = 'central'` and `meta.failover = true`.
+- **Afterwards:** replication or recovery (C/D) brings the fragment up to date.
+- **What never triggers it:** a failure *after* `BEGIN`, or an uncertain commit. In those cases something may already have run on the fragment.
+
+**When Node 1 is down**, writes still fail with 503 (see §8 Q2). D can override `resolveWriteNode` for that case.
 
 ### 3.3 Lock names and ordering
 
@@ -196,7 +203,8 @@ Without the first two mechanisms, 16 concurrent writers against a pool of 10 dea
 | Local deadlock or lock-wait timeout, rolled back | Retried at most 3× with jittered backoff, then reported | 409 `CONFLICT` (after retries) |
 | Duplicate `orderNumber` | Nothing written | 409 `CONFLICT` |
 | Row missing | Nothing written | 404 |
-| Write node or Node 1 unreachable | Nothing written | 503 |
+| Fragment (write node) unreachable before `BEGIN` | Written on Node 1 instead, under the same global lock (`meta.failover: true`). The fragment is caught up later by replication/recovery. | 200 / 201 |
+| Node 1 unreachable | Nothing written (Node 1 is the lock manager and ID allocator) | 503 |
 | Every pooled connection busy past `DB_ACQUIRE_TIMEOUT_MS`, or past the remaining lock budget for the lock connection | Nothing written. Any connection that arrives later goes back to the pool unused. | 503 `DB_UNAVAILABLE` ("busy") |
 | Commit acknowledgement lost | `UNCERTAIN_COMMIT`; **not retried**; the UI tells the operator to verify | 500 `UNCERTAIN_COMMIT` + `outcome` |
 | Local commit OK, replication failed | Write stands; response carries `replication.status = 'failed'`; D's recovery replays it | 200 / 201 |

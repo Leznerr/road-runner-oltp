@@ -856,3 +856,66 @@ test('pool acquire deadline: the lock connection waits only for the remaining lo
   assert.equal(ok.order.userId, 3);
   assert.equal(cluster.openConnections.central, 0);
 });
+
+test('fragment failover: an unreachable fragment sends the write to Node 1 under the same global lock', async () => {
+  const { sanitizeDatabaseError } = require('../src/db');
+  const refused = (node) => sanitizeDatabaseError(dbError('ECONNREFUSED', 'connect refused'), node);
+  const cluster = createFakeCluster({
+    rows: [ROW_7],
+    inject: { acquire: (node) => (node === 'odd' ? refused('odd') : null) },
+  });
+  const replication = makeReplication(cluster);
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+  });
+
+  const result = await coordinator.updateOrder(7, { userId: 42 });
+  assert.equal(result.meta.writeNode, 'central');
+  assert.equal(result.meta.failover, true);
+  assert.equal(cluster.data.central.get(7).userId, 42);
+  assert.equal(cluster.data.odd.get(7).userId, 10, 'the down fragment is left for replication/recovery');
+  assert.equal(replication.calls[0].mutation.sourceNode, 'central');
+  assert.deepEqual(replication.calls[0].locksHeld, ['rr:order:7']);
+  assert.equal(cluster.heldLocks.size, 0);
+
+  const deleted = await coordinator.deleteOrder(7);
+  assert.equal(deleted.meta.failover, true);
+  assert.equal(cluster.data.central.has(7), false);
+});
+
+test('fragment failover: never used when something may already have run on the fragment', async () => {
+  // A failed write statement (after BEGIN) is rolled back on the fragment: no failover.
+  const writeFails = createFakeCluster({
+    rows: [ROW_7],
+    inject: { write: ({ node }) => (node === 'odd' ? dbError('ER_BAD_NULL_ERROR', 'bad') : null) },
+  });
+  const err = await createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: writeFails.poolManager,
+  }).updateOrder(7, { userId: 1 }).catch((e) => e);
+  assert.equal(err.outcome, 'ROLLED_BACK');
+  assert.equal(writeFails.events.includes('central:begin'), false);
+
+  // An uncertain commit on the fragment must never be replayed elsewhere.
+  const uncertain = createFakeCluster({
+    rows: [ROW_7],
+    inject: { commit: () => dbError('PROTOCOL_CONNECTION_LOST', 'lost') },
+  });
+  const err2 = await createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: uncertain.poolManager,
+  }).updateOrder(7, { userId: 1 }).catch((e) => e);
+  assert.equal(err2.outcome, 'UNCERTAIN_COMMIT');
+  assert.equal(uncertain.events.includes('central:begin'), false);
+
+  // A healthy fragment write reports no failover.
+  const healthy = createFakeCluster({ rows: [ROW_7] });
+  const ok = await createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: healthy.poolManager,
+  }).updateOrder(7, { userId: 1 });
+  assert.equal(ok.meta.writeNode, 'odd');
+  assert.equal(ok.meta.failover, false);
+});
