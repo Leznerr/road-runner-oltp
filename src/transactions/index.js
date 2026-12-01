@@ -128,6 +128,15 @@ function isRetryableLockConflict(err) {
   );
 }
 
+/** A connection-level failure before BEGIN: the node was unreachable and nothing ran there. */
+function isUnreachableBeforeBegin(err) {
+  return (
+    err instanceof DatabaseError &&
+    err.isConnectionError &&
+    (err.outcome === null || err.outcome === 'FAILED_BEFORE_BEGIN')
+  );
+}
+
 function toOrderRow(raw) {
   if (!raw) {
     return null;
@@ -417,6 +426,26 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
     }
   }
 
+  /**
+   * Runs the local transaction on the chosen write node. If that node is a
+   * fragment that cannot be reached at all (a connection error before BEGIN, so
+   * nothing was written there), the write fails over to Node 1, which holds every
+   * row, while the global lock is still held. Replication/recovery later bring
+   * the fragment up to date. Any other failure is rethrown unchanged.
+   */
+  async function runOnWriteNode(writeNode, isolationLevel, work, lockSession) {
+    try {
+      const tx = await runLocalTx(writeNode, isolationLevel, work, lockSession);
+      return { ...tx, writeNode, failover: false };
+    } catch (err) {
+      if (writeNode === LOCK_NODE || !isUnreachableBeforeBegin(err)) {
+        throw err;
+      }
+      const tx = await runLocalTx(LOCK_NODE, isolationLevel, work, lockSession);
+      return { ...tx, writeNode: LOCK_NODE, failover: true };
+    }
+  }
+
   async function replicate(mutation) {
     if (
       !replicationManager ||
@@ -439,9 +468,10 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
     }
   }
 
-  function buildMeta(writeNode, isolationLevel, lockWaitMs, tx) {
+  function buildMeta(isolationLevel, lockWaitMs, tx) {
     return Object.freeze({
-      writeNode,
+      writeNode: tx.writeNode,
+      failover: tx.failover,
       isolationLevel,
       attempts: tx.attempts,
       lockWaitMs,
@@ -458,7 +488,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
     const writeNode = resolveWriteNode(servingNodeFor(opts), null, 'create', fields);
 
     return withGlobalLocks(lockNamesFor('create', null, fields), async ({ lockWaitMs, lockSession }) => {
-      const tx = await runLocalTx(writeNode, isolationLevel, async (conn) => {
+      const tx = await runOnWriteNode(writeNode, isolationLevel, async (conn) => {
         const [dupRows] = await conn.execute(
           'SELECT id FROM Orders WHERE orderNumber = ? LIMIT 1',
           [fields.orderNumber]
@@ -482,7 +512,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
       if (tx.value.conflict) {
         throw conflict('An order with this orderNumber already exists', {
           module: 'transactions',
-          nodeKey: writeNode,
+          nodeKey: tx.writeNode,
         });
       }
 
@@ -492,14 +522,14 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
         id: after.id,
         before: null,
         after,
-        sourceNode: writeNode,
+        sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
       });
 
       return Object.freeze({
         order: after,
         placement: getRecordPlacement(after.id),
-        meta: buildMeta(writeNode, isolationLevel, lockWaitMs, tx),
+        meta: buildMeta(isolationLevel, lockWaitMs, tx),
         replication,
       });
     });
@@ -516,7 +546,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
     const writeNode = resolveWriteNode(servingNodeFor(opts), placement, 'update', patch);
 
     return withGlobalLocks(lockNamesFor('update', id, patch), async ({ lockWaitMs, lockSession }) => {
-      const tx = await runLocalTx(writeNode, isolationLevel, async (conn) => {
+      const tx = await runOnWriteNode(writeNode, isolationLevel, async (conn) => {
         const before = await selectOrder(conn, id, { forUpdate: true });
         if (!before) {
           return { notFound: true };
@@ -546,7 +576,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
       if (tx.value.conflict) {
         throw conflict('An order with this orderNumber already exists', {
           module: 'transactions',
-          nodeKey: writeNode,
+          nodeKey: tx.writeNode,
         });
       }
 
@@ -556,7 +586,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
         id,
         before,
         after,
-        sourceNode: writeNode,
+        sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
       });
 
@@ -564,7 +594,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
         order: after,
         before,
         placement,
-        meta: buildMeta(writeNode, isolationLevel, lockWaitMs, tx),
+        meta: buildMeta(isolationLevel, lockWaitMs, tx),
         replication,
       });
     });
@@ -577,7 +607,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
     const writeNode = resolveWriteNode(servingNodeFor(opts), placement, 'delete');
 
     return withGlobalLocks(lockNamesFor('delete', id), async ({ lockWaitMs, lockSession }) => {
-      const tx = await runLocalTx(writeNode, isolationLevel, async (conn) => {
+      const tx = await runOnWriteNode(writeNode, isolationLevel, async (conn) => {
         const before = await selectOrder(conn, id, { forUpdate: true });
         if (!before) {
           return { notFound: true };
@@ -597,14 +627,14 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
         id,
         before,
         after: null,
-        sourceNode: writeNode,
+        sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
       });
 
       return Object.freeze({
         deleted: before,
         placement,
-        meta: buildMeta(writeNode, isolationLevel, lockWaitMs, tx),
+        meta: buildMeta(isolationLevel, lockWaitMs, tx),
         replication,
       });
     });
@@ -639,5 +669,6 @@ module.exports = {
   resolveWriteNode,
   lockNamesFor,
   isRetryableLockConflict,
+  isUnreachableBeforeBegin,
   createTransactionCoordinator,
 };

@@ -10,7 +10,7 @@
 | Database baseline: schema, 20,000-row dataset, odd/even fragments, three-node Docker Compose, verification tooling | A | **Complete.** The three CCS Cloud MySQL `8.0.46` containers are provisioned and verified at the database/TLS layer. |
 | Application & HTTP foundation: config, three shared pools, transactions, Express app, error handling, graceful shutdown | A | **Complete** |
 | Operations console: Overview, Orders, Reports, Node Status, Concurrency, Replication, Recovery | A / B | **Complete for the implemented features.** Node Status runs live health checks. The Orders page can add, edit and delete orders, and the Concurrency page shows the write protocol and a log of the writes made in the session. |
-| Add / edit / delete orders (`POST`/`PATCH`/`DELETE /api/orders`) | B | **Complete.** Writes work from any node. Node 1 allocates global IDs and enforces global `orderNumber` uniqueness. |
+| Add / edit / delete orders (`POST`/`PATCH`/`DELETE /api/orders`) | B | **Complete.** Writes work from any node. Node 1 allocates global IDs and enforces global `orderNumber` uniqueness. If a fragment database is unreachable, edits and deletes fail over to Node 1. |
 | Concurrency control: strict 2PL with Node 1 as the global lock manager | B | **Complete.** Per-order `GET_LOCK` locks are taken in a fixed order, deadlocks are retried only after a confirmed rollback, and a commit with an uncertain outcome is never retried. Writers queue in memory and lock sessions are capped, so concurrent writes cannot exhaust the Node 1 connection pool. Every wait for a pooled connection is time-limited (`DB_ACQUIRE_TIMEOUT_MS`). See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md). |
 | Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C | **Harness complete** (`npm run test:concurrency`). All three cases have been run locally with 5 trials each, plus a Case 3 control group without the coordinator ([summary](validation/concurrency/summary_local.md)). The graded runs on CCS Cloud are still pending. |
 | Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`), text reports | A | **Pending.** These routes return `501`. |
@@ -99,6 +99,7 @@ npm run test:concurrency:summary
 - `--repeat 5` runs each placement × level five times, and the reports show rates and mean ± sd.
 - `--baseline` adds a Case 3 control group: the same writers without the coordinator.
 - The summary command merges all three cases into `validation/concurrency/summary_local.md`.
+- The **graded runs** must use the deployed cloud system with real replication. See [docs/CLOUD_RUNS.md](docs/CLOUD_RUNS.md).
 - Use `--case 1` for Role A and `--case 3` for Role C.
 - The harness only creates and removes its own `MCO2-TEST-` orders.
 - Against CCS Cloud, point `APP_ENV_FILE` at the cloud env and add `--target cloud --allow-remote`.
