@@ -24,6 +24,7 @@ const {
   ISOLATION_LEVELS,
   normalizeIsolationLevel,
   withTransactionOnManager,
+  withTransactionOnConnection,
 } = require('../src/db');
 
 function makeConfig(overrides = {}) {
@@ -695,4 +696,79 @@ test('health distinguishes saturation, malformed results and driver query failur
   assert.deepEqual(events, ['release odd', 'destroy even']);
   assert.ok(!JSON.stringify(report).includes('private'));
   await assert.rejects(healthService(async () => { throw new TypeError('unexpected'); }).check(), TypeError);
+});
+
+test('withTransactionOnConnection: same protocol on a caller-held connection, never releases it', async () => {
+  function fakeConnection({ failCommit = false } = {}) {
+    const calls = [];
+    return {
+      calls,
+      async query(sql) {
+        calls.push(sql);
+        return [[]];
+      },
+      async beginTransaction() {
+        calls.push('BEGIN');
+      },
+      async commit() {
+        calls.push('COMMIT');
+        if (failCommit) {
+          const err = new Error('lost');
+          err.code = 'PROTOCOL_CONNECTION_LOST';
+          throw err;
+        }
+      },
+      async rollback() {
+        calls.push('ROLLBACK');
+      },
+      release() {
+        calls.push('release');
+      },
+      destroy() {
+        calls.push('destroy');
+      },
+    };
+  }
+
+  const ok = fakeConnection();
+  let unusable = 0;
+  const value = await withTransactionOnConnection(ok, 'central', 'read committed', async () => 42, {
+    onConnectionUnusable: () => {
+      unusable += 1;
+    },
+  });
+  assert.equal(value, 42);
+  assert.deepEqual(ok.calls, ['SET TRANSACTION ISOLATION LEVEL READ COMMITTED', 'BEGIN', 'COMMIT']);
+  assert.equal(unusable, 0);
+
+  const rolledBack = fakeConnection();
+  await assert.rejects(
+    withTransactionOnConnection(rolledBack, 'odd', 'SERIALIZABLE', async () => {
+      throw new Error('boom');
+    }),
+    (err) => err instanceof DatabaseError && err.outcome === 'ROLLED_BACK'
+  );
+  assert.deepEqual(rolledBack.calls.slice(-1), ['ROLLBACK']);
+
+  const uncertain = fakeConnection({ failCommit: true });
+  await assert.rejects(
+    withTransactionOnConnection(uncertain, 'even', 'REPEATABLE READ', async () => 1, {
+      secrets: ['pw'],
+      onConnectionUnusable: () => {
+        unusable += 1;
+      },
+    }),
+    (err) => err.outcome === 'UNCERTAIN_COMMIT'
+  );
+  assert.equal(unusable, 1, 'uncertain commit must tell the caller to destroy the session');
+
+  for (const conn of [ok, rolledBack, uncertain]) {
+    assert.equal(conn.calls.includes('release'), false);
+    assert.equal(conn.calls.includes('destroy'), false);
+  }
+
+  await assert.rejects(
+    withTransactionOnConnection(fakeConnection(), 'central', 'SNAPSHOT', async () => {}),
+    (err) => err.code === 'INVALID_ISOLATION_LEVEL'
+  );
 });

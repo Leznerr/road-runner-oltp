@@ -29,12 +29,23 @@ function createFakeCluster({ rows = [], inject = {} } = {}) {
   }
   const events = [];
   const heldLocks = new Set();
+  const openConnections = { central: 0, odd: 0, even: 0 };
+  const maxOpenConnections = { central: 0, odd: 0, even: 0 };
   let connSeq = 0;
 
   function makeConnection(node) {
     connSeq += 1;
     const connId = connSeq;
     let pending = null; // uncommitted copy of this node's rows
+    let open = true;
+    openConnections[node] += 1;
+    maxOpenConnections[node] = Math.max(maxOpenConnections[node], openConnections[node]);
+    const close = () => {
+      if (open) {
+        open = false;
+        openConnections[node] -= 1;
+      }
+    };
 
     const table = () => pending || data[node];
 
@@ -137,9 +148,11 @@ function createFakeCluster({ rows = [], inject = {} } = {}) {
       },
       release() {
         events.push(`${node}:release`);
+        close();
       },
       destroy() {
         events.push(`${node}:destroy`);
+        close();
         if (node === 'central') heldLocks.clear();
       },
     };
@@ -157,7 +170,7 @@ function createFakeCluster({ rows = [], inject = {} } = {}) {
     secrets: () => ['unit-secret-pw'],
   };
 
-  return { poolManager, data, events, heldLocks };
+  return { poolManager, data, events, heldLocks, openConnections, maxOpenConnections };
 }
 
 function makeConfig(overrides = {}) {
@@ -623,4 +636,186 @@ test('readOrder: plain read on the requested copy at the requested isolation lev
   assert.ok(cluster.events.includes('central:iso:READ UNCOMMITTED'));
   assert.equal(cluster.events.some((e) => e.startsWith('lock:')), false, 'reads take no global lock');
   assert.equal(await coordinator.readOrder(9, { nodeKey: 'central' }), null);
+});
+
+test('connection economy: a central write runs its transaction on the lock session (one central connection)', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_8] });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  });
+
+  const result = await coordinator.updateOrder(8, { userId: 9 });
+  assert.equal(result.meta.writeNode, 'central');
+  assert.equal(cluster.maxOpenConnections.central, 1, 'lock and transaction must share one Node 1 session');
+  assert.deepEqual(cluster.events, [
+    'lock:rr:order:8',
+    'central:iso:READ COMMITTED',
+    'central:begin',
+    'central:select:forUpdate',
+    'central:update:8',
+    'central:select',
+    'central:commit',
+    'unlock:rr:order:8',
+    'central:release',
+  ]);
+  assert.equal(cluster.openConnections.central, 0);
+});
+
+test('connection economy: a fragment write still uses a separate pooled fragment connection', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7] });
+  await createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: cluster.poolManager,
+  }).updateOrder(7, { userId: 9 });
+  assert.equal(cluster.maxOpenConnections.central, 1);
+  assert.equal(cluster.maxOpenConnections.odd, 1);
+  assert.ok(cluster.events.includes('odd:begin'));
+  assert.equal(cluster.events.includes('central:begin'), false);
+});
+
+test('local lock queue: concurrent writers to one order wait in memory, not on Node 1 connections', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_8] });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  });
+
+  let releaseFirst;
+  const firstHolding = new Promise((resolve) => {
+    releaseFirst = resolve;
+  });
+  let firstWritten;
+  const firstHasWritten = new Promise((resolve) => {
+    firstWritten = resolve;
+  });
+  const first = coordinator.updateOrder(8, { userId: 1 }, {
+    hooks: {
+      afterWrite: async () => {
+        firstWritten();
+        await firstHolding;
+      },
+    },
+  });
+  await firstHasWritten;
+  const waiters = [2, 3, 4, 5].map((userId) => coordinator.updateOrder(8, { userId }));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(cluster.events.filter((e) => e.startsWith('lock:')).length, 1, 'only the holder calls GET_LOCK');
+  assert.equal(cluster.openConnections.central, 1, 'queued writers hold no Node 1 connection');
+
+  releaseFirst();
+  const results = await Promise.all([first, ...waiters]);
+  assert.deepEqual(results.map((r) => r.before.userId), [11, 1, 2, 3, 4], 'writers apply in FIFO order');
+  assert.equal(cluster.maxOpenConnections.central, 1);
+  assert.equal(cluster.data.central.get(8).userId, 5);
+  assert.equal(cluster.heldLocks.size, 0);
+});
+
+test('local lock queue: the timeout budget yields 409 LOCK_TIMEOUT and later writers recover', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_8] });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ transactions: { isolationLevel: 'READ COMMITTED', lockTimeoutS: 1 } }),
+    poolManager: cluster.poolManager,
+  });
+
+  let releaseFirst;
+  const firstHolding = new Promise((resolve) => {
+    releaseFirst = resolve;
+  });
+  let firstWritten;
+  const firstHasWritten = new Promise((resolve) => {
+    firstWritten = resolve;
+  });
+  const first = coordinator.updateOrder(8, { userId: 1 }, {
+    hooks: {
+      afterWrite: async () => {
+        firstWritten();
+        await firstHolding;
+      },
+    },
+  });
+  await firstHasWritten;
+
+  const startedAt = Date.now();
+  await assert.rejects(
+    coordinator.updateOrder(8, { userId: 2 }),
+    (err) => err instanceof HttpError && err.status === 409 && err.code === 'LOCK_TIMEOUT'
+  );
+  const waited = Date.now() - startedAt;
+  assert.ok(waited >= 900 && waited < 2000, `timed out after ${waited} ms`);
+  assert.equal(cluster.openConnections.central, 1, 'the timed-out writer never took a connection');
+
+  releaseFirst();
+  await first;
+  const later = await coordinator.updateOrder(8, { userId: 3 });
+  assert.equal(later.before.userId, 1);
+  assert.equal(cluster.heldLocks.size, 0);
+});
+
+test('lock session: an uncertain commit destroys the shared session so its locks are dropped', async () => {
+  const cluster = createFakeCluster({
+    rows: [ROW_8],
+    inject: { commit: () => dbError('PROTOCOL_CONNECTION_LOST', 'connection lost') },
+  });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  });
+
+  const err = await coordinator.updateOrder(8, { userId: 3 }).catch((e) => e);
+  assert.equal(err.outcome, 'UNCERTAIN_COMMIT');
+  assert.ok(cluster.events.includes('central:destroy'));
+  assert.equal(cluster.events.includes('central:release'), false);
+  assert.equal(cluster.events.some((e) => e.startsWith('unlock:')), false, 'no RELEASE_LOCK on a broken session');
+  assert.equal(cluster.heldLocks.size, 0);
+  assert.equal(cluster.openConnections.central, 0);
+
+  // The next writer is not blocked by the failed one.
+  const next = createFakeCluster({ rows: [ROW_8] });
+  const ok = await createTransactionCoordinator({ config: makeConfig(), poolManager: next.poolManager })
+    .updateOrder(8, { userId: 4 });
+  assert.equal(ok.order.userId, 4);
+});
+
+test('admission gate: lock sessions are capped at half the central pool so replication always gets a connection', async () => {
+  const rows = [2, 4, 6, 8, 10].map((id) => ({ ...ROW_8, id, orderNumber: `ORD-${id}` }));
+  const cluster = createFakeCluster({ rows });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ pool: { connectionLimit: 4 } }),
+    poolManager: cluster.poolManager,
+  });
+
+  let releaseAll;
+  const holding = new Promise((resolve) => {
+    releaseAll = resolve;
+  });
+  let writtenCount = 0;
+  let twoWritten;
+  const twoHaveWritten = new Promise((resolve) => {
+    twoWritten = resolve;
+  });
+  const writes = rows.map((row) =>
+    coordinator.updateOrder(row.id, { userId: 99 }, {
+      hooks: {
+        afterWrite: async () => {
+          writtenCount += 1;
+          if (writtenCount === 2) twoWritten();
+          await holding;
+        },
+      },
+    })
+  );
+
+  await twoHaveWritten;
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(writtenCount, 2, 'only two writers (half of a 4-connection pool) may hold lock sessions');
+  assert.equal(cluster.openConnections.central, 2);
+
+  releaseAll();
+  const results = await Promise.all(writes);
+  assert.equal(results.length, 5);
+  assert.equal(cluster.maxOpenConnections.central, 2);
+  assert.equal(cluster.openConnections.central, 0);
+  assert.equal(cluster.heldLocks.size, 0);
 });

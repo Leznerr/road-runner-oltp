@@ -145,16 +145,21 @@ function write(op, id?, fields, servingNode):
     W          := resolveWriteNode(servingNode, placement, op, fields)
     lockNames  := sorted(locksFor(op, id, fields))
 
-    lockConn := acquire Node1 connection
+    deadline := now + LOCK_TIMEOUT_S                  -- one budget for all waiting below
     try:
+        for name in lockNames: wait in local FIFO(name) until deadline   -- in memory, no connection
+        wait for a lock-session slot until deadline     -- at most poolLimit/2 sessions per instance
+        lockConn := acquire Node1 connection
         for name in lockNames:                         -- growing phase
-            r := GET_LOCK(name, LOCK_TIMEOUT_S) on lockConn
+            r := GET_LOCK(name, secondsUntil(deadline)) on lockConn
             if r = 0: throw Conflict(LOCK_TIMEOUT)
             if r is NULL: throw Unavailable
 
         result := retry(max = 3, on = {ER_LOCK_DEADLOCK, ER_LOCK_WAIT_TIMEOUT}
                         only if err.outcome = ROLLED_BACK):
-            withTransactionOnManager(pool, W, TX_ISOLATION_LEVEL, conn ->
+            txConn := (W = central) ? lockConn            -- GET_LOCK survives COMMIT: reuse the session
+                                    : pooled connection on W
+            transaction(txConn, TX_ISOLATION_LEVEL, conn ->
                 SET SESSION innodb_lock_wait_timeout = 5
                 before := SELECT ... FOR UPDATE           -- local row X-lock
                 if op != create and before is null: throw NotFound
@@ -168,7 +173,15 @@ function write(op, id?, fields, servingNode):
     finally:
         for name in reverse(lockNames): RELEASE_LOCK(name)          -- shrinking phase
         release lockConn (destroy if tainted -> server drops its locks)
+        leave the lock-session slot and the local FIFOs
 ```
+
+**Connection budget.** A write holds one Node 1 connection: its lock session, which also runs the transaction when `W = central`. While a write committed on a fragment is being replicated back to Node 1, it briefly needs a second one. Two mechanisms keep that safe under load:
+
+- **Local FIFO per lock name.** Writers that are waiting for an order queue in memory, not inside `GET_LOCK` on a pooled connection.
+- **Session cap.** No more than half of the central pool may hold lock sessions at once, so the second connection is always available.
+
+Without these two mechanisms, 16 concurrent writers against a pool of 10 deadlocked the pool. Throughput fell to 6–102 tx/s and writes ended in `LOCK_TIMEOUT`. With them, 32 writers ran with no errors (§6.5).
 
 ### 3.7 Failure semantics
 
@@ -314,7 +327,7 @@ Promise barriers enforce this exact interleaving, so a rerun produces the same s
 - **Replication during runs:**
   - Until Role C's module leaves `provisional`, the harness uses a **test stand-in replicator** (`scripts/concurrency/replicator.js`). The stand-in idempotently upserts or deletes the other copy, so that reads across copies behave realistically.
   - The stand-in is never wired into the app. Once C's module is live, the harness uses it automatically, and each report states which one ran.
-- **Benchmark flags:** `--bench [--duration <s>] [--workers <n>]`. The default is 4 workers, because each write pins 2 Node 1 connections and the pool would otherwise starve (§8 Q4).
+- **Benchmark flags:** `--bench [--duration <s>] [--workers <n>] [--hot-rows <n>]`. The defaults are 8 workers and 20 orders. `--hot-rows 1` makes every worker contend for one order.
 - **Local Case 2 results:** [`validation/concurrency/case2_local.md`](../validation/concurrency/case2_local.md). These are development runs only; the graded runs are repeated on CCS Cloud.
 
 ### 6.5 Throughput benchmark (per level)
@@ -324,6 +337,21 @@ Promise barriers enforce this exact interleaving, so a rerun produces the same s
 - Reported metrics: committed tx/s, p50/p95 latency, retries, lock timeouts, anomalies observed, and a final cross-copy consistency check.
 
 The final runs are recorded on the **deployed CCS Cloud system**, as the spec requires. Local runs are only for development.
+
+#### Connection-pressure fix: local measurement
+
+Setup: READ COMMITTED, `DB_POOL_LIMIT=10`, 10 s per cell, 70/30 read/write. Each cell shows tx/s and errors.
+
+| Workers | Before, 20 orders | After, 20 orders | Before, 1 hot order | After, 1 hot order |
+|---:|---:|---:|---:|---:|
+| 4 | 1,479 / 0 | 1,517 / 0 | 862 / 0 | 821 / 0 |
+| 8 | 2,033 / 0 | 1,969 / 0 | 837 / 0 | 815 / 0 |
+| 16 | **102 / 6** | 2,006 / 0 | **6.4 / 17 (`LOCK_TIMEOUT`), p95 5 s** | 775 / 0 |
+| 32 | (not run) | 1,925 / 0 | (not run) | 787 / 0 |
+
+**Before the fix**, the pool deadlocked once writers outnumbered the connections. An intermediate version without the session cap also hung outright at 32 workers. In that version, every lock holder needed a second Node 1 connection to replicate its fragment write, and the pool had none left.
+
+**After the fix**, throughput stays flat up to 32 workers and no runs fail. Higher concurrency costs latency (p95 grows), not correctness.
 
 ---
 
@@ -348,7 +376,7 @@ The Orders page follows `DESIGN.md`:
 
    Which one fits your recovery strategy?
 3. **A:** Will your read and search paths use `TX_ISOLATION_LEVEL` and `withTransactionOnManager`, so the isolation comparison covers the real read code?
-4. **All:** Is the pool size sufficient? Each write pins 2 Node 1 connections when `W = central` (one for the locks, one for the transaction), so `DB_POOL_LIMIT` should be at least 2 × the expected concurrent writers.
+4. **All:** Is the pool size sufficient? This is resolved in code. Each write holds one Node 1 connection, plus a second one briefly while replicating a fragment write. Waiting writers queue in memory, and lock sessions are capped at `DB_POOL_LIMIT / 2`, so writers can no longer exhaust the pool. A larger `DB_POOL_LIMIT` now raises the ceiling on concurrent writes rather than preventing deadlock (§3.6).
 
 ---
 

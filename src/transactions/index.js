@@ -10,6 +10,7 @@ const {
   normalizeIsolationLevel,
   sanitizeDatabaseError,
   validateOrderId,
+  withTransactionOnConnection,
   withTransactionOnManager,
 } = require('../db');
 const { badRequest, conflict, notFound, serviceUnavailable } = require('../http/errors');
@@ -148,6 +149,58 @@ async function selectOrder(conn, id, { forUpdate = false } = {}) {
   return toOrderRow(rows[0]);
 }
 
+/**
+ * Counting semaphore with a deadline. `enter` resolves to a one-shot leave
+ * function, or rejects with `makeTimeoutError()` once `deadline` passes.
+ * Waiters are admitted in FIFO order.
+ */
+function createAdmissionGate(capacity) {
+  let available = capacity;
+  const waiting = [];
+
+  function makeLeave() {
+    let left = false;
+    return () => {
+      if (left) return;
+      left = true;
+      const next = waiting.shift();
+      if (next) {
+        next.admit();
+      } else {
+        available += 1;
+      }
+    };
+  }
+
+  function enter(deadline, makeTimeoutError) {
+    if (available > 0 && waiting.length === 0) {
+      available -= 1;
+      return Promise.resolve(makeLeave());
+    }
+    return new Promise((resolve, reject) => {
+      const entry = {
+        admit() {
+          clearTimeout(timer);
+          resolve(makeLeave());
+        },
+      };
+      const timer = setTimeout(() => {
+        const index = waiting.indexOf(entry);
+        if (index >= 0) waiting.splice(index, 1);
+        reject(makeTimeoutError());
+      }, Math.max(0, deadline - performance.now()));
+      waiting.push(entry);
+    });
+  }
+
+  return Object.freeze({
+    enter,
+    get inUse() {
+      return capacity - available;
+    },
+  });
+}
+
 function createTransactionCoordinator({ config, poolManager, replicationManager = null }) {
   if (!config || !poolManager) {
     throw new TypeError('createTransactionCoordinator requires config and poolManager');
@@ -174,27 +227,92 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
     }
   }
 
+  const lockTimeoutMs = lockTimeoutS * 1000;
+  const localLockQueues = new Map();
+  // A write holds one Node 1 lock session and may briefly need a second Node 1
+  // connection (replication of a fragment write back to central). Capping lock
+  // sessions at half the central pool guarantees that second connection exists,
+  // so lock holders can never starve each other of connections.
+  const centralPoolLimit = (config.pool && config.pool.connectionLimit) || 10;
+  const lockSessionGate = createAdmissionGate(Math.max(1, Math.floor(centralPoolLimit / 2)));
+
+  function lockTimeoutError() {
+    return conflict(
+      'The order is locked by a concurrent transaction; try again',
+      { module: 'transactions', nodeKey: LOCK_NODE },
+      'LOCK_TIMEOUT'
+    );
+  }
+
+  /**
+   * In-process FIFO per lock name. Writers in this app instance wait here in memory
+   * instead of each parking a Node 1 connection inside GET_LOCK, so a hot order
+   * can no longer exhaust the central pool. Cross-instance exclusion still comes
+   * from GET_LOCK. Returns a release function, or throws LOCK_TIMEOUT once
+   * `deadline` passes (the slot is then handed on, so later writers are not stuck).
+   */
+  async function enterLocalQueue(name, deadline) {
+    const previous = localLockQueues.get(name) || Promise.resolve();
+    let leave;
+    const slot = new Promise((resolve) => {
+      leave = resolve;
+    });
+    const tail = previous.then(() => slot);
+    localLockQueues.set(name, tail);
+    tail.then(() => {
+      if (localLockQueues.get(name) === tail) localLockQueues.delete(name);
+    });
+
+    const remaining = deadline - performance.now();
+    let timer;
+    const timedOut = await Promise.race([
+      previous.then(() => false),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(true), Math.max(0, remaining));
+      }),
+    ]);
+    clearTimeout(timer);
+    if (timedOut) {
+      leave();
+      throw lockTimeoutError();
+    }
+    return leave;
+  }
+
   /**
    * Growing/shrinking phases of strict 2PL on the Node 1 lock manager.
-   * Locks are user-level (GET_LOCK), so Role C can still write Node 1 rows
-   * while they are held. A destroyed session releases its locks server-side.
+   * Locks are user-level (GET_LOCK) and belong to the session, so they survive
+   * COMMIT/ROLLBACK: `fn` receives the same pinned session (`lockSession`) to run a
+   * central transaction on, instead of taking a second central connection. Role C
+   * can still write Node 1 rows while the locks are held. A destroyed session
+   * releases its locks server-side.
    */
   async function withGlobalLocks(names, fn) {
     const startedAt = performance.now();
+    const deadline = startedAt + lockTimeoutMs;
+    const localSlots = [];
+    let leaveGate = null;
     let conn;
-    try {
-      conn = await poolManager.acquireConnection(LOCK_NODE);
-    } catch (err) {
-      throw sanitizeDatabaseError(err, LOCK_NODE, {}, secrets);
-    }
     const held = [];
     let destroy = false;
 
     try {
       for (const name of names) {
+        localSlots.push(await enterLocalQueue(name, deadline));
+      }
+      leaveGate = await lockSessionGate.enter(deadline, lockTimeoutError);
+
+      try {
+        conn = await poolManager.acquireConnection(LOCK_NODE);
+      } catch (err) {
+        throw sanitizeDatabaseError(err, LOCK_NODE, {}, secrets);
+      }
+
+      for (const name of names) {
+        const remainingS = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
         let rows;
         try {
-          [rows] = await conn.query('SELECT GET_LOCK(?, ?) AS granted', [name, lockTimeoutS]);
+          [rows] = await conn.query('SELECT GET_LOCK(?, ?) AS granted', [name, remainingS]);
         } catch (err) {
           destroy = true;
           throw sanitizeDatabaseError(err, LOCK_NODE, {}, secrets);
@@ -208,11 +326,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
           continue;
         }
         if (granted === 0) {
-          throw conflict(
-            'The order is locked by a concurrent transaction; try again',
-            { module: 'transactions', nodeKey: LOCK_NODE },
-            'LOCK_TIMEOUT'
-          );
+          throw lockTimeoutError();
         }
         destroy = true;
         throw serviceUnavailable(
@@ -222,23 +336,42 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
         );
       }
 
-      return await fn({ lockWaitMs: elapsedMs(startedAt) });
-    } finally {
-      for (const name of held.reverse()) {
-        try {
-          await conn.query('SELECT RELEASE_LOCK(?) AS released', [name]);
-        } catch {
-          // Destroying the session makes the server drop every remaining lock.
+      const lockSession = {
+        connection: conn,
+        get usable() {
+          return !destroy;
+        },
+        markUnusable() {
           destroy = true;
-          break;
+        },
+      };
+      return await fn({ lockWaitMs: elapsedMs(startedAt), lockSession });
+    } finally {
+      if (conn) {
+        if (!destroy) {
+          for (const name of held.reverse()) {
+            try {
+              await conn.query('SELECT RELEASE_LOCK(?) AS released', [name]);
+            } catch {
+              // Destroying the session makes the server drop every remaining lock.
+              destroy = true;
+              break;
+            }
+          }
+        }
+        if (destroy || isConnectionTainted(conn)) {
+          if (typeof conn.destroy === 'function') {
+            conn.destroy();
+          }
+        } else if (typeof conn.release === 'function') {
+          conn.release();
         }
       }
-      if (destroy || isConnectionTainted(conn)) {
-        if (typeof conn.destroy === 'function') {
-          conn.destroy();
-        }
-      } else if (typeof conn.release === 'function') {
-        conn.release();
+      if (leaveGate) {
+        leaveGate();
+      }
+      for (const leave of localSlots.reverse()) {
+        leave();
       }
     }
   }
@@ -248,25 +381,31 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
    * a deadlock or lock-wait timeout was followed by a confirmed rollback; never
    * after UNCERTAIN_COMMIT or ROLLBACK_FAILED.
    *
+   * Central transactions run on the lock session (one Node 1 connection per write);
+   * fragment transactions take a pooled fragment connection.
+   *
    * `work` must signal not-found/conflict by return value, not by throwing:
-   * withTransactionOnManager wraps every thrown error as a DatabaseError.
+   * the transaction helpers wrap every thrown error as a DatabaseError.
    */
-  async function runLocalTx(nodeKey, isolationLevel, work) {
+  async function runLocalTx(nodeKey, isolationLevel, work, lockSession) {
     const startedAt = performance.now();
+    const onLockSession = nodeKey === LOCK_NODE && lockSession;
+    const body = async (conn) => {
+      await conn.query('SET SESSION innodb_lock_wait_timeout = ?', [lockTimeoutS]);
+      return work(conn);
+    };
     for (let attempt = 1; ; attempt += 1) {
       try {
-        const value = await withTransactionOnManager(
-          poolManager,
-          nodeKey,
-          isolationLevel,
-          async (conn) => {
-            await conn.query('SET SESSION innodb_lock_wait_timeout = ?', [lockTimeoutS]);
-            return work(conn);
-          }
-        );
+        const value = onLockSession
+          ? await withTransactionOnConnection(lockSession.connection, nodeKey, isolationLevel, body, {
+              secrets,
+              onConnectionUnusable: lockSession.markUnusable,
+            })
+          : await withTransactionOnManager(poolManager, nodeKey, isolationLevel, body);
         return { value, attempts: attempt, txMs: elapsedMs(startedAt) };
       } catch (err) {
-        if (attempt < MAX_ATTEMPTS && isRetryableLockConflict(err)) {
+        const sessionStillUsable = !onLockSession || lockSession.usable;
+        if (attempt < MAX_ATTEMPTS && sessionStillUsable && isRetryableLockConflict(err)) {
           await sleep(retryDelayMs(attempt));
           continue;
         }
@@ -315,7 +454,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
     const isolationLevel = resolveIsolationLevel(opts);
     const writeNode = resolveWriteNode(servingNodeFor(opts), null, 'create', fields);
 
-    return withGlobalLocks(lockNamesFor('create', null, fields), async ({ lockWaitMs }) => {
+    return withGlobalLocks(lockNamesFor('create', null, fields), async ({ lockWaitMs, lockSession }) => {
       const tx = await runLocalTx(writeNode, isolationLevel, async (conn) => {
         const [dupRows] = await conn.execute(
           'SELECT id FROM Orders WHERE orderNumber = ? LIMIT 1',
@@ -335,7 +474,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
         const after = await selectOrder(conn, id);
         await runHook(opts, 'afterWrite', { op: 'create', id, writeNode, after });
         return { after };
-      });
+      }, lockSession);
 
       if (tx.value.conflict) {
         throw conflict('An order with this orderNumber already exists', {
@@ -373,7 +512,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
     const placement = getRecordPlacement(id);
     const writeNode = resolveWriteNode(servingNodeFor(opts), placement, 'update', patch);
 
-    return withGlobalLocks(lockNamesFor('update', id, patch), async ({ lockWaitMs }) => {
+    return withGlobalLocks(lockNamesFor('update', id, patch), async ({ lockWaitMs, lockSession }) => {
       const tx = await runLocalTx(writeNode, isolationLevel, async (conn) => {
         const before = await selectOrder(conn, id, { forUpdate: true });
         if (!before) {
@@ -396,7 +535,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
         const after = await selectOrder(conn, id);
         await runHook(opts, 'afterWrite', { op: 'update', id, writeNode, before, after });
         return { before, after };
-      });
+      }, lockSession);
 
       if (tx.value.notFound) {
         throw notFound('Order was not found');
@@ -434,7 +573,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
     const placement = getRecordPlacement(id);
     const writeNode = resolveWriteNode(servingNodeFor(opts), placement, 'delete');
 
-    return withGlobalLocks(lockNamesFor('delete', id), async ({ lockWaitMs }) => {
+    return withGlobalLocks(lockNamesFor('delete', id), async ({ lockWaitMs, lockSession }) => {
       const tx = await runLocalTx(writeNode, isolationLevel, async (conn) => {
         const before = await selectOrder(conn, id, { forUpdate: true });
         if (!before) {
@@ -443,7 +582,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
         await conn.execute('DELETE FROM Orders WHERE id = ?', [id]);
         await runHook(opts, 'afterWrite', { op: 'delete', id, writeNode, before });
         return { before };
-      });
+      }, lockSession);
 
       if (tx.value.notFound) {
         throw notFound('Order was not found');
