@@ -1,9 +1,10 @@
 {
   "caseNumber": 2,
   "target": "local",
+  "repeat": 5,
   "environment": {
-    "generatedAt": "2026-12-01T05:24:10.596Z",
-    "gitCommit": "a07c05e",
+    "generatedAt": "2026-12-01T07:23:17.203Z",
+    "gitCommit": "f08ffdf",
     "servingNodeId": "central",
     "mysqlVersions": [
       "central 8.0.46",
@@ -24,8 +25,8 @@
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.33,
-        "txMs": 4.14,
+        "lockWaitMs": 0.43,
+        "txMs": 4.18,
         "attempts": 1
       },
       "readers": [
@@ -43,20 +44,149 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 25.45
+      "totalMs": 31.3,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20002,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.3,
+        "txMs": 2.66,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 15.42,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20003,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.28,
+        "txMs": 2.71,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 11.99,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20004,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.28,
+        "txMs": 2.6,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 11.89,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20005,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.3,
+        "txMs": 2.88,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 12.74,
+      "trial": 5
     },
     {
       "case": 2,
       "level": "READ UNCOMMITTED",
       "placement": "P2",
       "placementLabel": "write on fragment, read on central",
-      "orderId": 20002,
+      "orderId": 20006,
       "writer": {
         "node": "even",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 1.3,
-        "txMs": 3.58,
+        "lockWaitMs": 2.31,
+        "txMs": 3.48,
         "attempts": 1
       },
       "readers": [
@@ -74,19 +204,148 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 17.8
+      "totalMs": 16.58,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20007,
+      "writer": {
+        "node": "odd",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.29,
+        "txMs": 3.45,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 12.84,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20008,
+      "writer": {
+        "node": "even",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.23,
+        "txMs": 2.51,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 11.66,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20009,
+      "writer": {
+        "node": "odd",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.36,
+        "txMs": 4.16,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 15.99,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20010,
+      "writer": {
+        "node": "even",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.32,
+        "txMs": 2.88,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 12.57,
+      "trial": 5
     },
     {
       "case": 2,
       "level": "READ UNCOMMITTED",
       "placement": "P3",
       "placementLabel": "write on central, read on central + fragment",
-      "orderId": 20003,
+      "orderId": 20011,
       "writer": {
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.26,
+        "lockWaitMs": 0.28,
         "txMs": 3.66,
         "attempts": 1
       },
@@ -116,94 +375,33 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 14.04
+      "totalMs": 12.92,
+      "trial": 1
     },
     {
       "case": 2,
-      "level": "READ COMMITTED",
-      "placement": "P1",
-      "placementLabel": "write on central, read on fragment",
-      "orderId": 20024,
-      "writer": {
-        "node": "central",
-        "oldValue": 100,
-        "newValue": 1100,
-        "lockWaitMs": 0.21,
-        "txMs": 2.46,
-        "attempts": 1
-      },
-      "readers": [
-        {
-          "node": "even",
-          "sameCopyAsWriter": false,
-          "read1": 100,
-          "read2": 1100,
-          "blocked": false,
-          "blockedMs": 0,
-          "dirtyRead": false,
-          "nonRepeatableRead": true,
-          "sawCommittedValue": true
-        }
-      ],
-      "replicationBlockedMs": 0,
-      "converged": true,
-      "totalMs": 11.57
-    },
-    {
-      "case": 2,
-      "level": "READ COMMITTED",
-      "placement": "P2",
-      "placementLabel": "write on fragment, read on central",
-      "orderId": 20025,
-      "writer": {
-        "node": "odd",
-        "oldValue": 100,
-        "newValue": 1100,
-        "lockWaitMs": 0.2,
-        "txMs": 2.17,
-        "attempts": 1
-      },
-      "readers": [
-        {
-          "node": "central",
-          "sameCopyAsWriter": false,
-          "read1": 100,
-          "read2": 1100,
-          "blocked": false,
-          "blockedMs": 0,
-          "dirtyRead": false,
-          "nonRepeatableRead": true,
-          "sawCommittedValue": true
-        }
-      ],
-      "replicationBlockedMs": 0,
-      "converged": true,
-      "totalMs": 10.06
-    },
-    {
-      "case": 2,
-      "level": "READ COMMITTED",
+      "level": "READ UNCOMMITTED",
       "placement": "P3",
       "placementLabel": "write on central, read on central + fragment",
-      "orderId": 20026,
+      "orderId": 20012,
       "writer": {
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.22,
-        "txMs": 2.1,
+        "lockWaitMs": 0.24,
+        "txMs": 2.78,
         "attempts": 1
       },
       "readers": [
         {
           "node": "central",
           "sameCopyAsWriter": true,
-          "read1": 100,
+          "read1": 1100,
           "read2": 1100,
           "blocked": false,
           "blockedMs": 0,
-          "dirtyRead": false,
-          "nonRepeatableRead": true,
+          "dirtyRead": true,
+          "nonRepeatableRead": false,
           "sawCommittedValue": true
         },
         {
@@ -220,47 +418,178 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 10.15
+      "totalMs": 11.8,
+      "trial": 2
     },
     {
       "case": 2,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "write on central, read on fragment",
-      "orderId": 20047,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20013,
       "writer": {
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.23,
-        "txMs": 2.5,
+        "lockWaitMs": 0.24,
+        "txMs": 2.78,
         "attempts": 1
       },
       "readers": [
         {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 1100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": true,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": true
+        },
+        {
           "node": "odd",
           "sameCopyAsWriter": false,
           "read1": 100,
-          "read2": 100,
+          "read2": 1100,
           "blocked": false,
           "blockedMs": 0,
           "dirtyRead": false,
-          "nonRepeatableRead": false,
-          "sawCommittedValue": false
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
         }
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 11.75
+      "totalMs": 12.27,
+      "trial": 3
     },
     {
       "case": 2,
-      "level": "REPEATABLE READ",
-      "placement": "P2",
-      "placementLabel": "write on fragment, read on central",
-      "orderId": 20048,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20014,
       "writer": {
-        "node": "even",
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.25,
+        "txMs": 2.45,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 1100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": true,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 11.81,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20015,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.22,
+        "txMs": 2.29,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 1100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": true,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 11.14,
+      "trial": 5
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20116,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.24,
+        "txMs": 2.81,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 14.46,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20117,
+      "writer": {
+        "node": "central",
         "oldValue": 100,
         "newValue": 1100,
         "lockWaitMs": 0.2,
@@ -269,6 +598,669 @@
       },
       "readers": [
         {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.11,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20118,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.22,
+        "txMs": 2.11,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.01,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20119,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.24,
+        "txMs": 2.3,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.01,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20120,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.25,
+        "txMs": 2.11,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 9.76,
+      "trial": 5
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20121,
+      "writer": {
+        "node": "odd",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.22,
+        "txMs": 2.24,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.18,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20122,
+      "writer": {
+        "node": "even",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.2,
+        "txMs": 2.26,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 9.41,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20123,
+      "writer": {
+        "node": "odd",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2.12,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 9.68,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20124,
+      "writer": {
+        "node": "even",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.2,
+        "txMs": 2.03,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 9.53,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20125,
+      "writer": {
+        "node": "odd",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.22,
+        "txMs": 2.2,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 9.82,
+      "trial": 5
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20126,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2.06,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 9.49,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20127,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2.2,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 13.85,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20128,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2.09,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.05,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20129,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.19,
+        "txMs": 2.14,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.25,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20130,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2.13,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 1100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": true,
+          "sawCommittedValue": true
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.32,
+      "trial": 5
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20231,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.23,
+        "txMs": 2.74,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 11.58,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20232,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.2,
+        "txMs": 2.44,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.33,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20233,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2.18,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.67,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20234,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.2,
+        "txMs": 2.2,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.07,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20235,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2.37,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.87,
+      "trial": 5
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20236,
+      "writer": {
+        "node": "even",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.22,
+        "txMs": 2.41,
+        "attempts": 1
+      },
+      "readers": [
+        {
           "node": "central",
           "sameCopyAsWriter": false,
           "read1": 100,
@@ -282,20 +1274,149 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 10.5
+      "totalMs": 10.47,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20237,
+      "writer": {
+        "node": "odd",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.19,
+        "txMs": 2.08,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 9.65,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20238,
+      "writer": {
+        "node": "even",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2.3,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.16,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20239,
+      "writer": {
+        "node": "odd",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.23,
+        "txMs": 2.55,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.26,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20240,
+      "writer": {
+        "node": "even",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.23,
+        "txMs": 2.22,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.07,
+      "trial": 5
     },
     {
       "case": 2,
       "level": "REPEATABLE READ",
       "placement": "P3",
       "placementLabel": "write on central, read on central + fragment",
-      "orderId": 20049,
+      "orderId": 20241,
       "writer": {
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.24,
-        "txMs": 2.19,
+        "lockWaitMs": 0.22,
+        "txMs": 2.03,
         "attempts": 1
       },
       "readers": [
@@ -324,20 +1445,193 @@
       ],
       "replicationBlockedMs": 0,
       "converged": true,
-      "totalMs": 10.72
+      "totalMs": 11.89,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20242,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        },
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 9.75,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20243,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.2,
+        "txMs": 2.3,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        },
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.1,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20244,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.23,
+        "txMs": 2.28,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        },
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 10.42,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20245,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.21,
+        "txMs": 2.32,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        },
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 0,
+      "converged": true,
+      "totalMs": 11.06,
+      "trial": 5
     },
     {
       "case": 2,
       "level": "SERIALIZABLE",
       "placement": "P1",
       "placementLabel": "write on central, read on fragment",
-      "orderId": 20070,
+      "orderId": 20346,
       "writer": {
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.23,
-        "txMs": 2.67,
+        "lockWaitMs": 0.25,
+        "txMs": 2.59,
         "attempts": 1
       },
       "readers": [
@@ -353,22 +1647,151 @@
           "sawCommittedValue": false
         }
       ],
-      "replicationBlockedMs": 1010,
+      "replicationBlockedMs": 1008,
       "converged": true,
-      "totalMs": 1021.38
+      "totalMs": 1019.27,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20347,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.68,
+        "txMs": 6.16,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1008,
+      "converged": true,
+      "totalMs": 1029.36,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20348,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.63,
+        "txMs": 6.17,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1006,
+      "converged": true,
+      "totalMs": 1027.65,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20349,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.43,
+        "txMs": 4.62,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1003,
+      "converged": true,
+      "totalMs": 1022.67,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "write on central, read on fragment",
+      "orderId": 20350,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.35,
+        "txMs": 3.37,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1008,
+      "converged": true,
+      "totalMs": 1024.01,
+      "trial": 5
     },
     {
       "case": 2,
       "level": "SERIALIZABLE",
       "placement": "P2",
       "placementLabel": "write on fragment, read on central",
-      "orderId": 20071,
+      "orderId": 20351,
       "writer": {
         "node": "odd",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.64,
-        "txMs": 5.75,
+        "lockWaitMs": 0.57,
+        "txMs": 5.3,
         "attempts": 1
       },
       "readers": [
@@ -386,20 +1809,149 @@
       ],
       "replicationBlockedMs": 1010,
       "converged": true,
-      "totalMs": 1032.96
+      "totalMs": 1032.74,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20352,
+      "writer": {
+        "node": "even",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.71,
+        "txMs": 5.81,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1009,
+      "converged": true,
+      "totalMs": 1031.51,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20353,
+      "writer": {
+        "node": "odd",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.6,
+        "txMs": 5.63,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1010,
+      "converged": true,
+      "totalMs": 1031.39,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20354,
+      "writer": {
+        "node": "even",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.68,
+        "txMs": 5.88,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1010,
+      "converged": true,
+      "totalMs": 1030.92,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "write on fragment, read on central",
+      "orderId": 20355,
+      "writer": {
+        "node": "odd",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.59,
+        "txMs": 6.14,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1009,
+      "converged": true,
+      "totalMs": 1030.42,
+      "trial": 5
     },
     {
       "case": 2,
       "level": "SERIALIZABLE",
       "placement": "P3",
       "placementLabel": "write on central, read on central + fragment",
-      "orderId": 20072,
+      "orderId": 20356,
       "writer": {
         "node": "central",
         "oldValue": 100,
         "newValue": 1100,
-        "lockWaitMs": 0.61,
-        "txMs": 307.87,
+        "lockWaitMs": 0.55,
+        "txMs": 310.83,
         "attempts": 1
       },
       "readers": [
@@ -409,7 +1961,7 @@
           "read1": 1100,
           "read2": 1100,
           "blocked": true,
-          "blockedMs": 304.66,
+          "blockedMs": 307.76,
           "dirtyRead": false,
           "nonRepeatableRead": false,
           "sawCommittedValue": true
@@ -426,82 +1978,698 @@
           "sawCommittedValue": false
         }
       ],
-      "replicationBlockedMs": 1007,
+      "replicationBlockedMs": 1008,
       "converged": true,
-      "totalMs": 1331.35
+      "totalMs": 1335.54,
+      "trial": 1
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20357,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.63,
+        "txMs": 307.6,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 1100,
+          "read2": 1100,
+          "blocked": true,
+          "blockedMs": 304.13,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1011,
+      "converged": true,
+      "totalMs": 1335.39,
+      "trial": 2
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20358,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.63,
+        "txMs": 311.03,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 1100,
+          "read2": 1100,
+          "blocked": true,
+          "blockedMs": 307.94,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1013,
+      "converged": true,
+      "totalMs": 1339.84,
+      "trial": 3
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20359,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.94,
+        "txMs": 314.1,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 1100,
+          "read2": 1100,
+          "blocked": true,
+          "blockedMs": 309.82,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "odd",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1012,
+      "converged": true,
+      "totalMs": 1348.55,
+      "trial": 4
+    },
+    {
+      "case": 2,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "write on central, read on central + fragment",
+      "orderId": 20360,
+      "writer": {
+        "node": "central",
+        "oldValue": 100,
+        "newValue": 1100,
+        "lockWaitMs": 0.49,
+        "txMs": 310.93,
+        "attempts": 1
+      },
+      "readers": [
+        {
+          "node": "central",
+          "sameCopyAsWriter": true,
+          "read1": 1100,
+          "read2": 1100,
+          "blocked": true,
+          "blockedMs": 308.58,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": true
+        },
+        {
+          "node": "even",
+          "sameCopyAsWriter": false,
+          "read1": 100,
+          "read2": 100,
+          "blocked": false,
+          "blockedMs": 0,
+          "dirtyRead": false,
+          "nonRepeatableRead": false,
+          "sawCommittedValue": false
+        }
+      ],
+      "replicationBlockedMs": 1012,
+      "converged": true,
+      "totalMs": 1340.9,
+      "trial": 5
     }
   ],
+  "baselineRuns": [],
   "benchmarks": [
     {
       "level": "READ UNCOMMITTED",
       "workers": 8,
       "durationS": 10,
       "rows": 20,
-      "committedTx": 20164,
-      "txPerSecond": 2015.1,
-      "reads": 14199,
-      "writes": 5965,
-      "writesPerSecond": 596.1,
-      "p50Ms": 1.61,
-      "p95Ms": 12.13,
-      "writeP95Ms": 15.73,
+      "committedTx": 19071,
+      "txPerSecond": 1905.7,
+      "reads": 13191,
+      "writes": 5880,
+      "writesPerSecond": 587.6,
+      "p50Ms": 1.64,
+      "p95Ms": 12.73,
+      "writeP95Ms": 16.42,
       "retries": 0,
       "errors": {},
       "errorTotal": 0,
-      "divergentRows": 0
+      "divergentRows": 0,
+      "trial": 1
+    },
+    {
+      "level": "READ UNCOMMITTED",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18468,
+      "txPerSecond": 1845.2,
+      "reads": 12879,
+      "writes": 5589,
+      "writesPerSecond": 558.4,
+      "p50Ms": 1.68,
+      "p95Ms": 13.47,
+      "writeP95Ms": 17.76,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 2
+    },
+    {
+      "level": "READ UNCOMMITTED",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 19937,
+      "txPerSecond": 1992.8,
+      "reads": 14018,
+      "writes": 5919,
+      "writesPerSecond": 591.6,
+      "p50Ms": 1.59,
+      "p95Ms": 12.27,
+      "writeP95Ms": 16.29,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 3
+    },
+    {
+      "level": "READ UNCOMMITTED",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 19334,
+      "txPerSecond": 1931,
+      "reads": 13503,
+      "writes": 5831,
+      "writesPerSecond": 582.4,
+      "p50Ms": 1.64,
+      "p95Ms": 12.57,
+      "writeP95Ms": 16.43,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 4
+    },
+    {
+      "level": "READ UNCOMMITTED",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 17273,
+      "txPerSecond": 1726.6,
+      "reads": 12134,
+      "writes": 5139,
+      "writesPerSecond": 513.7,
+      "p50Ms": 1.84,
+      "p95Ms": 14.47,
+      "writeP95Ms": 19.22,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 5
     },
     {
       "level": "READ COMMITTED",
       "workers": 8,
       "durationS": 10,
       "rows": 20,
-      "committedTx": 18885,
-      "txPerSecond": 1887.4,
-      "reads": 13068,
-      "writes": 5817,
-      "writesPerSecond": 581.4,
+      "committedTx": 19076,
+      "txPerSecond": 1906.4,
+      "reads": 13324,
+      "writes": 5752,
+      "writesPerSecond": 574.8,
+      "p50Ms": 1.67,
+      "p95Ms": 12.82,
+      "writeP95Ms": 16.9,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 1
+    },
+    {
+      "level": "READ COMMITTED",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 19372,
+      "txPerSecond": 1934.9,
+      "reads": 13590,
+      "writes": 5782,
+      "writesPerSecond": 577.5,
+      "p50Ms": 1.65,
+      "p95Ms": 12.68,
+      "writeP95Ms": 16.62,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 2
+    },
+    {
+      "level": "READ COMMITTED",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18991,
+      "txPerSecond": 1897.9,
+      "reads": 13321,
+      "writes": 5670,
+      "writesPerSecond": 566.6,
       "p50Ms": 1.68,
-      "p95Ms": 12.83,
+      "p95Ms": 12.92,
       "writeP95Ms": 16.86,
       "retries": 0,
       "errors": {},
       "errorTotal": 0,
-      "divergentRows": 0
+      "divergentRows": 0,
+      "trial": 3
+    },
+    {
+      "level": "READ COMMITTED",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 19131,
+      "txPerSecond": 1912.3,
+      "reads": 13403,
+      "writes": 5728,
+      "writesPerSecond": 572.6,
+      "p50Ms": 1.67,
+      "p95Ms": 12.67,
+      "writeP95Ms": 16.63,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 4
+    },
+    {
+      "level": "READ COMMITTED",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18289,
+      "txPerSecond": 1828,
+      "reads": 12686,
+      "writes": 5603,
+      "writesPerSecond": 560,
+      "p50Ms": 1.72,
+      "p95Ms": 13.4,
+      "writeP95Ms": 17.34,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 5
     },
     {
       "level": "REPEATABLE READ",
       "workers": 8,
       "durationS": 10,
       "rows": 20,
-      "committedTx": 18728,
-      "txPerSecond": 1871.7,
-      "reads": 13158,
-      "writes": 5570,
-      "writesPerSecond": 556.7,
-      "p50Ms": 1.72,
-      "p95Ms": 13.05,
-      "writeP95Ms": 17.29,
+      "committedTx": 18004,
+      "txPerSecond": 1798.7,
+      "reads": 12573,
+      "writes": 5431,
+      "writesPerSecond": 542.6,
+      "p50Ms": 1.77,
+      "p95Ms": 13.56,
+      "writeP95Ms": 17.75,
       "retries": 0,
       "errors": {},
       "errorTotal": 0,
-      "divergentRows": 0
+      "divergentRows": 0,
+      "trial": 1
+    },
+    {
+      "level": "REPEATABLE READ",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18600,
+      "txPerSecond": 1858.5,
+      "reads": 13080,
+      "writes": 5520,
+      "writesPerSecond": 551.6,
+      "p50Ms": 1.74,
+      "p95Ms": 13.06,
+      "writeP95Ms": 17.38,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 2
+    },
+    {
+      "level": "REPEATABLE READ",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18793,
+      "txPerSecond": 1877.4,
+      "reads": 13207,
+      "writes": 5586,
+      "writesPerSecond": 558,
+      "p50Ms": 1.71,
+      "p95Ms": 13.01,
+      "writeP95Ms": 16.82,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 3
+    },
+    {
+      "level": "REPEATABLE READ",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18952,
+      "txPerSecond": 1891.2,
+      "reads": 13386,
+      "writes": 5566,
+      "writesPerSecond": 555.4,
+      "p50Ms": 1.72,
+      "p95Ms": 12.86,
+      "writeP95Ms": 16.77,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 4
+    },
+    {
+      "level": "REPEATABLE READ",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18339,
+      "txPerSecond": 1832.3,
+      "reads": 12940,
+      "writes": 5399,
+      "writesPerSecond": 539.4,
+      "p50Ms": 1.76,
+      "p95Ms": 13.6,
+      "writeP95Ms": 17.71,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 5
     },
     {
       "level": "SERIALIZABLE",
       "workers": 8,
       "durationS": 10,
       "rows": 20,
-      "committedTx": 18758,
-      "txPerSecond": 1875.3,
-      "reads": 13071,
-      "writes": 5687,
-      "writesPerSecond": 568.6,
-      "p50Ms": 1.74,
-      "p95Ms": 12.65,
-      "writeP95Ms": 16.35,
+      "committedTx": 18261,
+      "txPerSecond": 1824.4,
+      "reads": 12745,
+      "writes": 5516,
+      "writesPerSecond": 551.1,
+      "p50Ms": 1.73,
+      "p95Ms": 13.69,
+      "writeP95Ms": 18.03,
       "retries": 0,
       "errors": {},
       "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 1
+    },
+    {
+      "level": "SERIALIZABLE",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 17906,
+      "txPerSecond": 1789.1,
+      "reads": 12547,
+      "writes": 5359,
+      "writesPerSecond": 535.5,
+      "p50Ms": 1.81,
+      "p95Ms": 13.79,
+      "writeP95Ms": 17.83,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 2
+    },
+    {
+      "level": "SERIALIZABLE",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18671,
+      "txPerSecond": 1865.7,
+      "reads": 13186,
+      "writes": 5485,
+      "writesPerSecond": 548.1,
+      "p50Ms": 1.76,
+      "p95Ms": 12.93,
+      "writeP95Ms": 17,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 3
+    },
+    {
+      "level": "SERIALIZABLE",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18591,
+      "txPerSecond": 1857.7,
+      "reads": 13059,
+      "writes": 5532,
+      "writesPerSecond": 552.8,
+      "p50Ms": 1.76,
+      "p95Ms": 12.93,
+      "writeP95Ms": 16.95,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 4
+    },
+    {
+      "level": "SERIALIZABLE",
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "committedTx": 18535,
+      "txPerSecond": 1852.3,
+      "reads": 13008,
+      "writes": 5527,
+      "writesPerSecond": 552.4,
+      "p50Ms": 1.77,
+      "p95Ms": 13,
+      "writeP95Ms": 16.85,
+      "retries": 0,
+      "errors": {},
+      "errorTotal": 0,
+      "divergentRows": 0,
+      "trial": 5
+    }
+  ],
+  "benchmarkSummaries": [
+    {
+      "level": "READ UNCOMMITTED",
+      "trials": 5,
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "txPerSecondMean": 1880.2599999999998,
+      "txPerSecondSd": 100.90539133267362,
+      "tx": [
+        1905.7,
+        1845.2,
+        1992.8,
+        1931,
+        1726.6
+      ],
+      "p95Ms": [
+        12.73,
+        13.47,
+        12.27,
+        12.57,
+        14.47
+      ],
+      "writeP95Ms": [
+        16.42,
+        17.76,
+        16.29,
+        16.43,
+        19.22
+      ],
+      "retries": 0,
+      "errors": {},
+      "divergentRows": 0
+    },
+    {
+      "level": "READ COMMITTED",
+      "trials": 5,
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "txPerSecondMean": 1895.9,
+      "txPerSecondSd": 40.356597973565634,
+      "tx": [
+        1906.4,
+        1934.9,
+        1897.9,
+        1912.3,
+        1828
+      ],
+      "p95Ms": [
+        12.82,
+        12.68,
+        12.92,
+        12.67,
+        13.4
+      ],
+      "writeP95Ms": [
+        16.9,
+        16.62,
+        16.86,
+        16.63,
+        17.34
+      ],
+      "retries": 0,
+      "errors": {},
+      "divergentRows": 0
+    },
+    {
+      "level": "REPEATABLE READ",
+      "trials": 5,
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "txPerSecondMean": 1851.6200000000001,
+      "txPerSecondSd": 36.919872697505355,
+      "tx": [
+        1798.7,
+        1858.5,
+        1877.4,
+        1891.2,
+        1832.3
+      ],
+      "p95Ms": [
+        13.56,
+        13.06,
+        13.01,
+        12.86,
+        13.6
+      ],
+      "writeP95Ms": [
+        17.75,
+        17.38,
+        16.82,
+        16.77,
+        17.71
+      ],
+      "retries": 0,
+      "errors": {},
+      "divergentRows": 0
+    },
+    {
+      "level": "SERIALIZABLE",
+      "trials": 5,
+      "workers": 8,
+      "durationS": 10,
+      "rows": 20,
+      "txPerSecondMean": 1837.8399999999997,
+      "txPerSecondSd": 31.368423613564044,
+      "tx": [
+        1824.4,
+        1789.1,
+        1865.7,
+        1857.7,
+        1852.3
+      ],
+      "p95Ms": [
+        13.69,
+        13.79,
+        12.93,
+        12.93,
+        13
+      ],
+      "writeP95Ms": [
+        18.03,
+        17.83,
+        17,
+        16.95,
+        16.85
+      ],
+      "retries": 0,
+      "errors": {},
       "divergentRows": 0
     }
   ],
@@ -509,7 +2677,9 @@
     "verdicts": [
       {
         "level": "READ UNCOMMITTED",
-        "txPerSecond": 2015.1,
+        "txPerSecondMean": 1880.2599999999998,
+        "txPerSecondSd": 100.90539133267362,
+        "blockingMs": 0,
         "consistent": false,
         "reasons": [
           "dirty read observed"
@@ -517,22 +2687,34 @@
       },
       {
         "level": "READ COMMITTED",
-        "txPerSecond": 1887.4,
+        "txPerSecondMean": 1895.9,
+        "txPerSecondSd": 40.356597973565634,
+        "blockingMs": 0,
         "consistent": true,
         "reasons": []
       },
       {
         "level": "REPEATABLE READ",
-        "txPerSecond": 1871.7,
+        "txPerSecondMean": 1851.6200000000001,
+        "txPerSecondSd": 36.919872697505355,
+        "blockingMs": 0,
         "consistent": true,
         "reasons": []
       },
       {
         "level": "SERIALIZABLE",
-        "txPerSecond": 1875.3,
+        "txPerSecondMean": 1837.8399999999997,
+        "txPerSecondSd": 31.368423613564044,
+        "blockingMs": 1111.682,
         "consistent": true,
         "reasons": []
       }
+    ],
+    "best": "READ COMMITTED",
+    "tied": [
+      "READ COMMITTED",
+      "REPEATABLE READ",
+      "SERIALIZABLE"
     ],
     "selected": "READ COMMITTED"
   }

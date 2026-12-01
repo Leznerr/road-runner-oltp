@@ -282,11 +282,17 @@ A level is **consistent** when, across all 36 runs:
 - no update is lost;
 - both copies match after replication.
 
-Among the consistent levels, pick the one with the **highest committed transactions/s** in the benchmark (§6.5). The final choice and its justification go into report §3, using the measured data from all of A, B and C.
+Among the consistent levels, pick the one with the **highest mean committed transactions/s** in the benchmark (§6.5), which is run several times per level (`--repeat`).
+
+If other consistent levels are within one combined standard deviation of that best mean, they are **statistically tied** with it. Among tied levels, choose the one that **blocks the least**: the mean per run of reader blocked time plus replication held back. Throughput alone hides this cost. In Case 2, SERIALIZABLE readers wait for the writer, and their shared locks delay replication. Any remaining tie goes to the higher mean throughput.
+
+Locally, READ COMMITTED (1,896 ± 40 tx/s), REPEATABLE READ (1,852 ± 37) and SERIALIZABLE (1,838 ± 31) are tied. Their blocking per run is 0, 0 and 1,112 ms, so **READ COMMITTED** is selected. This matches the configured default. The final choice and its justification go into report §3, using the measured data from all three cases.
+
+The rule is implemented in `selectIsolationLevel` (`scripts/concurrency/report.js`) and unit-tested in `tests/concurrency.report.test.js`.
 
 ---
 
-## 6. Case 2 test plan (Role B's 12 runs)
+## 6. Concurrency experiments (Case 2 is Role B's 12 runs; the harness covers all 3 cases)
 
 ### 6.1 Matrix — 4 levels × 3 placements
 
@@ -358,6 +364,41 @@ Setup: READ COMMITTED, `DB_POOL_LIMIT=10`, 10 s per cell, 70/30 read/write. Each
 **Before the fix**, the pool deadlocked once writers outnumbered the connections. An intermediate version without the session cap also hung outright at 32 workers. In that version, every lock holder needed a second Node 1 connection to replicate its fragment write, and the pool had none left.
 
 **After the fix**, throughput stays flat up to 32 workers and no runs fail. Higher concurrency costs latency (p95 grows), not correctness.
+
+---
+
+### 6.6 Control group: Case 3 without the coordinator
+
+**Why it's needed.** With the coordinator, Case 3 looks the same at every isolation level: the global lock serializes writers, so no update is lost. That is correct, but it says nothing about the isolation levels themselves. So `--baseline` reruns the same writer pairs as **plain local transactions with no global lock**:
+- each writer reads the order;
+- writer 1 adds 1 and writer 2 adds 10 to the value it read;
+- the only correct result is therefore +11 on every written copy.
+
+**Local result (5 trials per cell; full table in [`case3_local.md`](../validation/concurrency/case3_local.md)):**
+
+| Writers | RU / RC / RR | SERIALIZABLE | With the coordinator (all levels) |
+|---|---|---|---|
+| Same copy | Lost update (only +10 kept) | No lost update; one writer aborted (`ER_LOCK_DEADLOCK`) | Serialized, no lost update |
+| Different copies | Lost update, and the copies diverge (+1 on one, +10 on the other) | **Still a lost update, and still diverged** | Serialized, no lost update, copies match |
+
+**What this shows:**
+- **On one copy, only SERIALIZABLE prevents the lost update**, and it does so by aborting a transaction.
+- **Across copies, no isolation level helps.** Each MySQL instance enforces isolation only for its own data. That is the reason for the global lock: it provides serializability across sites, whatever the local level.
+
+### 6.7 Repetitions and reporting
+
+- **Repetitions.** `--repeat <n>` runs every placement × level *n* times and repeats the benchmark *n* times per level. The committed local results use *n* = 5.
+- **What the reports show:** anomaly rates as *k/n* and timings as mean ± sample sd. Raw per-trial data stays in the JSON files.
+- **Combined summary.** `npm run test:concurrency:summary` merges the three cases into [`summary_local.md`](../validation/concurrency/summary_local.md), one table of every case × level plus the level selection.
+
+### 6.8 Rubric mapping (Role B)
+
+| Criterion | Evidence |
+|---|---|
+| Global concurrency control: algorithm | §3 (strict 2PL with Node 1 as lock manager, write-node rules, global ID and `orderNumber` uniqueness, retry and failure semantics), §4 (contracts with C and D), `src/transactions/index.js`, and 24 coordinator unit tests. Measured: Case 3 shows no lost update and matching copies at every level, and the connection-pressure fix is in §6.5. |
+| Global concurrency control: simulation, "each of the 3 cases" | Case 1 in `case1_local.md`, Case 2 in `case2_local.md`, Case 3 plus the control group in `case3_local.md`, and the combined `summary_local.md`. Method: deterministic schedules (§6.2), 3 placements × 4 levels × 5 trials, and the statistical selection rule (§5.3). |
+| Sound testing of isolation levels | Case 2 shows the textbook anomaly at each level (dirty read under RU, non-repeatable read under RC, stable snapshot under RR, blocking under SER). The Case 3 control group shows lost updates under RU/RC/RR, a deadlock abort under SER, and failure of every level across copies. |
+| Still required for full marks | The same runs on the **deployed CCS Cloud system**, and C's replication in place of the test stand-in. |
 
 ---
 

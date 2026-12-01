@@ -292,6 +292,93 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
   };
 }
 
+const INCREMENTS = Object.freeze([1, 10]);
+
+/** Resolves to { ok, value } or { ok: false, code } without throwing. */
+function settle(promise) {
+  return promise.then(
+    (value) => ({ ok: true, value }),
+    (err) => ({ ok: false, code: (err && err.code) || 'UNKNOWN' })
+  );
+}
+
+/**
+ * Case 3 BASELINE (control group): the same two writers, but as plain local
+ * transactions with no global lock, i.e. what each node would do on its own.
+ * Writer 1 adds 1 and writer 2 adds 10 to the deliveryRiderId it read, so the
+ * only correct serial outcome is +11 on every copy that was written.
+ *   - Same copy: the classic lost-update test for the isolation level
+ *     (RU/RC/RR keep only one increment; SERIALIZABLE deadlocks and aborts one).
+ *   - Different copies: no lock ever conflicts, so both commit, each copy keeps
+ *     only its own increment and the copies diverge; local isolation levels
+ *     cannot see across sites.
+ */
+async function runUncoordinatedWritesCase(ctx, level, placementSpec) {
+  const startedAt = performance.now();
+  const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c3b-${ctx.next()}`);
+  const placement = getRecordPlacement(row.id);
+  const writeNodes = placementSpec.writers.map((role) => {
+    const served = resolveNode(role, placement);
+    return placement.nodes.includes(served) ? served : 'central';
+  });
+  const sameCopy = writeNodes[0] === writeNodes[1];
+  const writers = await Promise.all(writeNodes.map((node) => openReader(ctx.poolManager, node, level)));
+  const update = (writer, value) =>
+    writer.conn.execute('UPDATE Orders SET deliveryRiderId = ? WHERE id = ?', [value, row.id]);
+
+  let outcomes;
+  try {
+    for (const writer of writers) {
+      await writer.conn.query('SET SESSION innodb_lock_wait_timeout = 3');
+    }
+    const [read1, read2] = [await timedRead(writers[0], row.id), await timedRead(writers[1], row.id)];
+
+    const first = settle(update(writers[0], read1.value + INCREMENTS[0]));
+    await Promise.race([first, delay(BLOCK_THRESHOLD_MS)]);
+    const second = settle(update(writers[1], read2.value + INCREMENTS[1]));
+
+    const firstResult = await first;
+    if (firstResult.ok) await writers[0].conn.commit();
+    else await writers[0].conn.rollback();
+    const secondResult = await second;
+    if (secondResult.ok) await writers[1].conn.commit();
+    else await writers[1].conn.rollback();
+
+    outcomes = [firstResult, secondResult].map((r, i) => ({
+      node: writeNodes[i],
+      read: i === 0 ? read1.value : read2.value,
+      committed: r.ok,
+      code: r.ok ? null : r.code,
+    }));
+  } finally {
+    for (const writer of writers) writer.conn.release();
+  }
+
+  const copies = await readCopies(ctx.poolManager, placement);
+  const committed = outcomes.filter((o) => o.committed).length;
+  const expected = row.deliveryRiderId + INCREMENTS[0] + INCREMENTS[1];
+  const writtenValues = [...new Set(writeNodes)].map((node) => copies[node].deliveryRiderId);
+  return {
+    case: 3,
+    mode: 'uncoordinated',
+    level,
+    placement: placementSpec.id,
+    placementLabel: placementSpec.label,
+    orderId: row.id,
+    sameCopy,
+    writers: outcomes,
+    original: row.deliveryRiderId,
+    expected,
+    finalValues: Object.fromEntries(Object.entries(copies).map(([node, r]) => [node, r.deliveryRiderId])),
+    // Both writers were told they committed, yet a written copy lacks one increment.
+    lostUpdate: committed === 2 && writtenValues.some((v) => v !== expected),
+    aborted: outcomes.filter((o) => !o.committed).map((o) => o.code),
+    // Only meaningful when the writers used different copies (the baseline never replicates).
+    diverged: sameCopy ? null : copies[writeNodes[0]].deliveryRiderId !== copies[writeNodes[1]].deliveryRiderId,
+    totalMs: elapsedMs(startedAt),
+  };
+}
+
 const CASE_RUNNERS = Object.freeze({
   1: runConcurrentReadsCase,
   2: runReadsDuringWriteCase,
@@ -307,6 +394,7 @@ module.exports = {
   runConcurrentReadsCase,
   runReadsDuringWriteCase,
   runConcurrentWritesCase,
+  runUncoordinatedWritesCase,
   delay,
   elapsedMs,
 };
