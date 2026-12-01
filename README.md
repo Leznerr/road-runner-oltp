@@ -12,7 +12,7 @@
 | Operations console: Overview, Orders, Reports, Node Status, Concurrency, Replication, Recovery | A / B | **Complete for the implemented features.** Node Status runs live health checks. The Orders page can add, edit and delete orders, and the Concurrency page shows the write protocol and a log of the writes made in the session. |
 | Add / edit / delete orders (`POST`/`PATCH`/`DELETE /api/orders`) | B | **Complete.** Writes work from any node. Node 1 allocates global IDs and enforces global `orderNumber` uniqueness. |
 | Concurrency control: strict 2PL with Node 1 as the global lock manager | B | **Complete.** Per-order `GET_LOCK` locks are taken in a fixed order, deadlocks are retried only after a confirmed rollback, and a commit with an uncertain outcome is never retried. Writers queue in memory and lock sessions are capped, so concurrent writes cannot exhaust the Node 1 connection pool. Every wait for a pooled connection is time-limited (`DB_ACQUIRE_TIMEOUT_MS`). See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md). |
-| Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C | **Harness complete** (`npm run test:concurrency`). Case 2 has been run locally ([results](validation/concurrency/case2_local.md)). The graded runs on CCS Cloud are still pending. |
+| Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C | **Harness complete** (`npm run test:concurrency`). All three cases have been run locally with 5 trials each, plus a Case 3 control group without the coordinator ([summary](validation/concurrency/summary_local.md)). The graded runs on CCS Cloud are still pending. |
 | Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`), text reports | A | **Pending.** These routes return `501`. |
 | Two-way replication (`replicateMutation`) | C | **Pending.** Writes report `replication: "pending"` until it is connected. The contract is in [§4.2 of the design doc](docs/CONCURRENCY_DESIGN.md). |
 | Failure recovery and catch-up of missed writes | D | **Pending** |
@@ -91,8 +91,14 @@ These start on ports `3001`, `3002` and `3003`, with no OS-specific environment 
 
 **Concurrency experiments (Cases 1–3):**
 ```
-npm run test:concurrency -- --case 2 --level all --bench
+npm run test:concurrency -- --case 1 --level all --repeat 5
+npm run test:concurrency -- --case 2 --level all --repeat 5 --bench
+npm run test:concurrency -- --case 3 --level all --repeat 5 --baseline
+npm run test:concurrency:summary
 ```
+- `--repeat 5` runs each placement × level five times, and the reports show rates and mean ± sd.
+- `--baseline` adds a Case 3 control group: the same writers without the coordinator.
+- The summary command merges all three cases into `validation/concurrency/summary_local.md`.
 - Use `--case 1` for Role A and `--case 3` for Role C.
 - The harness only creates and removes its own `MCO2-TEST-` orders.
 - Against CCS Cloud, point `APP_ENV_FILE` at the cloud env and add `--target cloud --allow-remote`.

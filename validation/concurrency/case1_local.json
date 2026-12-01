@@ -1,0 +1,1403 @@
+{
+  "caseNumber": 1,
+  "target": "local",
+  "repeat": 5,
+  "environment": {
+    "generatedAt": "2026-12-01T07:21:54.166Z",
+    "gitCommit": "f08ffdf",
+    "servingNodeId": "central",
+    "mysqlVersions": [
+      "central 8.0.46",
+      "odd 8.0.46",
+      "even 8.0.46"
+    ],
+    "lockTimeoutS": 5,
+    "replication": "test stand-in (Role C replication not yet integrated)"
+  },
+  "runs": [
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20001,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.66
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.66
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 18.2,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20002,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.45
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 10.19,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20003,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.29
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.28
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 8.17,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20004,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.24
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.39,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20005,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.31
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.26
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 7.02,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20006,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.29
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.43
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 8.21,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20007,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.49
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 8.06,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20008,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.27
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.25
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.87,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20009,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.29
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.26
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.97,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20010,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.25
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.22
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.42,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20011,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.43
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 8.01,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20012,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.28
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 7.32,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20013,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.1,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20014,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.56,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20015,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.25
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.25
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.07,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20016,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.44,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20017,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.26
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 7.02,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20018,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.27
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.24
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.42,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20019,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.25
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.42,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20020,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.25
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.09,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20021,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.22
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.65,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20022,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.29
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.26
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.87,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20023,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.31
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.33
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.4,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20024,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.25
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.25,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20025,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.17,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20026,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.33,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20027,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.26
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.34,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20028,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.99,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20029,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.2
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.02,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20030,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.15,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20031,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.3
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.23,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20032,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.22
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.57,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20033,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.21
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.2
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.31,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20034,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.28
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.19
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.17,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20035,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.2
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.2
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.23,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20036,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.08,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20037,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.2
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.06,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20038,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.29
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.79,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20039,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.2
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.13,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20040,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.1,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20041,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.34,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20042,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.16,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20043,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.26
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.27,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20044,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.21
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.2
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.95,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20045,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.7,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20046,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.22
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.83,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20047,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.26
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.19
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.08,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20048,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.3
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.26
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.77,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20049,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.2
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.08,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "orderId": 20050,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.28
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.35,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20051,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.23
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.99,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20052,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.21
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.24
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.88,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20053,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.72,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20054,
+      "readers": [
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "even",
+          "value": 100,
+          "readMs": 0.22
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.22,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "orderId": 20055,
+      "readers": [
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "odd",
+          "value": 100,
+          "readMs": 0.21
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.96,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20056,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.26
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.59,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20057,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.23
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.44,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20058,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.94,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20059,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.24
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 6.01,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "orderId": 20060,
+      "readers": [
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.22
+        },
+        {
+          "node": "central",
+          "value": 100,
+          "readMs": 0.2
+        }
+      ],
+      "consistent": true,
+      "converged": true,
+      "totalMs": 5.97,
+      "trial": 5
+    }
+  ],
+  "baselineRuns": [],
+  "benchmarks": [],
+  "benchmarkSummaries": [],
+  "selection": null
+}

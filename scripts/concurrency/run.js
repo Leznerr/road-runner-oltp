@@ -16,6 +16,10 @@
  *   --workers <n>              Benchmark concurrency (default 8).
  *   --hot-rows <n>             Orders the benchmark spreads its load over (default 20;
  *                              1 = every worker contends for the same order).
+ *   --repeat <n>               Trials per placement × level, and benchmark runs per level
+ *                              (default 1). Reports show rates (k/n) and mean ± sd.
+ *   --baseline                 Case 3 only: also run the same writers WITHOUT the coordinator
+ *                              (plain local transactions) as a control group.
  *
  * Every run uses fixture orders prefixed `MCO2-TEST-` above the current max id;
  * they are removed from all three nodes when the harness exits.
@@ -27,7 +31,7 @@ const { isLoopbackHost, loadConfig } = require('../../src/config');
 const { createPoolManager } = require('../../src/db');
 const { createReplicationManager } = require('../../src/replication');
 const { createTransactionCoordinator } = require('../../src/transactions');
-const { LEVELS, PLACEMENTS, CASE_RUNNERS } = require('./cases');
+const { LEVELS, PLACEMENTS, CASE_RUNNERS, runUncoordinatedWritesCase } = require('./cases');
 const { measureIsolationLevelThroughput } = require('./bench');
 const { removeFixtures } = require('./fixtures');
 const { createSignalingReplicator, createStandInReplicator } = require('./replicator');
@@ -52,6 +56,8 @@ function parseHarnessOptions(argv) {
       duration: { type: 'string', default: '10' },
       workers: { type: 'string', default: '8' },
       'hot-rows': { type: 'string', default: '20' },
+      repeat: { type: 'string', default: '1' },
+      baseline: { type: 'boolean', default: false },
     },
     strict: true,
   });
@@ -69,6 +75,9 @@ function parseHarnessOptions(argv) {
   if (!Number.isInteger(workers) || workers < 1 || workers > 32) throw new Error('--workers must be 1..32');
   const hotRows = Number(values['hot-rows']);
   if (!Number.isInteger(hotRows) || hotRows < 1 || hotRows > 100) throw new Error('--hot-rows must be 1..100');
+  const repeat = Number(values.repeat);
+  if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) throw new Error('--repeat must be 1..20');
+  if (values.baseline && caseNumber !== 3) throw new Error('--baseline applies to --case 3 only');
 
   return {
     caseNumber,
@@ -79,6 +88,8 @@ function parseHarnessOptions(argv) {
     durationS,
     workers,
     hotRows,
+    repeat,
+    baseline: values.baseline,
   };
 }
 
@@ -155,6 +166,7 @@ async function runHarness(options) {
   };
 
   const runs = [];
+  const baselineRuns = [];
   const benchmarks = [];
   try {
     const removedBefore = await removeFixtures(poolManager);
@@ -168,18 +180,29 @@ async function runHarness(options) {
     const runner = CASE_RUNNERS[options.caseNumber];
     for (const level of options.levels) {
       for (const placement of PLACEMENTS[options.caseNumber]) {
-        const result = await runner(ctx, level, placement);
-        runs.push(result);
-        console.log(`case ${options.caseNumber} ${level.padEnd(16)} ${placement.id} ${placement.label}: done in ${result.totalMs} ms`);
+        for (let trial = 1; trial <= options.repeat; trial += 1) {
+          const result = await runner(ctx, level, placement);
+          runs.push({ ...result, trial });
+          if (options.baseline) {
+            baselineRuns.push({ ...(await runUncoordinatedWritesCase(ctx, level, placement)), trial });
+          }
+        }
+        console.log(
+          `case ${options.caseNumber} ${level.padEnd(16)} ${placement.id} ${placement.label}: ${options.repeat} trial(s) done`
+        );
       }
       if (options.bench) {
-        const bench = await measureIsolationLevelThroughput(ctx, level, {
-          workers: options.workers,
-          durationS: options.durationS,
-          rows: options.hotRows,
-        });
-        benchmarks.push(bench);
-        console.log(`bench  ${level.padEnd(16)} ${bench.txPerSecond} tx/s, p95 ${bench.p95Ms} ms, errors ${bench.errorTotal}`);
+        for (let trial = 1; trial <= options.repeat; trial += 1) {
+          const bench = await measureIsolationLevelThroughput(ctx, level, {
+            workers: options.workers,
+            durationS: options.durationS,
+            rows: options.hotRows,
+          });
+          benchmarks.push({ ...bench, trial });
+          console.log(
+            `bench  ${level.padEnd(16)} trial ${trial}: ${bench.txPerSecond} tx/s, p95 ${bench.p95Ms} ms, errors ${bench.errorTotal}`
+          );
+        }
       }
     }
 
@@ -188,7 +211,9 @@ async function runHarness(options) {
       target: options.target,
       environment,
       runs,
+      baselineRuns,
       benchmarks,
+      repeat: options.repeat,
     });
     console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
     if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
