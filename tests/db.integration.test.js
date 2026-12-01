@@ -9,6 +9,7 @@ const { execFileSync } = require('node:child_process');
 
 const { isLoopbackHost, loadConfig } = require('../src/config');
 const { createHealthService } = require('../src/db/health');
+const { createTransactionCoordinator } = require('../src/transactions');
 const {
   DatabaseError,
   createPoolManager,
@@ -347,6 +348,100 @@ test('integration: isolated fixture table verifies live InnoDB commit and rollba
       await manager.query('central', `DROP TABLE ${fixtureTable}`);
     }
   }
+});
+
+const ITEST_PREFIX = 'MCO2-ITEST-';
+
+async function removeCoordinatorFixtures() {
+  for (const nodeKey of ['central', 'odd', 'even']) {
+    await manager.execute(nodeKey, 'DELETE FROM Orders WHERE orderNumber LIKE ?', [`${ITEST_PREFIX}%`]);
+  }
+}
+
+function delay(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+test('integration (concurrency): global 2PL lock serializes concurrent writers to one order and restores the dataset', async () => {
+  const coordinator = createTransactionCoordinator({ config, poolManager: manager });
+  await removeCoordinatorFixtures();
+
+  try {
+    const created = await coordinator.createOrder({
+      orderNumber: `${ITEST_PREFIX}${process.pid}`,
+      userId: 1,
+      deliveryDate: '2026-12-15',
+      deliveryRiderId: 1,
+    });
+    const { id } = created.order;
+    assert.equal(id, 20001, 'global ID allocation must continue from MAX(id) on central');
+    assert.equal(created.meta.writeNode, 'central');
+    assert.deepEqual(created.replication, { status: 'pending' });
+
+    // T1 holds the global lock while its local transaction stays open for HOLD_MS.
+    const HOLD_MS = 400;
+    let t1Written;
+    const t1HasWritten = new Promise((resolve) => {
+      t1Written = resolve;
+    });
+    const t1 = coordinator.updateOrder(id, { deliveryRiderId: 111 }, {
+      hooks: {
+        afterWrite: async () => {
+          t1Written();
+          await delay(HOLD_MS);
+        },
+      },
+    });
+    await t1HasWritten;
+    const t2 = coordinator.updateOrder(id, { deliveryRiderId: 222 });
+
+    const [r1, r2] = await Promise.all([t1, t2]);
+    assert.equal(r1.order.deliveryRiderId, 111);
+    assert.equal(r2.before.deliveryRiderId, 111, 'T2 must observe T1\'s committed write (no lost update)');
+    assert.equal(r2.order.deliveryRiderId, 222);
+    assert.ok(
+      r2.meta.lockWaitMs >= HOLD_MS * 0.75,
+      `T2 should wait for T1's global lock (waited ${r2.meta.lockWaitMs} ms)`
+    );
+
+    // A writer that cannot get the lock within LOCK_TIMEOUT_S fails fast with 409 LOCK_TIMEOUT.
+    const impatient = createTransactionCoordinator({
+      config: { ...config, transactions: { ...config.transactions, lockTimeoutS: 1 } },
+      poolManager: manager,
+    });
+    let holderWritten;
+    const holderHasWritten = new Promise((resolve) => {
+      holderWritten = resolve;
+    });
+    const holder = coordinator.updateOrder(id, { userId: 7 }, {
+      hooks: {
+        afterWrite: async () => {
+          holderWritten();
+          await delay(1600);
+        },
+      },
+    });
+    await holderHasWritten;
+    await assert.rejects(
+      impatient.updateOrder(id, { userId: 8 }),
+      (err) => err.status === 409 && err.code === 'LOCK_TIMEOUT'
+    );
+    await holder;
+
+    const deleted = await coordinator.deleteOrder(id);
+    assert.equal(deleted.deleted.userId, 7);
+    await assert.rejects(coordinator.deleteOrder(id), (err) => err.status === 404);
+  } finally {
+    await removeCoordinatorFixtures();
+  }
+
+  const [rows] = await manager.execute('central', 'SELECT COUNT(*) AS total, MAX(id) AS maxId FROM Orders');
+  assert.equal(Number(rows[0].total), 20000);
+  assert.equal(Number(rows[0].maxId), 20000);
+  const [locks] = await manager.execute('central', "SELECT IS_USED_LOCK('rr:alloc') AS allocHolder");
+  assert.equal(locks[0].allocHolder, null, 'no global lock may stay held after the test');
 });
 
 test('integration (TLS driver-level): rejects untrusted CA and verifies trusted container CA over mysql2', async () => {

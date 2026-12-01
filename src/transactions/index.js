@@ -181,7 +181,12 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
    */
   async function withGlobalLocks(names, fn) {
     const startedAt = performance.now();
-    const conn = await poolManager.acquireConnection(LOCK_NODE);
+    let conn;
+    try {
+      conn = await poolManager.acquireConnection(LOCK_NODE);
+    } catch (err) {
+      throw sanitizeDatabaseError(err, LOCK_NODE, {}, secrets);
+    }
     const held = [];
     let destroy = false;
 
@@ -194,7 +199,10 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
           destroy = true;
           throw sanitizeDatabaseError(err, LOCK_NODE, {}, secrets);
         }
-        const granted = rows && rows[0] ? Number(rows[0].granted) : NaN;
+        // GET_LOCK returns 1 (granted), 0 (timed out) or NULL (error). Number(null)
+        // is 0, so NULL must be checked before coercion.
+        const raw = rows && rows[0] ? rows[0].granted : null;
+        const granted = raw === null || raw === undefined ? NaN : Number(raw);
         if (granted === 1) {
           held.push(name);
           continue;
