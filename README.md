@@ -3,99 +3,155 @@
 **Road Runner** is a distributed order and delivery management system developed for **STADVDB MCO2 (Group 2)**.
 
 ### Current Implementation Status
-- **Database Baseline (Complete):** Canonical 5-column MySQL `8.0.46` (`InnoDB`) schema, verified initial `20,000`-record dataset and odd/even horizontal fragments, reproducible three-node Docker Compose development environment, cross-instance verification tooling, and maintainer source-preparation scripts. Three CCS Cloud MySQL `8.0.46` database containers are provisioned and verified at the database/TLS layer.
-- **Application & HTTP Foundation (Implemented Locally):** Private Node.js `24 LTS` (`CommonJS`) manifest, Tailwind CSS v4 static stylesheet pipeline (`src/styles/input.css` → `public/css/styles.css`), validated application environment loader ([src/config/](src/config/)), shared three-pool `mysql2/promise` and pinned-connection transaction layer ([src/db/](src/db/)), Express application factory ([src/app.js](src/app.js)), HTTP server startup/graceful-shutdown entrypoint ([src/server.js](src/server.js)), centralized JSON error handling ([src/http/errors.js](src/http/errors.js)), provisional REST route contracts ([src/routes/](src/routes/)), and domain integration boundaries ([src/orders/](src/orders/), [src/reports/](src/reports/), [src/transactions/](src/transactions/), [src/replication/](src/replication/), [src/recovery/](src/recovery/)).
-- **Operations Console:** The Express root serves Overview, Orders, Reports, Node Status, and integration pages for Concurrency, Replication, and Recovery. Orders, Reports, and Node Status display the current API availability. See [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md).
-- **Pending (Not Yet Implemented):** Read/search/sort/pagination queries, operational text-report generation, global ID allocation, global `orderNumber` uniqueness, distributed concurrency control, custom bidirectional replication, crash recovery, and CCS Cloud deployment of the Express application.
+*Last updated: 2026-12-01.*
+
+| Area | Owner | Status |
+|---|---|---|
+| Database baseline: schema, 20,000-row dataset, odd/even fragments, three-node Docker Compose, verification tooling | A | **Complete.** The three CCS Cloud MySQL `8.0.46` containers are provisioned and verified at the database/TLS layer. |
+| Application & HTTP foundation: config, three shared pools, transactions, Express app, error handling, graceful shutdown | A | **Complete** |
+| Operations console: Overview, Orders, Reports, Node Status, Concurrency, Replication, Recovery | A / B | **Complete for the implemented features.** Node Status runs live health checks. The Orders page can add, edit and delete orders, and the Concurrency page shows the write protocol and a log of the writes made in the session. |
+| Add / edit / delete orders (`POST`/`PATCH`/`DELETE /api/orders`) | B | **Complete.** Writes work from any node. Node 1 allocates global IDs and enforces global `orderNumber` uniqueness. |
+| Concurrency control: strict 2PL with Node 1 as the global lock manager | B | **Complete.** Per-order `GET_LOCK` locks are taken in a fixed order, deadlocks are retried only after a confirmed rollback, and a commit with an uncertain outcome is never retried. Writers queue in memory and lock sessions are capped, so concurrent writes cannot exhaust the Node 1 connection pool. See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md). |
+| Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C | **Harness complete** (`npm run test:concurrency`). Case 2 has been run locally ([results](validation/concurrency/case2_local.md)). The graded runs on CCS Cloud are still pending. |
+| Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`), text reports | A | **Pending.** These routes return `501`. |
+| Two-way replication (`replicateMutation`) | C | **Pending.** Writes report `replication: "pending"` until it is connected. The contract is in [§4.2 of the design doc](docs/CONCURRENCY_DESIGN.md). |
+| Failure recovery and catch-up of missed writes | D | **Pending** |
+| Deploying the Express app to the three CCS Cloud VMs | All | **Pending** |
 
 ---
 
 ## Developer Setup Guide
 
-Ordinary team members do **not** need the original 40 MB source archive, the 87 MB SQL dump, or a separate host MySQL installation to start developing.
+The same steps work on **Linux, macOS and Windows**. Every project command is an `npm` script, so no PowerShell, Bash or host MySQL client is required. Commands in code blocks work in Bash, zsh, PowerShell and Windows Command Prompt unless marked otherwise.
+
+Ordinary team members do **not** need the original 40 MB source archive or the 87 MB SQL dump.
 
 ### Prerequisites
-- **Git**
-- **Node.js `24 LTS`** (`>=24.0.0 <25.0.0`) and **npm `>=10.0.0`**
-- **Docker Desktop** (or Docker Engine with Docker Compose v2; tested with Docker Engine `28.4.0` and Docker Compose `v2.39.4`)
-- **Windows PowerShell** (for running `.ps1` verification scripts; individual MySQL queries also work with any standard `mysql` client)
 
-### 1. Start the Three Local MySQL Databases (Docker Compose)
+| Tool | Version | Linux | macOS | Windows |
+|---|---|---|---|---|
+| Git | any recent | distro package (`apt install git`, `dnf install git`) | `xcode-select --install` or Homebrew | [Git for Windows](https://git-scm.com/download/win) |
+| Node.js + npm | Node `24 LTS` (`>=24.0.0 <25.0.0`), npm `>=10` | [nodejs.org](https://nodejs.org/), `nvm`, or `fnm` | [nodejs.org](https://nodejs.org/), Homebrew, `nvm`, or `fnm` | [nodejs.org](https://nodejs.org/) installer, `nvm-windows`, or `fnm` |
+| Docker with Compose v2 | Engine `28.x` / Compose `v2.39+` tested | Docker Engine + Compose plugin. To run `docker` without `sudo`, add yourself to the `docker` group (`sudo usermod -aG docker $USER`, then log out and in). | Docker Desktop, or Colima (`brew install colima docker docker-compose`, then `colima start`) | Docker Desktop with the WSL 2 backend |
 
-1. **Create `.env`** from `.env.example` and replace placeholder passwords:
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-   Edit `.env` and set non-placeholder values for `MYSQL_APP_PASSWORD` and `MYSQL_ROOT_PASSWORD`. Never commit `.env`.
+Check your setup:
+```
+node --version
+npm --version
+docker compose version
+```
 
-2. **Start and initialize all three MySQL 8.0.46 InnoDB nodes:**
-   ```powershell
-   docker compose up -d --wait
-   ```
+### 1. Install dependencies and create your local env files
+```
+git clone https://github.com/Leznerr/road-runner-oltp.git
+cd road-runner-oltp
+npm ci
+npm run setup:env
+```
+`npm run setup:env` creates two git-ignored files from the templates, with a freshly generated local database password that matches in both:
+- `.env`, used by Docker Compose;
+- `.env.app`, used by the Node app.
 
-3. **Verify initialization, schema, and cross-instance data integrity:**
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\scripts\verify-nodes.ps1
-   ```
-   Expected output ends with `ALL_THREE_NODES_VERIFIED` (`20,000` rows on Central, `10,000` odd IDs on Node 2, `10,000` even IDs on Node 3, `0` overlapping IDs, and `20,000/20,000` byte-exact reconstruction).
+It never overwrites existing files. `npm run setup:env -- --force` regenerates them; after that, run `docker compose down -v` so the databases pick up the new password.
 
-### 2. Initialize Dependencies, Configure Environment & Launch HTTP Server
+> To edit the files yourself, copy `.env.example` to `.env` and `.env.app.example` to `.env.app`. Then set the same value for `MYSQL_APP_PASSWORD` in `.env` and for `DB_CENTRAL_PASSWORD`, `DB_ODD_PASSWORD` and `DB_EVEN_PASSWORD` in `.env.app`. Never commit either file.
 
-1. **Install exact Node.js dependencies:**
-   ```powershell
-   npm ci
-   ```
+### 2. Start and verify the three local MySQL nodes
+```
+docker compose up -d --wait
+npm run verify:nodes
+```
+The first start loads the seed data, which takes about a minute. The check ends with `ALL_THREE_NODES_VERIFIED`, which means:
+- Central has `20,000` rows;
+- Node 2 has `10,000` odd IDs and Node 3 has `10,000` even IDs;
+- `0` IDs overlap between Node 2 and Node 3;
+- the two fragments reconstruct Central byte for byte (`20,000/20,000`).
 
-2. **Compile Tailwind CSS (`public/css/styles.css`):**
-   ```powershell
-   npm run build:css
-   ```
-   *(Use `npm run watch:css` during active frontend work.)*
+`npm run verify:nodes` checks the original seeded data. If you have added or deleted orders, run it after a reset (`docker compose down -v`). On Windows, the original `scripts/verify-nodes.ps1` still works and gives the same result.
 
-3. **Run offline unit, config, and HTTP tests** *(works immediately on a fresh checkout without `.env.app` or running MySQL containers)*:
-   ```powershell
-   npm test
-   ```
+### 3. Build, test, and run the app
+```
+npm run build:css
+npm test
+npm run test:integration
+npm start
+```
+- `npm test` runs the unit, config and HTTP tests. It needs neither `.env.app` nor Docker.
+- `npm run test:integration` runs against the local Docker nodes. `npm run test:all` runs both.
+- `npm start` serves the console at http://127.0.0.1:3001 as Node 1 (`central`). `npm run dev` restarts on file changes.
+- Use `npm run watch:css` while editing styles.
 
-4. **Configure `.env.app`:**
-   ```powershell
-   Copy-Item .env.app.example .env.app
-   ```
-   Edit `.env.app` so `DB_CENTRAL_PASSWORD`, `DB_ODD_PASSWORD`, and `DB_EVEN_PASSWORD` match `MYSQL_APP_PASSWORD` from `.env`, keeping `127.0.0.1` ports `3311`, `3312`, `3313` and `TLS_MODE=disabled` for local Docker Compose. Never commit `.env.app`.
+**Run all three nodes locally.** Use one terminal per node:
+```
+npm run start:central
+npm run start:odd
+npm run start:even
+```
+These start on ports `3001`, `3002` and `3003`, with no OS-specific environment variable syntax needed. Every instance reaches all three databases, so you can add, edit or delete orders from any of them.
 
-5. **Run local Docker MySQL integration tests or the full suite:**
-   ```powershell
-   npm run test:integration
-   npm run test:all
-   ```
+**Concurrency experiments (Cases 1–3):**
+```
+npm run test:concurrency -- --case 2 --level all --bench
+```
+- Use `--case 1` for Role A and `--case 3` for Role C.
+- The harness only creates and removes its own `MCO2-TEST-` orders.
+- Against CCS Cloud, point `APP_ENV_FILE` at the cloud env and add `--target cloud --allow-remote`.
+- See [§6 of the design doc](docs/CONCURRENCY_DESIGN.md) for details.
 
-6. **Start the Express HTTP application server:**
-   ```powershell
-   npm start
-   ```
-   *(Or `npm run dev` for Node `--watch` mode during development.)*
-   The server binds to `http://<APP_HOST>:<APP_PORT>` (default `http://127.0.0.1:3001`), serves static assets from `public/`, initializes the lazy database pools without blocking startup on unreachable nodes, and handles `SIGINT`/`SIGTERM` gracefully.
-   Open the server root to use the operations console. Node Status checks live database connectivity. Order queries and report generation return HTTP 501 at this checkpoint.
+### Troubleshooting
+| Symptom | Fix |
+|---|---|
+| `Cannot connect to the Docker daemon` / `docker.sock` errors | Start Docker Desktop. On macOS with Colima, run `colima start`. On Linux, run `sudo systemctl start docker`. |
+| `permission denied` on `docker` (Linux) | Add yourself to the `docker` group (see Prerequisites) or prefix the commands with `sudo`. |
+| `Ports are not available` / port `3311`–`3313` already in use | Another MySQL is using the port. Change `NODE1_PORT`, `NODE2_PORT` and `NODE3_PORT` in `.env` **and** the matching `DB_*_PORT` values in `.env.app`. |
+| `Access denied for user 'roadrunner_app'` | The volumes were created with a different password. Run `docker compose down -v`, then `docker compose up -d --wait`. |
+| `Unsupported engine` on `npm ci` | Install Node `24` (`nvm install 24`, or `fnm install 24`). |
+| Line-ending warnings on Windows | Already handled: `.gitattributes` keeps the SQL seeds and scripts at LF on every OS. |
+| `EADDRINUSE` on `3001` | Another app instance is already running. Stop it, or use `npm run start:odd` / `npm run start:even`. |
+
+> **Shutdown note:** Ctrl+C stops the app gracefully on every OS, within a 5,000 ms deadline. On Linux and macOS, `SIGTERM` does the same. On Windows, an external `SIGTERM` ends the process immediately without running the shutdown handlers.
 
 ---
 
-## Provisional REST API Contracts
+## REST API
 
-All unimplemented endpoints currently return **`501 Not Implemented`** with `{ "error": { "code", "message", "details" } }` rather than returning fabricated records or fake success responses:
+Errors always use `{ "error": { "code", "message", "details" } }`. Routes that are not implemented yet return **`501 Not Implemented`** rather than fabricated data.
 
-| Method | Endpoint | Intended Responsibility | Provisional Inputs / Notes | Status Codes |
+| Method | Endpoint | Responsibility | Inputs / notes | Status codes |
 |---|---|---|---|---|
 | `GET` | `/health` | Application and per-node database connectivity | Independent authenticated probes using the shared pools | `200`, `503` |
-| `GET` | `/api/orders` | List, search, sort & paginate `Orders` | Query: `page` (`1..1000`, default `1`), `limit` (`1..100`, default `25`), `sortBy` (canonical fields), `sortDir` (`ASC\|DESC`), `orderNumber`, `userId`, `deliveryRiderId`, `dateFrom`/`dateTo` (`YYYY-MM-DD`). Fragment/node routing stays behind the service boundary (location transparency). | `400`, `501` *(planned `200`, `503`)* |
-| `GET` | `/api/orders/:id` | Retrieve single order by `id` | Path param `:id` (`1..2147483647`); preserves `deliveryDate` as `YYYY-MM-DD` | `400`, `501` *(planned `200`, `404`, `503`)* |
-| `GET` | `/api/reports` | Operational `text/plain` reports | Query: `type` (`summary\|integrity\|delivery`, default `summary`) | `400`, `501` *(planned `200`, `503`)* |
-| `POST` | `/api/orders` | Create new order | JSON body (`<=64kb`); awaits global ID allocation & write coordination | `400`, `413`, `501` *(planned `201`, `503`)* |
-| `PATCH` | `/api/orders/:id` | Update existing order | Path param `:id`, JSON body (`<=64kb`); awaits concurrency & replication protocols | `400`, `413`, `501` *(planned `200`, `404`, `503`)* |
-| `DELETE` | `/api/orders/:id` | Delete existing order | Path param `:id`; awaits concurrency & replication protocols | `400`, `501` *(planned `200`, `404`, `503`)* |
+| `GET` | `/api/orders` | List, search, sort and paginate `Orders` *(Role A, pending)* | Query: `page` (`1..1000`, default `1`), `limit` (`1..100`, default `25`), `sortBy` (canonical fields), `sortDir` (`ASC\|DESC`), `orderNumber`, `userId`, `deliveryRiderId`, `dateFrom`/`dateTo` (`YYYY-MM-DD`). Which node holds a row is hidden from the caller. | `400`, `501` *(planned `200`, `503`)* |
+| `GET` | `/api/orders/:id` | Retrieve one order by `id` *(Role A, pending)* | Path param `:id` (`1..2147483647`) | `400`, `501` *(planned `200`, `404`, `503`)* |
+| `GET` | `/api/reports` | Operational `text/plain` reports *(Role A, pending)* | Query: `type` (`summary\|integrity\|delivery`, default `summary`) | `400`, `501` *(planned `200`, `503`)* |
+| `POST` | `/api/orders` | Create an order | JSON body with `orderNumber` (1–50 characters), `userId`, `deliveryRiderId` (positive integers) and `deliveryDate` (`YYYY-MM-DD`). `id` is assigned globally and rejected if sent. | `201`, `400`, `409`, `413`, `503` |
+| `PATCH` | `/api/orders/:id` | Update an order | JSON body with at least one of the four fields above | `200`, `400`, `404`, `409`, `413`, `503` |
+| `DELETE` | `/api/orders/:id` | Delete an order | Path param `:id` | `200`, `400`, `404`, `409`, `503` |
 
-Repeated or nested query parameters (such as `?orderNumber=a&orderNumber=b` or `?limit[x]=1`) return `400 BAD_REQUEST`. Invalid JSON returns `400 MALFORMED_JSON`, oversized bodies (`>64kb`) return `413 PAYLOAD_TOO_LARGE`, and unknown routes return `404 NOT_FOUND` without reflecting arbitrary request URLs or internal error metadata. Public error responses only expose allowlisted metadata fields.
+**What a successful write returns:**
+- `order` (or `deleted`), and `placement`;
+- `meta`: `writeNode`, `isolationLevel`, `attempts`, `lockWaitMs`, `txMs`;
+- `replication.status`: `pending` until Role C's replication is connected, then `applied` or `failed`.
 
-> **Signal Handling Note:** `SIGINT` and `SIGTERM` handlers are registered prior to announcing HTTP readiness and enforce a bounded 5,000 ms graceful shutdown deadline (`DEFAULT_SHUTDOWN_TIMEOUT_MS`, configurable programmatically via `startServer({ shutdownTimeoutMs })`). On Linux/POSIX, both signals trigger graceful JS shutdown handlers; on Windows, `SIGTERM` sent externally terminates the process directly at the OS level rather than firing JS signal listeners.
+**Status `409`:**
+- `CONFLICT`: a duplicate `orderNumber`, or a lock conflict that still failed after the bounded retries.
+- `LOCK_TIMEOUT`: another transaction held the order's lock for longer than `LOCK_TIMEOUT_S`.
+
+**Commit outcome unknown:** if the database connection drops during commit, the request returns `500 UNCERTAIN_COMMIT` and is never retried automatically. Verify the order before resubmitting.
+
+**Other errors:**
+- Repeated or nested query parameters (`?orderNumber=a&orderNumber=b`, `?limit[x]=1`) return `400 BAD_REQUEST`.
+- Invalid JSON returns `400 MALFORMED_JSON`.
+- Bodies over `64kb` return `413 PAYLOAD_TOO_LARGE`.
+- Unknown routes return `404 NOT_FOUND`.
+
+Error responses never echo arbitrary request URLs or internal details; only allowlisted metadata fields are exposed.
+
+**Transaction settings in `.env.app`** (both optional):
+
+| Setting | Default | Allowed values |
+|---|---|---|
+| `TX_ISOLATION_LEVEL` | `READ COMMITTED` | `READ UNCOMMITTED`, `READ COMMITTED`, `REPEATABLE READ`, `SERIALIZABLE` |
+| `LOCK_TIMEOUT_S` | `5` | `1`–`30` seconds |
 
 ### Database health
 
@@ -107,7 +163,7 @@ Node Status checks connectivity on entry and on **Refresh Status**. Each check r
 
 Probes run concurrently so a slow node does not delay starting either peer. Each pins a pooled connection for one authenticated read-only query with a 3-second total budget. The queue limit bounds waiter count. The probe deadline bounds how long the HTTP response waits. Overlapping requests share one probe per node. A timed-out acquisition retains its slot until it settles, and its late connection is released without running a query. A timed-out query connection is destroyed. The timeout describes the client's wait and does not confirm server-side cancellation.
 
-To verify locally, start the three Compose nodes and the application, then open Node Status or request `/health`. In an authorized local environment, stop one Compose service, refresh to see the two remaining nodes, start the service again, and refresh once it accepts queries. Run `scripts/verify-nodes.ps1` to verify the canonical datasets separately.
+To verify locally, start the three Compose nodes and the application, then open Node Status or request `/health`. In an authorized local environment, stop one Compose service, refresh to see the two remaining nodes, start the service again, and refresh once it accepts queries. Run `npm run verify:nodes` to verify the canonical datasets separately.
 
 Health observations measure authenticated query connectivity from the serving application node at a specific time. They do not verify schema completeness, data consistency, replication freshness, global write availability, or recovery. InnoDB crash recovery handles the local database's durable state. Missed remote updates require a distributed recovery mechanism.
 
@@ -132,15 +188,20 @@ Connect applications using the scoped non-root account `MYSQL_APP_USER` (default
 ## Shared Modules & Integration Boundaries
 
 * [src/config/](src/config/) — Loads `.env.app` via `process.loadEnvFile` (external env takes precedence; ignores `.env`), validates node ID, ports, pool/queue/timeout bounds, and TLS rules, and exposes `sanitizeConfig()`.
-* [src/db/](src/db/) — Exports `createPoolManager`, `initPools`, `getPoolManager`, `closeAllPools` (3 lazy `mysql2/promise` pools with `dateStrings: ['DATE']`, `multipleStatements: false`, bounded `queueLimit`, and distinct query timeout — `queueLimit` bounds waiter count rather than wall-clock duration, so the health service enforces its own acquisition and probe deadline), deterministic modulo-2 placement (`validateOrderId`, `getFragmentNode`, `getRecordPlacement`), `DatabaseError` redaction (`toSafeJSON`), and pinned-connection `withTransaction` / `withTransactionOnManager`.
+* [src/db/](src/db/) — Exports `createPoolManager`, `initPools`, `getPoolManager`, `closeAllPools` (3 lazy `mysql2/promise` pools with `dateStrings: ['DATE']`, `multipleStatements: false`, bounded `queueLimit`, and distinct query timeout — `queueLimit` bounds waiter count rather than wall-clock duration, so the health service enforces its own acquisition and probe deadline), deterministic modulo-2 placement (`validateOrderId`, `getFragmentNode`, `getRecordPlacement`), `DatabaseError` redaction (`toSafeJSON`), and pinned-connection `withTransaction` / `withTransactionOnManager` / `withTransactionOnConnection`.
 * [src/app.js](src/app.js) & [src/server.js](src/server.js) — Dependency-injected Express factory (`createApp`) and lifecycle entrypoint (`startServer`) with bounded graceful shutdown.
 * [src/http/errors.js](src/http/errors.js) & [src/routes/](src/routes/) — Sanitized HTTP error mapping and thin REST routers.
-* **Domain Boundaries Ready for Group Integration:**
-  * [src/orders/](src/orders/) — Provisional `createOrderService`, canonical `ORDER_FIELDS`, and input parsers.
-  * [src/reports/](src/reports/) — Provisional `createReportService` and `ALLOWED_REPORT_TYPES`.
-  * [src/transactions/](src/transactions/) — Provisional `createTransactionCoordinator` (concurrency control).
-  * [src/replication/](src/replication/) — Provisional `createReplicationManager` (custom bidirectional replication).
-  * [src/recovery/](src/recovery/) — Provisional `createRecoveryManager` (failure recovery & catch-up).
+* **Domain modules:**
+  * [src/orders/](src/orders/): `createOrderService`, canonical `ORDER_FIELDS`, and request parsers (`parseCreateOrderBody`, `parseUpdateOrderPatch`). Writes are implemented; reads are pending (A).
+  * [src/transactions/](src/transactions/): `createTransactionCoordinator`. Strict 2PL with Node 1 as the global lock manager, write-node selection (`resolveWriteNode`), global ID allocation, and bounded retries (B).
+  * [src/reports/](src/reports/): provisional `createReportService` and `ALLOWED_REPORT_TYPES` (A).
+  * [src/replication/](src/replication/): provisional `createReplicationManager`, which must implement `replicateMutation` (C).
+  * [src/recovery/](src/recovery/): provisional `createRecoveryManager` (D).
+* **Tooling ([scripts/](scripts/)):**
+  * `setup-env.js` (`npm run setup:env`);
+  * `verify-nodes.js` (`npm run verify:nodes`, a cross-platform version of `verify-nodes.ps1`);
+  * `start-node.js` (`npm run start:<node>`);
+  * `concurrency/` (`npm run test:concurrency`).
 
 ---
 
@@ -150,7 +211,7 @@ Connect applications using the scoped non-root account `MYSQL_APP_USER` (default
 - **Start existing containers again:** `docker compose start` (or `docker compose up -d --wait`; initialized volumes are preserved and seed scripts are **not** re-executed)
 - **Remove containers while keeping data volumes:** `docker compose down`
 - **Intentional destructive reset** *(deletes all local node data volumes so the initial seeds reload fresh on next startup)*:
-  ```powershell
+  ```
   docker compose down -v
   ```
 
@@ -170,6 +231,14 @@ See [docs/TECHNICAL_DEFENSE.md](docs/TECHNICAL_DEFENSE.md) for the complete data
 
 - **Do not commit secrets or raw archives:** `.env`, `.env.app`, credentials, private keys, `node_modules/`, `MCO1_dataset_ecommerce.zip`, and `source_data/` are excluded by `.gitignore`.
 - **Do not edit verified seeds or `sql/01_schema.sql` directly:** Their SHA-256 fingerprints are tracked for data integrity across all nodes.
-- **Unresolved Group Decisions (Required Before Enabling Writes / Distributed Algorithms):**
-  1. **Global ID Allocation:** `id` intentionally omits `AUTO_INCREMENT`; globally unique primary-key allocation must be coordinated before enabling `POST /api/orders`.
-  2. **Global `orderNumber` Uniqueness & Replication Semantics:** Distributed write authority, cross-node uniqueness, isolation scheduling, conflict resolution, and durable recovery logs remain intentionally open for coordinated group implementation.
+- **Maintainer-only dataset regeneration:** `scripts/prepare-datasets.ps1` ([docs/MAINTAINER_GUIDE.md](docs/MAINTAINER_GUIDE.md)) is still a Windows PowerShell script that uses Windows-style paths. Ordinary development never needs it; the committed seeds under `datasets/` are what every OS uses.
+- **Resolved group decisions:**
+  - **Global ID allocation:** `MAX(id)+1` on Node 1, under a global lock.
+  - **Global `orderNumber` uniqueness:** checked on Node 1 under a per-number lock.
+  - **Write authority and concurrency control:** strict 2PL with Node 1 as the lock manager.
+
+  See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md) §3.
+- **Still open, tracked in §8 of the design doc:**
+  - replication conflict semantics and the `replicateMutation` implementation (C);
+  - write failover and durable recovery logs when Node 1 is down (D);
+  - whether reads use `TX_ISOLATION_LEVEL` (A).

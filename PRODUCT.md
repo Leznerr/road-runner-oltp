@@ -20,7 +20,7 @@ Order operations use a single logical service across the central database and th
 
 ## Capabilities and constraints
 
-Node Status checks authenticated connectivity to all three configured databases. Order and report GET routes currently return HTTP 501. Writes, concurrency, replication, and recovery await their backend integrations. The console uses semantic HTML, vanilla JavaScript, Tailwind CSS v4, and existing Express static delivery.
+Node Status checks authenticated connectivity to all three configured databases. The Orders page adds, edits, and deletes orders through the transaction coordinator. The Concurrency page explains the write protocol and lists the writes made in the session. Order search, order lookup, and report routes still return HTTP 501, and replication and recovery await their backend integrations. The console uses semantic HTML, vanilla JavaScript, Tailwind CSS v4, and existing Express static delivery.
 
 ## Brand commitments
 

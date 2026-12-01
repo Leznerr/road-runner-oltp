@@ -238,5 +238,6 @@ module.exports = {
   DEFAULT_SHUTDOWN_TIMEOUT_MS,
   formatListenError,
   installSignalHandlers,
+  main,
   startServer,
 };

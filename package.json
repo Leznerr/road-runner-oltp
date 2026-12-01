@@ -11,6 +11,11 @@
   },
   "scripts": {
     "start": "node src/server.js",
+    "start:central": "node scripts/start-node.js central",
+    "start:odd": "node scripts/start-node.js odd",
+    "start:even": "node scripts/start-node.js even",
+    "setup:env": "node scripts/setup-env.js",
+    "verify:nodes": "node scripts/verify-nodes.js",
     "dev": "node --watch src/server.js",
     "build:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --minify",
     "watch:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --watch",
