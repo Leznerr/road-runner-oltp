@@ -39,7 +39,9 @@ function createApp({ config, poolManager, services = {} } = {}) {
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.use(express.static(PUBLIC_DIR));
 
-  app.use(createRootRouter({ config, poolManager, services }));
+  const rootRouter = createRootRouter({ config, poolManager, services });
+  app.locals.recoveryManager = rootRouter.locals.coordinators.recovery;
+  app.use(rootRouter);
 
   app.use((req, res, next) => {
     next(notFound('Requested route was not found'));

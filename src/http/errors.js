@@ -57,6 +57,8 @@ const ALLOWED_ENDPOINTS = new Set([
   'POST /api/orders',
   'PATCH /api/orders/:id',
   'DELETE /api/orders/:id',
+  'GET /api/recovery/status',
+  'POST /api/recovery/replay',
 ]);
 
 const ALLOWED_MODULES = new Set([
