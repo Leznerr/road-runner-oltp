@@ -16,7 +16,7 @@
 | **Two-way replication** between Node 1 and its fragments | `replicateMutation` propagates central → fragment and fragment → central (§3). |
 | Insert, update and delete are all replicated | One apply rule per operation, every rule idempotent (§3.3). |
 | Ordering, duplicates and stale events (part of the 6-pt group-authored global update and replication algorithm) | Propagation runs inside B's global per-order lock; redelivery is detected; updates are applied as a column delta (§3.6). |
-| **12 write/write tests** (Role C) | Case 3 × 4 isolation levels × 3 node placements, 5 trials each, plus a control group (§6). |
+| **12 write/write tests** (Role C) | Case 3 × 4 isolation levels × 5 node placements (updates and deletes), 5 trials each, plus a control group (§6). |
 | **Report §3** | The algorithm, the Case 3 results and the visibility guarantees come from this document and the test output. |
 
 Out of scope for C: global locking, write-node selection and ID allocation (B), recovery and replay of failed propagations (D), and text reports (A). This document states the **contract** C fulfils for B (§4.2) and the hooks it leaves for D (§4.4).
@@ -277,8 +277,10 @@ We claim one-copy serializability only while propagation succeeds, which is the 
 | P1 | Node 1 | The row's fragment | Both directions in one schedule: central ⇒ fragment and fragment ⇒ central |
 | P2 | The row's fragment | The other fragment | A fragment write (fragment ⇒ central) and a non-owning fragment write that fails over to central (central ⇒ fragment) |
 | P3 | The row's fragment | The row's fragment | Two fragment writes, both fragment ⇒ central |
+| P4 | Update via the row's fragment | Delete via Node 1 | An update and a delete in both directions; the delete must see the update and remove both copies |
+| P5 | Delete via the row's fragment | Update via Node 1 | The delete wins; the update must be rejected with `NOT_FOUND` and must not bring the row back |
 
-Each placement runs at READ UNCOMMITTED, READ COMMITTED, REPEATABLE READ and SERIALIZABLE, giving **12 runs**, each repeated 5 times.
+Each placement runs at READ UNCOMMITTED, READ COMMITTED, REPEATABLE READ and SERIALIZABLE. P1–P3 give the required **12 runs**; P4–P5 add 8 more so deletes are covered. Every run is repeated 5 times.
 
 ### 6.2 Deterministic schedule (every run)
 
@@ -289,41 +291,54 @@ W2:                 (started during W1's pause) lock … waits … → BEGIN →
 
 Promise barriers start W2 inside W1's pause, so the two transactions always overlap.
 
-**Expected outcome:** W2 waits for W1's global lock, then sees W1's value as its `before` (serialized). The final value is W2's value (no lost update), and both copies are identical.
+**Expected outcome:** W2 waits for W1's global lock, then sees W1's effect (serialized):
+
+| Ops | W1 | W2 | Final state on **both** copies |
+|---|---|---|---|
+| update, update | committed | committed, sees W1's value | W2's value |
+| update, delete | committed | committed, deletes the row holding W1's value | row absent |
+| delete, update | committed | rejected `NOT_FOUND` | row absent |
+
+A run passes only if it is serialized, no acknowledged change is lost, both copies hold the **expected** final state (two equal but wrong rows, or missing rows, fail), each writer's commit/rollback outcome is the expected one, and every committed write was propagated.
 
 ### 6.3 Recorded per run
 
-- Isolation level and placement
-- For each writer: serving node, write node and replication target
-- Serialized (W2's `before` equals W1's `after`), lost update, copies match
-- W2's global lock wait
-- Final row on each copy
+- Isolation level, placement and trial
+- Initial value on each copy
+- For each writer: operation, serving node, write node, outcome (committed, rejected or failed, with code), replication status and target, value it saw
+- Commit order
+- Expected and actual final state on each copy
+- Serialized, lost update, copies correct, pass/fail, W2's global lock wait
+
+Besides the results table, the harness writes one **test record** per trial in the prescribed software-testing format (Test ID, case/level, run, nodes and initial data, procedure, input, expected output, actual output, pass/fail, remarks/evidence): `validation/concurrency/case3_<target>_records.{md,csv}`.
 
 ### 6.4 Local results
 
 - **Command:** `npm run test:concurrency -- --case 3 --level all --repeat 5 --baseline`
-- **Run:** 2026-12-02, three local Docker nodes (MySQL 8.0.46), 5 trials per cell. The report header confirms "Replication during this run: **Role C replication module**".
+- **Run:** 2026-12-03, three local Docker nodes (MySQL 8.0.46), 5 trials per cell; 100/100 test records passed ([`case3_local_records.md`](../validation/concurrency/case3_local_records.md)). The report header confirms "Replication during this run: **Role C replication module**".
 - **Full results:** [`validation/concurrency/case3_local.md`](../validation/concurrency/case3_local.md). These are development runs only; the graded runs are repeated on CCS Cloud.
 
-Each cell is **serialized · lost update · copies match**. "→" is the copy the write committed on; "⇒" is where Role C propagated it.
+Each cell is **serialized · lost update · copies correct**; every cell also passed 5/5. "→" is the copy the write committed on; "⇒" is where Role C propagated it.
 
 | Placement | Writers (served by → wrote ⇒ replicated to) | RU | RC | RR | SER |
 |---|---|---|---|---|---|
 | P1 | central → central ⇒ odd; odd → odd ⇒ central | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 |
 | P2 | odd → odd ⇒ central; even → central ⇒ odd | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 |
 | P3 | odd → odd ⇒ central (both) | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 |
+| P4 | update: odd → odd ⇒ central; delete: central → central ⇒ odd | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 |
+| P5 | delete: odd → odd ⇒ central; update: central → `NOT_FOUND` | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 | 5/5 · 0/5 · 5/5 |
 
-W2 waited 323–334 ms (mean per cell) on the global lock: W1's 300 ms hold plus its commit and propagation.
+W2 waited 319–330 ms (mean per cell) on the global lock: W1's 300 ms hold plus its commit and propagation.
 
 **Readings:**
 
 - **Both directions run concurrently in the same schedule.** In P1 and P2, one writer's change goes central ⇒ fragment and the other's goes fragment ⇒ central, and the copies match in every trial.
-- **The isolation level makes no difference to Case 3 correctness.** Writers are ordered by the global lock before any local isolation applies, so all four levels give 60/60 serialized, 0 lost updates and 60/60 matching copies.
+- **The isolation level makes no difference to Case 3 correctness.** Writers are ordered by the global lock before any local isolation applies, so all four levels give 100/100 serialized, 0 lost changes and 100/100 correct copies.
 - **Replication cost does not change throughput.** A back-to-back A/B benchmark (READ COMMITTED, 8 workers, 8 s, 3 interleaved rounds) measured 754–890 tx/s with the old stand-in replicator and 753–905 tx/s with this module, with 0 errors and 0 divergent rows in both. Absolute throughput on this laptop varies by about ±30% between runs, so the Case 2 benchmark should be repeated on the cloud VMs before the isolation level is finalized.
 
 ### 6.5 Control group: Case 3 without the coordinator
 
-`--baseline` reruns the same writer pairs as plain local transactions with no global lock and no replication. Writer 1 adds 1 and writer 2 adds 10 to the value it read, so the only correct result is +11.
+`--baseline` reruns the update/update writer pairs (P1–P3) as plain local transactions with no global lock and no replication. Writer 1 adds 1 and writer 2 adds 10 to the value it read, so the only correct result is +11.
 
 | Writers | RU / RC / RR | SERIALIZABLE | With the coordinator and replication (all levels) |
 |---|---|---|---|
@@ -349,8 +364,8 @@ Local isolation cannot see the other site. Correctness across copies comes from 
 |---|---|
 | Two-way replication: algorithm | §3 (eager propagation under the global lock, target selection, idempotent apply rules, column delta, failure semantics), §4 (contracts with B and D), `src/replication/index.js`, unit and integration tests. |
 | Access to all records from any node | §5, `src/access/index.js`, the HTTP test for 503 when every copy is down, and the transparent-search integration test. |
-| 12 write/write tests | `case3_local.md`: 3 placements × 4 levels × 5 trials, plus the control group (§6.4–6.5). |
-| Matching central/fragment records | "Copies match" 60/60 in Case 3; row-for-row comparisons in the integration tests; `npm run verify:nodes` reports `ALL_THREE_NODES_VERIFIED` afterwards. |
+| 12 write/write tests | `case3_local.md`: 5 placements × 4 levels × 5 trials (updates and deletes), plus the control group (§6.4–6.5); per-trial records in `case3_local_records.{md,csv}`. |
+| Matching central/fragment records | "Copies correct" 100/100 in Case 3 (both copies hold the expected final state); row-for-row comparisons in the integration tests; `npm run verify:nodes` reports `ALL_THREE_NODES_VERIFIED` afterwards. |
 | Still required for full marks | The same runs on the **deployed CCS Cloud system**, and a student-written report §3. |
 
 ---
