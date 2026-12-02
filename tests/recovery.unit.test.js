@@ -217,3 +217,12 @@ test('FR-2 style: fragment-sourced entries replay into central once it returns',
   assert.deepEqual(c.nodes.central.orders.get(7), row(7, 5));
   assert.equal(c.nodes.odd.log[0].status, 'applied');
 });
+
+test('lazy CREATE TABLE statement is the real statement, not text from the header comment', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const sql = fs.readFileSync(path.resolve(__dirname, '../sql/04_recovery_log.sql'), 'utf8');
+  const stmt = sql.slice(sql.search(/^CREATE TABLE/m));
+  assert.match(stmt, /^CREATE TABLE IF NOT EXISTS `RecoveryLog` \(/);
+  assert.doesNotMatch(stmt, /^--/m);
+});

@@ -43,7 +43,8 @@ const SCHEMA_SQL = fs.readFileSync(
   path.resolve(__dirname, '../../sql/04_recovery_log.sql'),
   'utf8'
 );
-const CREATE_TABLE_SQL = SCHEMA_SQL.slice(SCHEMA_SQL.indexOf('CREATE TABLE'));
+// Start at the statement itself (line-anchored), not at a mention inside the header comment.
+const CREATE_TABLE_SQL = SCHEMA_SQL.slice(SCHEMA_SQL.search(/^CREATE TABLE/m));
 const VALID_OPS = new Set(['insert', 'update', 'delete']);
 const ORDER_COLUMNS = Object.freeze([
   'id',
@@ -187,6 +188,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         return Object.freeze({ logged: true, logNode, seq: Number(result.insertId), targetNode: entry.targetNode });
       } catch (err) {
         lastErr = err;
+        logger.error(`[recovery] outbox insert on ${logNode} failed: ${err.code || ''} ${err.message}`);
       }
     }
     throw serviceUnavailable(
