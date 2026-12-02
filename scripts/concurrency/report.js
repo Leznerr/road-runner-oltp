@@ -103,20 +103,91 @@ function aggregateCaseRuns(caseNumber, runs) {
   const groups = groupBy(coordinated, (r) => `${r.level}|${r.placement}`);
   return {
     header: [
-      'Level', 'Run', 'Writers (served by → wrote ⇒ replicated to)', 'Trials', 'Serialized', 'Lost update',
-      'Copies match', 'W2 lock wait (ms)',
+      'Level', 'Run', 'Writers (op: served by → wrote ⇒ replicated to)', 'Trials', 'Serialized', 'Lost update',
+      'Copies correct', 'W2 lock wait (ms)', 'Pass',
     ],
     rows: sortedGroups(groups).map(([, g]) => [
       g[0].level,
       g[0].placement,
-      g[0].writers.map((w) => `${w.servedBy} → ${w.writeNode}${w.replicatedTo ? ` ⇒ ${w.replicatedTo}` : ''}`).join(', '),
+      g[0].writers.map(describeCase3Writer).join(', '),
       g.length,
       formatRate(g.map((r) => r.serialized)),
       formatRate(g.map((r) => r.lostUpdate)),
       formatRate(g.map((r) => r.converged)),
-      formatMeanSd(g.map((r) => r.writers[1].lockWaitMs)),
+      formatMeanSd(g.map((r) => r.writers[1].lockWaitMs).filter((v) => typeof v === 'number')),
+      formatRate(g.map((r) => r.pass !== false)),
     ]),
   };
+}
+
+function describeCase3Writer(w) {
+  const op = w.op || 'update';
+  if (!w.writeNode) return `${op}: ${w.servedBy} → ${w.code || w.outcome}`;
+  return `${op}: ${w.servedBy} → ${w.writeNode}${w.replicatedTo ? ` ⇒ ${w.replicatedTo}` : ''}`;
+}
+
+const LEVEL_CODES = Object.freeze({
+  'READ UNCOMMITTED': 'RU',
+  'READ COMMITTED': 'RC',
+  'REPEATABLE READ': 'RR',
+  SERIALIZABLE: 'SER',
+});
+const TEST_RECORD_HEADER = Object.freeze([
+  'Test ID', 'Case / level', 'Run', 'Nodes and initial data', 'Procedure', 'Input', 'Expected output',
+  'Actual output', 'Pass/fail', 'Remarks / evidence',
+]);
+
+function describeOutcome(w) {
+  if (w.outcome === 'committed') {
+    const saw = w.sawBefore === null ? '' : `, saw ${w.sawBefore}`;
+    const repl = w.replication === 'applied' ? `replicated to ${w.replicatedTo}` : `replication ${w.replication}`;
+    return `${w.op} committed on ${w.writeNode}${saw}, ${repl}`;
+  }
+  return `${w.op} ${w.outcome} (${w.code})`;
+}
+
+/** Case 3 runs in the prescribed software-testing record format, one record per trial. */
+function buildCase3TestRecords(runs, environment) {
+  return runs
+    .filter((r) => r.mode !== 'uncoordinated' && Array.isArray(r.writers) && r.initial)
+    .map((r) => {
+      const [w1, w2] = r.writers;
+      const input = r.writers
+        .map((w, i) => `W${i + 1} ${w.op}${w.value === null ? '' : ` deliveryRiderId=${w.value}`} via ${w.servedBy}`)
+        .join('; ');
+      const finals = Object.entries(r.finalCopies)
+        .map(([node, v]) => `${node}=${v === null ? 'absent' : v}`)
+        .join(', ');
+      const failed = [];
+      if (!r.serialized) failed.push('not serialized');
+      if (r.lostUpdate) failed.push('lost update');
+      if (!r.converged) failed.push('final copies wrong');
+      if (r.outcomesAsExpected === false) failed.push('unexpected commit/rollback outcome');
+      if (r.replicationApplied === false) failed.push('propagation failed');
+      return [
+        `C3-${LEVEL_CODES[r.level] || r.level}-${r.placement}-T${r.trial}`,
+        `Case 3 (write/write) / ${r.level}`,
+        r.trial,
+        `Order ${r.orderId} (${Object.keys(r.initial.copies).join(' + ')}), initial deliveryRiderId ` +
+          Object.entries(r.initial.copies).map(([node, v]) => `${node}=${v}`).join(', '),
+        `${r.placementLabel}. W1 pauses 300 ms after its write; W2 starts inside that pause.`,
+        input,
+        r.expected.text,
+        `${describeOutcome(w1)}; ${describeOutcome(w2)}; commit order ${r.commitOrder.join(' → ')}; final ${finals}`,
+        r.pass ? 'Pass' : 'Fail',
+        [
+          failed.length ? failed.join(', ') : 'serialized, no lost change, copies correct',
+          w2.lockWaitMs === null ? null : `W2 lock wait ${w2.lockWaitMs} ms`,
+          `commit ${environment.gitCommit}`,
+          environment.replication,
+        ].filter(Boolean).join('; '),
+      ];
+    });
+}
+
+function csvCell(value) {
+  const text = String(value);
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function aggregateBaselineRuns(baselineRuns) {
@@ -322,7 +393,28 @@ function writeCaseReport({ caseNumber, target, environment, runs, baselineRuns =
     `${base}.md`,
     buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns, benchmarkSummaries, selection, repeat })
   );
-  return { jsonPath: `${base}.json`, markdownPath: `${base}.md`, selection };
+  let recordsPath = null;
+  if (caseNumber === 3) {
+    const records = buildCase3TestRecords(runs, environment);
+    recordsPath = `${base}_records.md`;
+    fs.writeFileSync(
+      recordsPath,
+      [
+        `# ${CASE_TITLES[3]}: test records (${target})`,
+        '',
+        `Generated ${environment.generatedAt} from commit \`${environment.gitCommit}\`. Replication: **${environment.replication}**.`,
+        `${records.filter((r) => r[8] === 'Pass').length}/${records.length} passed.`,
+        '',
+        markdownTable(TEST_RECORD_HEADER, records),
+        '',
+      ].join('\n')
+    );
+    fs.writeFileSync(
+      `${base}_records.csv`,
+      [TEST_RECORD_HEADER, ...records].map((row) => row.map(csvCell).join(',')).join('\n') + '\n'
+    );
+  }
+  return { jsonPath: `${base}.json`, markdownPath: `${base}.md`, recordsPath, selection };
 }
 
 module.exports = {
@@ -335,6 +427,8 @@ module.exports = {
   aggregateCaseRuns,
   aggregateBaselineRuns,
   aggregateBenchmarks,
+  buildCase3TestRecords,
+  TEST_RECORD_HEADER,
   selectIsolationLevel,
   markdownTable,
   selectionSentence,

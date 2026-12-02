@@ -12,7 +12,10 @@ const {
   aggregateBaselineRuns,
   aggregateBenchmarks,
   selectIsolationLevel,
+  buildCase3TestRecords,
+  TEST_RECORD_HEADER,
 } = require('../scripts/concurrency/report');
+const { expectedCase3, checkCopies } = require('../scripts/concurrency/cases');
 const { summarizeLevel } = require('../scripts/concurrency/summary');
 
 const RC = 'READ COMMITTED';
@@ -176,4 +179,49 @@ test('summary: one row per level across all three cases', () => {
     RC, '1/1', '0/1', '1/1', '0/1', '0/1 lost, 1/1 serialized', '1/1 lost, 0/1 aborted', '1/1 lost',
   ]);
   assert.equal(summarizeLevel(results, SER)[1], '—');
+});
+
+test('Case 3 final-copies check: equal but wrong, or missing, rows are not success', () => {
+  const update = expectedCase3(['update', 'update'], { deliveryRiderId: 100 }, [1100, 2100]);
+  const row = (v) => ({ deliveryRiderId: v });
+  assert.equal(checkCopies({ central: row(2100), odd: row(2100) }, update), true);
+  assert.equal(checkCopies({ central: row(1100), odd: row(1100) }, update), false, 'equal but wrong');
+  assert.equal(checkCopies({ central: null, odd: null }, update), false, 'both missing');
+  assert.equal(checkCopies({ central: row(2100), odd: null }, update), false, 'one missing');
+
+  const deleteFirst = expectedCase3(['delete', 'update'], { deliveryRiderId: 100 }, [1100, 2100]);
+  assert.deepEqual(deleteFirst.outcomes, ['committed', 'rejected']);
+  assert.equal(checkCopies({ central: null, even: null }, deleteFirst), true);
+  assert.equal(checkCopies({ central: null, even: row(100) }, deleteFirst), false, 'deleted row survives on a copy');
+});
+
+test('Case 3 test records follow the prescribed format and explain failures', () => {
+  const environment = { gitCommit: 'abc1234', replication: 'Role C replication module' };
+  const base = {
+    level: RC,
+    placement: 'P5',
+    placementLabel: 'delete on fragment, then update on central',
+    trial: 2,
+    orderId: 20002,
+    initial: { deliveryRiderId: 100, copies: { central: 100, even: 100 } },
+    commitOrder: ['W1', 'W2'],
+    expected: { text: 'the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies' },
+    writers: [
+      { op: 'delete', servedBy: 'even', writeNode: 'even', outcome: 'committed', replication: 'applied', replicatedTo: 'central', value: null, sawBefore: 100, lockWaitMs: 0.4 },
+      { op: 'update', servedBy: 'central', writeNode: null, outcome: 'rejected', code: 'NOT_FOUND', value: 2100, sawBefore: null, lockWaitMs: null },
+    ],
+  };
+  const passed = { ...base, finalCopies: { central: null, even: null }, serialized: true, lostUpdate: false, converged: true, outcomesAsExpected: true, replicationApplied: true, pass: true };
+  const failed = { ...passed, trial: 3, finalCopies: { central: null, even: 100 }, lostUpdate: true, converged: false, pass: false };
+  const [ok, bad] = buildCase3TestRecords([passed, failed, { mode: 'uncoordinated' }], environment);
+
+  assert.equal(TEST_RECORD_HEADER.length, 10);
+  assert.equal(ok.length, 10);
+  assert.equal(ok[0], 'C3-RC-P5-T2');
+  assert.match(ok[3], /initial deliveryRiderId central=100, even=100/);
+  assert.match(ok[7], /delete committed on even, saw 100, replicated to central; update rejected \(NOT_FOUND\)/);
+  assert.equal(ok[8], 'Pass');
+  assert.equal(bad[8], 'Fail');
+  assert.match(bad[9], /lost update, final copies wrong/);
+  assert.match(bad[7], /final central=absent, even=100/);
 });
