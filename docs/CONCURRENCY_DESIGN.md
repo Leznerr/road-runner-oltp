@@ -249,6 +249,8 @@ replicationManager.replicateMutation({
 4. Throwing means "not propagated". B keeps the commit and reports it, and D logs and replays the change.
 5. While C's module still reports `status: 'provisional'`, B skips the call and returns `replication: { status: 'pending' }`.
 
+> **Implemented (C, 2026-12-02).** `src/replication/index.js` meets all five points and also returns `action` (`inserted`, `updated`, `deleted`, `already-applied`), which B passes through. Updates are applied as a column delta so a stale source copy cannot roll back newer values. See [REPLICATION_DESIGN.md](REPLICATION_DESIGN.md).
+
 ### 4.3 Hooks for Role D (recovery)
 
 - `resolveWriteNode` can be replaced or extended for failover writes when Node 1 is down. This also needs a fallback for the lock manager; see §8.
@@ -424,13 +426,13 @@ The Orders page follows `DESIGN.md`:
 
 ## 8. Open questions for the team
 
-1. **C:** Do you agree to the write-local model with two-way replication and the `replicateMutation` contract in §4.2, especially the requirement to be idempotent and to run under B's lock?
+1. **C:** Do you agree to the write-local model with two-way replication and the `replicateMutation` contract in §4.2, especially the requirement to be idempotent and to run under B's lock? **Resolved: yes, implemented as specified ([REPLICATION_DESIGN.md](REPLICATION_DESIGN.md)).**
 2. **D:** When Node 1 is down, the lock manager and the ID allocator are unavailable. Options:
    - **(a)** Reject creates and writes that change `orderNumber`, but allow updates and deletes on fragments using a fallback lock on the fragment.
    - **(b)** Reject all writes until Node 1 recovers.
 
    Which one fits your recovery strategy?
-3. **A:** Will your read and search paths use `TX_ISOLATION_LEVEL` and `withTransactionOnManager`, so the isolation comparison covers the real read code?
+3. **A:** Will your read and search paths use `TX_ISOLATION_LEVEL` and `withTransactionOnManager`, so the isolation comparison covers the real read code? **Resolved: yes, the read router (`src/access`) does both.**
 4. **All:** Is the pool size sufficient? This is resolved in code. Each write holds one Node 1 connection, plus a second one briefly while replicating a fragment write. Waiting writers queue in memory, and lock sessions are capped at `DB_POOL_LIMIT / 2`, so writers can no longer exhaust the pool. A larger `DB_POOL_LIMIT` now raises the ceiling on concurrent writes rather than preventing deadlock (§3.6).
 
 ---
