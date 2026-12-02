@@ -20,9 +20,9 @@
     "build:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --minify",
     "watch:css": "tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --watch",
     "build": "npm run build:css",
-    "test": "node --test tests/config.test.js tests/db.unit.test.js tests/http.test.js tests/transactions.unit.test.js tests/concurrency.report.test.js",
-    "test:integration": "node --test tests/db.integration.test.js",
-    "test:all": "node --test tests/config.test.js tests/db.unit.test.js tests/http.test.js tests/transactions.unit.test.js tests/concurrency.report.test.js tests/db.integration.test.js",
+    "test": "node --test tests/config.test.js tests/db.unit.test.js tests/http.test.js tests/transactions.unit.test.js tests/replication.unit.test.js tests/concurrency.report.test.js",
+    "test:integration": "node --test tests/db.integration.test.js tests/replication.integration.test.js",
+    "test:all": "node --test tests/config.test.js tests/db.unit.test.js tests/http.test.js tests/transactions.unit.test.js tests/replication.unit.test.js tests/concurrency.report.test.js tests/db.integration.test.js tests/replication.integration.test.js",
     "test:concurrency": "node scripts/concurrency/run.js",
     "test:concurrency:summary": "node scripts/concurrency/summary.js"
   },
