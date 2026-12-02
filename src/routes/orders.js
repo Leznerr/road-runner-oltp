@@ -7,7 +7,20 @@ const {
 } = require('../orders');
 
 /**
- * Provisional REST router for order viewing, searching, and mutations.
+ * Read responses stay bare rows (the console's contract). Which copy answered is
+ * reported in headers so tests and the demo can show it without the caller ever
+ * choosing a node.
+ */
+function setReadHeaders(res, result) {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Read-Source', result.source);
+  if (result.missing && result.missing.length > 0) {
+    res.set('X-Read-Missing', result.missing.join(','));
+  }
+}
+
+/**
+ * REST router for order viewing, searching, and mutations.
  * Keeps HTTP validation separate from business logic and database infrastructure.
  */
 function createOrdersRouter({ orderService }) {
@@ -16,13 +29,15 @@ function createOrdersRouter({ orderService }) {
   router.get('/', async (req, res) => {
     const query = parseListOrdersQuery(req.query);
     const result = await orderService.listOrders(query);
-    res.status(200).json(result);
+    setReadHeaders(res, result);
+    res.status(200).json(result.orders);
   });
 
   router.get('/:id', async (req, res) => {
     const id = parseOrderIdParam(req.params.id);
     const result = await orderService.getOrderById({ id });
-    res.status(200).json(result);
+    setReadHeaders(res, result);
+    res.status(200).json(result.order);
   });
 
   router.post('/', async (req, res) => {
