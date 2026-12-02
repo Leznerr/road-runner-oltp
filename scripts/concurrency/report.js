@@ -103,13 +103,13 @@ function aggregateCaseRuns(caseNumber, runs) {
   const groups = groupBy(coordinated, (r) => `${r.level}|${r.placement}`);
   return {
     header: [
-      'Level', 'Run', 'Writers (served by → wrote)', 'Trials', 'Serialized', 'Lost update',
+      'Level', 'Run', 'Writers (served by → wrote ⇒ replicated to)', 'Trials', 'Serialized', 'Lost update',
       'Copies match', 'W2 lock wait (ms)',
     ],
     rows: sortedGroups(groups).map(([, g]) => [
       g[0].level,
       g[0].placement,
-      g[0].writers.map((w) => `${w.servedBy} → ${w.writeNode}`).join(', '),
+      g[0].writers.map((w) => `${w.servedBy} → ${w.writeNode}${w.replicatedTo ? ` ⇒ ${w.replicatedTo}` : ''}`).join(', '),
       g.length,
       formatRate(g.map((r) => r.serialized)),
       formatRate(g.map((r) => r.lostUpdate)),

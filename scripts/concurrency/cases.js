@@ -279,6 +279,8 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
     writers: [r1, r2].map((r, i) => ({
       servedBy: resolveNode(placementSpec.writers[i], placement),
       writeNode: r.meta.writeNode,
+      replication: r.replication.status,
+      replicatedTo: r.replication.targetNode || null,
       value: values[i],
       sawBefore: r.before.deliveryRiderId,
       lockWaitMs: r.meta.lockWaitMs,

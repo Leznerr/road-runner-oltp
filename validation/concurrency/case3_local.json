@@ -3,8 +3,8 @@
   "target": "local",
   "repeat": 5,
   "environment": {
-    "generatedAt": "2026-12-01T07:21:54.809Z",
-    "gitCommit": "f08ffdf",
+    "generatedAt": "2026-12-02T14:14:49.648Z",
+    "gitCommit": "e39cbc6",
     "servingNodeId": "central",
     "mysqlVersions": [
       "central 8.0.46",
@@ -12,7 +12,7 @@
       "even 8.0.46"
     ],
     "lockTimeoutS": 5,
-    "replication": "test stand-in (Role C replication not yet integrated)"
+    "replication": "Role C replication module"
   },
   "runs": [
     {
@@ -25,17 +25,21 @@
         {
           "servedBy": "central",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.36,
+          "lockWaitMs": 0.49,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 313.74,
+          "lockWaitMs": 350.18,
           "attempts": 1
         }
       ],
@@ -46,7 +50,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 346.75,
+      "totalMs": 432.87,
       "trial": 1
     },
     {
@@ -59,17 +63,21 @@
         {
           "servedBy": "central",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.31,
+          "lockWaitMs": 0.85,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 313.35,
+          "lockWaitMs": 322.9,
           "attempts": 1
         }
       ],
@@ -80,7 +88,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 333.82,
+      "totalMs": 397.15,
       "trial": 2
     },
     {
@@ -93,17 +101,21 @@
         {
           "servedBy": "central",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.38,
+          "lockWaitMs": 0.94,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 315.93,
+          "lockWaitMs": 333.6,
           "attempts": 1
         }
       ],
@@ -114,7 +126,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 338.39,
+      "totalMs": 400.82,
       "trial": 3
     },
     {
@@ -127,17 +139,21 @@
         {
           "servedBy": "central",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.36,
+          "lockWaitMs": 0.89,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 314.58,
+          "lockWaitMs": 334.32,
           "attempts": 1
         }
       ],
@@ -148,7 +164,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 338.19,
+      "totalMs": 389.7,
       "trial": 4
     },
     {
@@ -161,17 +177,21 @@
         {
           "servedBy": "central",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.36,
+          "lockWaitMs": 0.56,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 313.62,
+          "lockWaitMs": 328.96,
           "attempts": 1
         }
       ],
@@ -182,7 +202,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 334.89,
+      "totalMs": 381.08,
       "trial": 5
     },
     {
@@ -195,17 +215,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.36,
+          "lockWaitMs": 0.46,
           "attempts": 1
         },
         {
           "servedBy": "even",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 314.99,
+          "lockWaitMs": 326.07,
           "attempts": 1
         }
       ],
@@ -216,7 +240,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 338.73,
+      "totalMs": 379.53,
       "trial": 1
     },
     {
@@ -229,17 +253,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.33,
+          "lockWaitMs": 0.79,
           "attempts": 1
         },
         {
           "servedBy": "even",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 312.98,
+          "lockWaitMs": 329.61,
           "attempts": 1
         }
       ],
@@ -250,7 +278,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 335.76,
+      "totalMs": 416.15,
       "trial": 2
     },
     {
@@ -263,17 +291,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.33,
+          "lockWaitMs": 0.65,
           "attempts": 1
         },
         {
           "servedBy": "even",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 313.41,
+          "lockWaitMs": 330.96,
           "attempts": 1
         }
       ],
@@ -284,7 +316,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 336.5,
+      "totalMs": 388.37,
       "trial": 3
     },
     {
@@ -297,17 +329,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.39,
+          "lockWaitMs": 0.66,
           "attempts": 1
         },
         {
           "servedBy": "even",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 315.24,
+          "lockWaitMs": 329.32,
           "attempts": 1
         }
       ],
@@ -318,7 +354,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 337.48,
+      "totalMs": 368.39,
       "trial": 4
     },
     {
@@ -331,17 +367,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.33,
+          "lockWaitMs": 0.31,
           "attempts": 1
         },
         {
           "servedBy": "even",
           "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 309.41,
+          "lockWaitMs": 316.1,
           "attempts": 1
         }
       ],
@@ -352,7 +392,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 331.38,
+      "totalMs": 356.6,
       "trial": 5
     },
     {
@@ -365,17 +405,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.38,
+          "lockWaitMs": 0.59,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 312.36,
+          "lockWaitMs": 321.02,
           "attempts": 1
         }
       ],
@@ -386,7 +430,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 333.32,
+      "totalMs": 381.62,
       "trial": 1
     },
     {
@@ -399,17 +443,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.37,
+          "lockWaitMs": 0.66,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 313.14,
+          "lockWaitMs": 346.74,
           "attempts": 1
         }
       ],
@@ -420,7 +468,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 336.45,
+      "totalMs": 404.05,
       "trial": 2
     },
     {
@@ -433,17 +481,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.32,
+          "lockWaitMs": 0.26,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 315.84,
+          "lockWaitMs": 335.25,
           "attempts": 1
         }
       ],
@@ -454,7 +506,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 337.77,
+      "totalMs": 375.53,
       "trial": 3
     },
     {
@@ -467,1442 +519,18 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.31,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 315.44,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 341.74,
-      "trial": 4
-    },
-    {
-      "case": 3,
-      "level": "READ UNCOMMITTED",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20029,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.25,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 314.03,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 342.3,
-      "trial": 5
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20031,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.37,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 312.95,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.79,
-      "trial": 1
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20033,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.35,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 311.82,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.87,
-      "trial": 2
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20035,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.3,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 312.93,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 334.77,
-      "trial": 3
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20037,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.33,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 314.51,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 336.28,
-      "trial": 4
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20039,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.35,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 312.74,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.74,
-      "trial": 5
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20041,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.34,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 314,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 334.56,
-      "trial": 1
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20043,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.42,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 313.77,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 334.83,
-      "trial": 2
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20045,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.34,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 316.28,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 339.06,
-      "trial": 3
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20047,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.35,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 311.95,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 335.99,
-      "trial": 4
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20049,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.37,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 308.33,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 327.15,
-      "trial": 5
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20051,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.4,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 312.89,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 334.69,
-      "trial": 1
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20053,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.31,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 314.12,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 336.75,
-      "trial": 2
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20055,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.32,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 311.6,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 331.29,
-      "trial": 3
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20057,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.4,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 312,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.72,
-      "trial": 4
-    },
-    {
-      "case": 3,
-      "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20059,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.32,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 311.99,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.07,
-      "trial": 5
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20061,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.38,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 311.7,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.7,
-      "trial": 1
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20063,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.39,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 311.82,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 336.94,
-      "trial": 2
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20065,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.34,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 312.18,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 334.21,
-      "trial": 3
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20067,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.31,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 314.97,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 335.26,
-      "trial": 4
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20069,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.32,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 315.27,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 337.2,
-      "trial": 5
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20071,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.32,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 313.17,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 334.73,
-      "trial": 1
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20073,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.35,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 312.9,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 332.71,
-      "trial": 2
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20075,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.31,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 312.99,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 334.52,
-      "trial": 3
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20077,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.37,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 311.16,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 332.22,
-      "trial": 4
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20079,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.38,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 310.42,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 331.02,
-      "trial": 5
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20081,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.34,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 313.97,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 334.56,
-      "trial": 1
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20083,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.37,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 315.87,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 338.8,
-      "trial": 2
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20085,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.34,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 307.13,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 323.85,
-      "trial": 3
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20087,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.29,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 313.85,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 331.76,
-      "trial": 4
-    },
-    {
-      "case": 3,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20089,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.39,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 310.68,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 330.21,
-      "trial": 5
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20091,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.35,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 315,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 335.85,
-      "trial": 1
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20093,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.33,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 313.12,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.58,
-      "trial": 2
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20095,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.4,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 314.97,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 336.21,
-      "trial": 3
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20097,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.34,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 315.17,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 337.13,
-      "trial": 4
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "writers served by central and fragment",
-      "orderId": 20099,
-      "writers": [
-        {
-          "servedBy": "central",
-          "writeNode": "central",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.31,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 313.26,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.71,
-      "trial": 5
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20101,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.36,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 311.6,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.76,
-      "trial": 1
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20103,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
           "lockWaitMs": 0.41,
           "attempts": 1
         },
         {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 313.22,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.95,
-      "trial": 2
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20105,
-      "writers": [
-        {
           "servedBy": "odd",
           "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.36,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 328.85,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 354.24,
-      "trial": 3
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20107,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.32,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 315.1,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 335.1,
-      "trial": 4
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P2",
-      "placementLabel": "writers served by fragment and other fragment",
-      "orderId": 20109,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.34,
-          "attempts": 1
-        },
-        {
-          "servedBy": "even",
-          "writeNode": "central",
-          "value": 2100,
-          "sawBefore": 1100,
-          "lockWaitMs": 313.24,
-          "attempts": 1
-        }
-      ],
-      "commitOrder": [
-        "W1",
-        "W2"
-      ],
-      "serialized": true,
-      "lostUpdate": false,
-      "converged": true,
-      "totalMs": 333.8,
-      "trial": 5
-    },
-    {
-      "case": 3,
-      "level": "SERIALIZABLE",
-      "placement": "P3",
-      "placementLabel": "two writers served by fragment",
-      "orderId": 20111,
-      "writers": [
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
-          "value": 1100,
-          "sawBefore": 100,
-          "lockWaitMs": 0.34,
-          "attempts": 1
-        },
-        {
-          "servedBy": "odd",
-          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
           "lockWaitMs": 312.04,
@@ -1916,7 +544,1603 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 332.87,
+      "totalMs": 348.09,
+      "trial": 4
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20029,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.29,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 323.92,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 364.36,
+      "trial": 5
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20031,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.73,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 320.45,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 370.83,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20033,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.82,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 335.05,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 389.16,
+      "trial": 2
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20035,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.75,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 332.8,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 400.75,
+      "trial": 3
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20037,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 1.08,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 334.54,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 409.86,
+      "trial": 4
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20039,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.3,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 324.11,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 361.99,
+      "trial": 5
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20041,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.59,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 322.03,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 379.24,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20043,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.41,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 317.43,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 356.02,
+      "trial": 2
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20045,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.95,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 327.14,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 363.61,
+      "trial": 3
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20047,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.42,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 322.66,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 372.03,
+      "trial": 4
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20049,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.5,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 327.16,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 383.55,
+      "trial": 5
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20051,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 1.19,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 324.25,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 389.33,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20053,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.73,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 333.59,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 381.08,
+      "trial": 2
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20055,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.82,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 328.45,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 377.99,
+      "trial": 3
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20057,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.48,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 312.58,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 346.98,
+      "trial": 4
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20059,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.35,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 328.14,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 366.95,
+      "trial": 5
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20061,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.54,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 320.4,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 363.41,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20063,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.94,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 330.78,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 387.93,
+      "trial": 2
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20065,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.62,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 324.15,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 373.97,
+      "trial": 3
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20067,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.76,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 314.83,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 354.5,
+      "trial": 4
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20069,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.25,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 322.88,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 360.64,
+      "trial": 5
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20071,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.6,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 323.74,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 373.58,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20073,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.61,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 317.54,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 358.42,
+      "trial": 2
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20075,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.41,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 326.27,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 383.53,
+      "trial": 3
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20077,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.7,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 321.21,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 371.01,
+      "trial": 4
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20079,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.68,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 323.61,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 373.59,
+      "trial": 5
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20081,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.48,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 326.09,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 367.51,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20083,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.59,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 330.05,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 366.56,
+      "trial": 2
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20085,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.46,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 327.38,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 378.85,
+      "trial": 3
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20087,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 1.6,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 324.94,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 382.48,
+      "trial": 4
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20089,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.43,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 324.94,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 357.44,
+      "trial": 5
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20091,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.95,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 344.75,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 380.62,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20093,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.32,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 318.47,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 359.61,
+      "trial": 2
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20095,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.55,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 325.25,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 383.02,
+      "trial": 3
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20097,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.48,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 316.43,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 353.89,
+      "trial": 4
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "orderId": 20099,
+      "writers": [
+        {
+          "servedBy": "central",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.82,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 338.5,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 383.94,
+      "trial": 5
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20101,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.55,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 328.02,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 382.85,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20103,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.58,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 324.95,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 379.27,
+      "trial": 2
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20105,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.63,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 322.05,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 369.77,
+      "trial": 3
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20107,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.41,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 333.89,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 392.54,
+      "trial": 4
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "orderId": 20109,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.59,
+          "attempts": 1
+        },
+        {
+          "servedBy": "even",
+          "writeNode": "central",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 325.23,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 374.58,
+      "trial": 5
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "orderId": 20111,
+      "writers": [
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.8,
+          "attempts": 1
+        },
+        {
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 328.21,
+          "attempts": 1
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "lostUpdate": false,
+      "converged": true,
+      "totalMs": 379.83,
       "trial": 1
     },
     {
@@ -1929,17 +2153,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.56,
+          "lockWaitMs": 0.49,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 313.98,
+          "lockWaitMs": 328.84,
           "attempts": 1
         }
       ],
@@ -1950,7 +2178,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 340.54,
+      "totalMs": 380.23,
       "trial": 2
     },
     {
@@ -1963,17 +2191,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.55,
+          "lockWaitMs": 0.87,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 317.03,
+          "lockWaitMs": 330.66,
           "attempts": 1
         }
       ],
@@ -1984,7 +2216,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 341.65,
+      "totalMs": 379.88,
       "trial": 3
     },
     {
@@ -1997,17 +2229,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.66,
+          "lockWaitMs": 1.45,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 313.42,
+          "lockWaitMs": 322.5,
           "attempts": 1
         }
       ],
@@ -2018,7 +2254,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 340.06,
+      "totalMs": 380.05,
       "trial": 4
     },
     {
@@ -2031,17 +2267,21 @@
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 1100,
           "sawBefore": 100,
-          "lockWaitMs": 0.54,
+          "lockWaitMs": 0.92,
           "attempts": 1
         },
         {
           "servedBy": "odd",
           "writeNode": "odd",
+          "replication": "applied",
+          "replicatedTo": "central",
           "value": 2100,
           "sawBefore": 1100,
-          "lockWaitMs": 312.36,
+          "lockWaitMs": 323.24,
           "attempts": 1
         }
       ],
@@ -2052,7 +2292,7 @@
       "serialized": true,
       "lostUpdate": false,
       "converged": true,
-      "totalMs": 338.96,
+      "totalMs": 367.69,
       "trial": 5
     }
   ],
@@ -2088,7 +2328,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 20.28,
+      "totalMs": 74.71,
       "trial": 1
     },
     {
@@ -2122,7 +2362,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.28,
+      "totalMs": 66.23,
       "trial": 2
     },
     {
@@ -2156,7 +2396,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.56,
+      "totalMs": 40.12,
       "trial": 3
     },
     {
@@ -2190,7 +2430,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.12,
+      "totalMs": 46.28,
       "trial": 4
     },
     {
@@ -2224,7 +2464,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.22,
+      "totalMs": 48.98,
       "trial": 5
     },
     {
@@ -2258,7 +2498,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.65,
+      "totalMs": 76.6,
       "trial": 1
     },
     {
@@ -2292,7 +2532,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.33,
+      "totalMs": 50.52,
       "trial": 2
     },
     {
@@ -2326,7 +2566,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.54,
+      "totalMs": 46.57,
       "trial": 3
     },
     {
@@ -2360,7 +2600,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.04,
+      "totalMs": 29,
       "trial": 4
     },
     {
@@ -2394,7 +2634,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.34,
+      "totalMs": 44.32,
       "trial": 5
     },
     {
@@ -2428,7 +2668,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 21.39,
+      "totalMs": 54.72,
       "trial": 1
     },
     {
@@ -2462,7 +2702,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 16.72,
+      "totalMs": 31.6,
       "trial": 2
     },
     {
@@ -2496,7 +2736,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 16.76,
+      "totalMs": 36.38,
       "trial": 3
     },
     {
@@ -2530,7 +2770,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 21.46,
+      "totalMs": 26.38,
       "trial": 4
     },
     {
@@ -2564,7 +2804,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 18.53,
+      "totalMs": 41.06,
       "trial": 5
     },
     {
@@ -2598,7 +2838,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.78,
+      "totalMs": 38.85,
       "trial": 1
     },
     {
@@ -2632,7 +2872,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.98,
+      "totalMs": 42.43,
       "trial": 2
     },
     {
@@ -2666,7 +2906,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.06,
+      "totalMs": 77.14,
       "trial": 3
     },
     {
@@ -2700,7 +2940,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.9,
+      "totalMs": 28.22,
       "trial": 4
     },
     {
@@ -2734,7 +2974,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.84,
+      "totalMs": 38.1,
       "trial": 5
     },
     {
@@ -2768,7 +3008,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.26,
+      "totalMs": 31.4,
       "trial": 1
     },
     {
@@ -2802,7 +3042,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.26,
+      "totalMs": 31.99,
       "trial": 2
     },
     {
@@ -2836,7 +3076,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.29,
+      "totalMs": 37.04,
       "trial": 3
     },
     {
@@ -2870,7 +3110,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.83,
+      "totalMs": 41.62,
       "trial": 4
     },
     {
@@ -2904,7 +3144,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.03,
+      "totalMs": 67.91,
       "trial": 5
     },
     {
@@ -2938,7 +3178,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 17.5,
+      "totalMs": 56.25,
       "trial": 1
     },
     {
@@ -2972,7 +3212,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 16.35,
+      "totalMs": 50.92,
       "trial": 2
     },
     {
@@ -3006,7 +3246,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 17.31,
+      "totalMs": 40.09,
       "trial": 3
     },
     {
@@ -3040,7 +3280,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 15.22,
+      "totalMs": 25.36,
       "trial": 4
     },
     {
@@ -3074,7 +3314,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 17.39,
+      "totalMs": 33.72,
       "trial": 5
     },
     {
@@ -3108,7 +3348,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 19.01,
+      "totalMs": 54.93,
       "trial": 1
     },
     {
@@ -3142,7 +3382,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.91,
+      "totalMs": 40.94,
       "trial": 2
     },
     {
@@ -3176,7 +3416,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.66,
+      "totalMs": 50.76,
       "trial": 3
     },
     {
@@ -3210,7 +3450,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17,
+      "totalMs": 24.27,
       "trial": 4
     },
     {
@@ -3244,7 +3484,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.12,
+      "totalMs": 40.47,
       "trial": 5
     },
     {
@@ -3278,7 +3518,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.57,
+      "totalMs": 34.69,
       "trial": 1
     },
     {
@@ -3312,7 +3552,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.9,
+      "totalMs": 36.35,
       "trial": 2
     },
     {
@@ -3346,7 +3586,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.84,
+      "totalMs": 49.65,
       "trial": 3
     },
     {
@@ -3380,7 +3620,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.64,
+      "totalMs": 39.46,
       "trial": 4
     },
     {
@@ -3414,7 +3654,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.11,
+      "totalMs": 43.7,
       "trial": 5
     },
     {
@@ -3448,7 +3688,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 17.22,
+      "totalMs": 36.95,
       "trial": 1
     },
     {
@@ -3482,7 +3722,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 15.78,
+      "totalMs": 45.06,
       "trial": 2
     },
     {
@@ -3516,7 +3756,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 11.42,
+      "totalMs": 39.36,
       "trial": 3
     },
     {
@@ -3550,7 +3790,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 16.79,
+      "totalMs": 70.05,
       "trial": 4
     },
     {
@@ -3584,7 +3824,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": null,
-      "totalMs": 17.34,
+      "totalMs": 33.53,
       "trial": 5
     },
     {
@@ -3618,7 +3858,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.54,
+      "totalMs": 35.52,
       "trial": 1
     },
     {
@@ -3652,7 +3892,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.49,
+      "totalMs": 49.57,
       "trial": 2
     },
     {
@@ -3686,7 +3926,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.83,
+      "totalMs": 37.49,
       "trial": 3
     },
     {
@@ -3720,7 +3960,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.28,
+      "totalMs": 33.38,
       "trial": 4
     },
     {
@@ -3754,7 +3994,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.32,
+      "totalMs": 56.66,
       "trial": 5
     },
     {
@@ -3788,7 +4028,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.98,
+      "totalMs": 46.47,
       "trial": 1
     },
     {
@@ -3822,7 +4062,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 17.22,
+      "totalMs": 39.22,
       "trial": 2
     },
     {
@@ -3856,7 +4096,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 11.57,
+      "totalMs": 37.26,
       "trial": 3
     },
     {
@@ -3890,7 +4130,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 16.61,
+      "totalMs": 61.19,
       "trial": 4
     },
     {
@@ -3924,7 +4164,7 @@
       "lostUpdate": true,
       "aborted": [],
       "diverged": true,
-      "totalMs": 18.11,
+      "totalMs": 49.12,
       "trial": 5
     },
     {
@@ -3960,7 +4200,7 @@
         "ER_LOCK_DEADLOCK"
       ],
       "diverged": null,
-      "totalMs": 323.05,
+      "totalMs": 431.34,
       "trial": 1
     },
     {
@@ -3996,7 +4236,7 @@
         "ER_LOCK_DEADLOCK"
       ],
       "diverged": null,
-      "totalMs": 327.06,
+      "totalMs": 360.54,
       "trial": 2
     },
     {
@@ -4032,7 +4272,7 @@
         "ER_LOCK_DEADLOCK"
       ],
       "diverged": null,
-      "totalMs": 323.83,
+      "totalMs": 334.54,
       "trial": 3
     },
     {
@@ -4068,7 +4308,7 @@
         "ER_LOCK_DEADLOCK"
       ],
       "diverged": null,
-      "totalMs": 323.09,
+      "totalMs": 336.31,
       "trial": 4
     },
     {
@@ -4104,7 +4344,7 @@
         "ER_LOCK_DEADLOCK"
       ],
       "diverged": null,
-      "totalMs": 325.6,
+      "totalMs": 334.7,
       "trial": 5
     }
   ],
