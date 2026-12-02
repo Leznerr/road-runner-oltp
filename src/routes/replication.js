@@ -3,11 +3,7 @@
 const express = require('express');
 const { notImplemented } = require('../http/errors');
 
-/**
- * Read-only view of the replication attempts this app instance made (Role C).
- * The log lives in memory and resets when the process restarts; durable
- * missed-write tracking belongs to recovery (Role D).
- */
+/** In-memory log of this instance's replication attempts (resets on restart). */
 function createReplicationRouter({ config, replicationManager }) {
   const router = express.Router();
 

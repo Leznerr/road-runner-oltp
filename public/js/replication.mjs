@@ -28,8 +28,6 @@ function describeResult(event) {
   return event.divergedColumns?.length ? label + ', target newer in ' + event.divergedColumns.join(', ') : label;
 }
 
-// Shows the propagations this app instance performed, newest first, so a demo
-// can show both directions (central -> fragment and fragment -> central).
 export function setupReplication(view) {
   const button = view.querySelector('#refresh-replication');
   const rows = view.querySelector('#replication-rows');

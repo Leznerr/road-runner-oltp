@@ -6,11 +6,7 @@ const {
   parseOrderIdParam,
 } = require('../orders');
 
-/**
- * Read responses stay bare rows (the console's contract). Which copy answered is
- * reported in headers so tests and the demo can show it without the caller ever
- * choosing a node.
- */
+/** Bodies stay bare rows; the answering copy goes in headers. */
 function setReadHeaders(res, result) {
   res.set('Cache-Control', 'no-store');
   res.set('X-Read-Source', result.source);

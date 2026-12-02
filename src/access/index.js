@@ -11,24 +11,8 @@ const {
 } = require('../db');
 
 /**
- * Role C (with Role A) — transparent access to every order from any node.
- *
- * The caller never names a database. Each app instance holds pools to all three
- * databases and routes reads by the record's placement:
- *
- *   by id   Node 1 first, because it is the one copy that receives every
- *           acknowledged write (creates, orderNumber changes and fragment
- *           failovers all commit there). If Node 1 is unreachable, the row's
- *           parity fragment answers instead.
- *   search  Node 1 first. If Node 1 is unreachable, the same query runs on both
- *           fragments and the two sorted results are merged, which reconstructs
- *           Node 1 because the fragments are disjoint and complete. If a fragment
- *           is also down, the rows that are still reachable are returned and the
- *           missing fragment is reported.
- *
- * Every read runs in a short transaction at TX_ISOLATION_LEVEL, the level the
- * concurrency experiments selected. Only connectivity failures trigger a fallback;
- * any other error is a real failure and is rethrown.
+ * Role C: read routing. Node 1 first; if it is unreachable, the row's fragment
+ * (by id) or both fragments merged (search). Only connectivity errors fall back.
  */
 
 const ORDER_COLUMNS = Object.freeze(['id', 'orderNumber', 'userId', 'deliveryDate', 'deliveryRiderId']);
@@ -37,7 +21,6 @@ const FRAGMENTS = Object.freeze(['odd', 'even']);
 const NUMERIC_COLUMNS = new Set(['id', 'userId', 'deliveryRiderId']);
 const collator = new Intl.Collator('en', { sensitivity: 'base' });
 
-/** True when the node could not be reached, so another copy may answer. */
 function isUnreachable(err) {
   return (
     err instanceof DatabaseError &&
@@ -65,7 +48,6 @@ function escapeLike(value) {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
-/** Builds the WHERE clause shared by the central query and both fragment queries. */
 function buildFilter(query) {
   const clauses = [];
   const params = [];
@@ -93,8 +75,7 @@ function buildFilter(query) {
 }
 
 function orderByClause(sortBy, sortDir) {
-  // sortBy/sortDir are allowlisted by parseListOrdersQuery; id breaks ties so the
-  // central order and the merged fragment order are identical.
+  // id breaks ties so central and the merged fragments order rows identically.
   return sortBy === 'id'
     ? ` ORDER BY \`id\` ${sortDir}`
     : ` ORDER BY \`${sortBy}\` ${sortDir}, \`id\` ${sortDir}`;
@@ -133,13 +114,10 @@ function createReadRouter({ config, poolManager }) {
         return rows.map(toOrderRow);
       });
     } catch (err) {
-      // Normalizes errors raised before the transaction started (e.g. while
-      // acquiring the connection) so connectivity is classified consistently.
       throw sanitizeDatabaseError(err, nodeKey, {}, secrets);
     }
   }
 
-  /** Resolves to { order|null, source } or throws if no copy of the row is reachable. */
   async function getOrder(id) {
     validateOrderId(id);
     const { fragmentNode } = getRecordPlacement(id);
@@ -157,10 +135,6 @@ function createReadRouter({ config, poolManager }) {
     throw lastError;
   }
 
-  /**
-   * Resolves to { orders, source, missing } where source is 'central' or
-   * 'fragments' and missing lists fragments that could not be reached.
-   */
   async function listOrders(query) {
     const { where, params } = buildFilter(query);
     const order = orderByClause(query.sortBy, query.sortDir);
@@ -177,9 +151,8 @@ function createReadRouter({ config, poolManager }) {
       if (!isUnreachable(err)) throw err;
     }
 
-    // Node 1 is down: union of the two disjoint fragments. Each fragment returns
-    // its first offset+limit rows in the same order; merging them and skipping
-    // `offset` rows gives exactly the page Node 1 would have returned.
+    // Node 1 is down: the fragments are disjoint, so merging each one's first
+    // offset+limit rows and slicing gives the same page Node 1 would return.
     const window = offset + query.limit;
     const settled = await Promise.allSettled(
       FRAGMENTS.map((nodeKey) =>

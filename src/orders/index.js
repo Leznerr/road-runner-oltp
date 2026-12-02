@@ -244,11 +244,9 @@ function createOrderService({ config, poolManager, transactionCoordinator = null
   }
 
   return Object.freeze({
-    /** Resolves to { orders, source, missing } (see src/access). */
     async listOrders(query) {
       return reads.listOrders(query);
     },
-    /** Resolves to { order, source }; 404 when no reachable copy has the order. */
     async getOrderById({ id }) {
       const result = await reads.getOrder(id);
       if (!result.order) {

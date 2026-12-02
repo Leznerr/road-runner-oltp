@@ -10,35 +10,9 @@ const {
 } = require('../db');
 
 /**
- * Role C — two-way replication between Node 1 (central) and its fragments.
- *
- * Topology: every order has exactly two copies, Node 1 and its parity fragment
- * (odd ids on Node 2, even ids on Node 3). A write commits first on one copy (the
- * write node chosen by the transaction coordinator) and is then propagated to the
- * other copy by `replicateMutation`:
- *   - central -> fragment when the write committed on Node 1;
- *   - fragment -> central when the write committed on Node 2 or Node 3.
- *
- * Propagation is synchronous and eager with respect to the client: the coordinator
- * calls it after the local COMMIT and before it releases the global per-order lock,
- * so writes to the same order are propagated in the same order they committed and
- * no second writer can interleave between a commit and its propagation.
- *
- * Apply rules (all run in one local transaction on the target copy):
- *   insert  upsert the full row image (a retry of the same insert is a no-op).
- *   update  apply only the columns this write changed (column delta from the
- *           before/after images). Columns the write did not touch are left alone,
- *           so a stale source copy can never roll back a newer value on the target.
- *           If the target is missing the row, the full after image is inserted.
- *           If the target already holds the new values, nothing is written.
- *   delete  delete by id; deleting a row that is already gone is success.
- * Every rule is idempotent, so Role D can replay a logged mutation safely.
- *
- * Throwing means "not propagated": the coordinator keeps the source commit and
- * reports `replication.status = 'failed'` for recovery to replay.
- *
- * This module never takes `rr:*` global locks: it always runs inside the caller's
- * critical section (see docs/CONCURRENCY_DESIGN.md §4.2).
+ * Role C: two-way replication between Node 1 and its parity fragment.
+ * Runs inside B's global per-order lock (never takes rr:* locks itself); every
+ * apply rule is idempotent, and a throw means the change was not propagated.
  */
 
 const REPLICATION_ISOLATION_LEVEL = 'READ COMMITTED';
@@ -106,12 +80,10 @@ function sameValue(a, b) {
   return String(a) === String(b);
 }
 
-/** Columns whose value this write changed (before -> after). */
 function changedColumns(before, after) {
   return MUTABLE_COLUMNS.filter((c) => !sameValue(before[c], after[c]));
 }
 
-/** Columns where the target copy disagrees with the source's after image. */
 function differingColumns(targetRow, after) {
   return MUTABLE_COLUMNS.filter((c) => !sameValue(targetRow[c], after[c]));
 }
@@ -139,13 +111,7 @@ async function updateColumns(conn, id, columns, values) {
   ]);
 }
 
-/**
- * Applies one mutation to the target copy. Returns
- * { action, columns, divergedColumns } where action is 'inserted', 'updated',
- * 'deleted' or 'already-applied'. `divergedColumns` lists columns that still
- * differ after an update because the source wrote on an older copy of them
- * (the target keeps its newer value; recovery reconciles the source).
- */
+/** Applies one mutation to the target copy; returns { action, columns, divergedColumns }. */
 async function applyMutation(conn, id, mutation) {
   if (mutation.op === 'delete') {
     const [result] = await conn.execute('DELETE FROM Orders WHERE id = ?', [id]);
@@ -160,8 +126,7 @@ async function applyMutation(conn, id, mutation) {
     return { action: 'inserted', columns: [...MUTABLE_COLUMNS], divergedColumns: [] };
   }
 
-  // An insert carries a freshly allocated id: the full image is authoritative.
-  // An update only carries the columns it changed.
+  // Updates apply only the columns they changed, so a stale source cannot roll back newer values.
   const owned = mutation.op === 'insert' ? MUTABLE_COLUMNS : changedColumns(mutation.before, after);
   const pending = owned.filter((c) => !sameValue(current[c], after[c]));
 
@@ -235,8 +200,6 @@ function createReplicationManager({ config, poolManager }) {
       });
       return outcome;
     } catch (rawErr) {
-      // Once the target is known the failure is a database failure on that node;
-      // normalize it so its code and message are classified and redacted.
       const err = targetNode ? sanitizeDatabaseError(rawErr, targetNode, {}, secrets) : rawErr;
       record({
         at: new Date().toISOString(),
