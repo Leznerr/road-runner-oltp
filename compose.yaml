@@ -28,6 +28,7 @@ services:
     volumes:
       - roadrunner_node1_data:/var/lib/mysql
       - ./datasets/node1_orders.sql:/docker-entrypoint-initdb.d/01_seed.sql:ro
+      - ./sql/04_recovery_log.sql:/docker-entrypoint-initdb.d/02_recovery_log.sql:ro
 
   node2-odd:
     <<: *mysql-common
@@ -41,6 +42,7 @@ services:
     volumes:
       - roadrunner_node2_data:/var/lib/mysql
       - ./datasets/node2_orders_odd.sql:/docker-entrypoint-initdb.d/01_seed.sql:ro
+      - ./sql/04_recovery_log.sql:/docker-entrypoint-initdb.d/02_recovery_log.sql:ro
 
   node3-even:
     <<: *mysql-common
@@ -54,6 +56,7 @@ services:
     volumes:
       - roadrunner_node3_data:/var/lib/mysql
       - ./datasets/node3_orders_even.sql:/docker-entrypoint-initdb.d/01_seed.sql:ro
+      - ./sql/04_recovery_log.sql:/docker-entrypoint-initdb.d/02_recovery_log.sql:ro
 
 volumes:
   roadrunner_node1_data:
