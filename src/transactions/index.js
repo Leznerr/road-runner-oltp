@@ -5,6 +5,7 @@ const { performance } = require('node:perf_hooks');
 const { VALID_NODE_IDS, DEFAULT_TX_ISOLATION_LEVEL, BOUNDS } = require('../config/constants');
 const {
   DatabaseError,
+  ORDER_ID_MAX,
   getRecordPlacement,
   isConnectionTainted,
   normalizeIsolationLevel,
@@ -34,6 +35,12 @@ const { badRequest, conflict, notFound, serviceUnavailable } = require('../http/
  *     a missing row is success) so Role D can replay it safely.
  *   - Throwing means "not propagated"; the local commit stands and the response
  *     reports `replication.status = 'failed'`.
+ *
+ * Order identity rule (docs/CONCURRENCY_DESIGN.md §3.4): an order id, once
+ * handed out, is never handed out again. Node 1 keeps a persistent high-water
+ * mark (`OrderIdAllocator`) that only moves forward, so deleting the highest
+ * order cannot make its id reusable, and a delayed replication or recovery
+ * event keyed by id can only ever touch the order it was created for.
  */
 
 const LOCK_NODE = 'central';
@@ -52,6 +59,8 @@ const ORDER_COLUMNS = Object.freeze([
 const MUTABLE_COLUMNS = Object.freeze(ORDER_COLUMNS.filter((c) => c !== 'id'));
 const SELECT_COLUMNS = ORDER_COLUMNS.map((c) => `\`${c}\``).join(', ');
 const SAFE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
+const ID_ALLOCATOR_TABLE = 'OrderIdAllocator';
+const ID_ALLOCATOR_NAME = 'Orders';
 const REPLICATION_ACTIONS = new Set(['inserted', 'updated', 'deleted', 'already-applied']);
 
 /**
@@ -157,6 +166,49 @@ async function selectOrder(conn, id, { forUpdate = false } = {}) {
     [id]
   );
   return toOrderRow(rows[0]);
+}
+
+/**
+ * Allocates the next global order id inside the caller's central transaction.
+ * Must run under the `rr:alloc` global lock.
+ *
+ * The id is max(stored high-water mark, MAX(Orders.id) + 1), and the mark is
+ * advanced to id + 1 in the same transaction as the INSERT, so:
+ *   - ids never go backwards, even after the highest order is deleted;
+ *   - a rollback undoes the mark together with the row (no id is consumed);
+ *   - a mark seeded too low (or restored from an old backup) self-corrects.
+ *
+ * Returns `{ id }`, or `{ allocatorMissing: true }` when the allocator table/row
+ * has not been migrated, or `{ exhausted: true }` past the INT id space.
+ * Signals by return value because thrown errors are wrapped by the tx helpers.
+ */
+async function allocateNextOrderId(conn) {
+  let counterRows;
+  try {
+    [counterRows] = await conn.execute(
+      `SELECT nextId FROM ${ID_ALLOCATOR_TABLE} WHERE name = ? FOR UPDATE`,
+      [ID_ALLOCATOR_NAME]
+    );
+  } catch (err) {
+    if (err && err.code === 'ER_NO_SUCH_TABLE') {
+      return { allocatorMissing: true };
+    }
+    throw err;
+  }
+  if (!counterRows || counterRows.length === 0) {
+    return { allocatorMissing: true };
+  }
+  const [maxRows] = await conn.query('SELECT id FROM Orders ORDER BY id DESC LIMIT 1 FOR UPDATE');
+  const afterMax = maxRows.length > 0 ? Number(maxRows[0].id) + 1 : 1;
+  const id = Math.max(Number(counterRows[0].nextId), afterMax);
+  if (!Number.isSafeInteger(id) || id > ORDER_ID_MAX) {
+    return { exhausted: true };
+  }
+  await conn.execute(`UPDATE ${ID_ALLOCATOR_TABLE} SET nextId = ? WHERE name = ?`, [
+    id + 1,
+    ID_ALLOCATOR_NAME,
+  ]);
+  return { id };
 }
 
 /**
@@ -519,10 +571,11 @@ function createTransactionCoordinator({
         if (dupRows.length > 0) {
           return { conflict: true };
         }
-        const [maxRows] = await conn.query(
-          'SELECT id FROM Orders ORDER BY id DESC LIMIT 1 FOR UPDATE'
-        );
-        const id = maxRows.length > 0 ? Number(maxRows[0].id) + 1 : 1;
+        const allocation = await allocateNextOrderId(conn);
+        if (!allocation.id) {
+          return allocation;
+        }
+        const { id } = allocation;
         await conn.execute(
           `INSERT INTO Orders (${SELECT_COLUMNS}) VALUES (?, ?, ?, ?, ?)`,
           [id, fields.orderNumber, fields.userId, fields.deliveryDate, fields.deliveryRiderId]
@@ -537,6 +590,20 @@ function createTransactionCoordinator({
           module: 'transactions',
           nodeKey: tx.writeNode,
         });
+      }
+      if (tx.value.allocatorMissing) {
+        throw serviceUnavailable(
+          'The global order ID allocator is not initialized on Node 1; run npm run migrate:central',
+          { module: 'transactions', nodeKey: tx.writeNode },
+          'ID_ALLOCATOR_MISSING'
+        );
+      }
+      if (tx.value.exhausted) {
+        throw serviceUnavailable(
+          'The global order ID space is exhausted',
+          { module: 'transactions', nodeKey: tx.writeNode },
+          'ID_SPACE_EXHAUSTED'
+        );
       }
 
       const { after } = tx.value;
@@ -698,6 +765,8 @@ module.exports = {
   LOCK_NODE,
   MAX_ATTEMPTS,
   ORDER_COLUMNS,
+  ID_ALLOCATOR_TABLE,
+  ID_ALLOCATOR_NAME,
   resolveWriteNode,
   lockNamesFor,
   isRetryableLockConflict,

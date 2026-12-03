@@ -102,14 +102,43 @@ Why this design:
 
 1. Acquire `rr:alloc` and `rr:on:<hash>` on Node 1, in sorted order.
 2. In a Node 1 transaction:
-   - `SELECT id FROM Orders ORDER BY id DESC LIMIT 1 FOR UPDATE` → `newId = max + 1`.
-   - Check that `orderNumber` is not already present; if it is → **409 `CONFLICT`**.
+   - Check that `orderNumber` is not already present; if it is → **409 `CONFLICT`** (no id is consumed).
+   - `SELECT nextId FROM OrderIdAllocator WHERE name = 'Orders' FOR UPDATE` and `SELECT MAX(id)` → `newId = max(nextId, MAX(id) + 1)`.
+   - `UPDATE OrderIdAllocator SET nextId = newId + 1`.
    - `INSERT` the row.
-   - `COMMIT`.
+   - `COMMIT`. The mark and the row commit or roll back together.
 3. `replicateMutation(...)` copies the row to the fragment chosen by `newId % 2`.
 4. Release the locks.
 
-Creates write on **Node 1 (`central`)** rather than the local node because Node 1 has to be the durable authority for `MAX(id)` and `orderNumber`.
+#### Order identity rule: ids are never reused
+
+**An order id, once handed out, is never handed out again.** The earlier allocator used `MAX(id) + 1`. Deleting the order with the highest id made that id free again, so the next create received it (reproduced on `main@e39cbc6`: create 20001, delete it, next create = 20001). A delayed replication or recovery event for the deleted order, such as a late `delete` from a fragment or a replayed `update`, would then change a different, unrelated order.
+
+`OrderIdAllocator` (Node 1 only, [`sql/05_order_id_allocator.sql`](../sql/05_order_id_allocator.sql)) stores a high-water mark that only moves forward:
+
+| Property | Why it holds |
+|---|---|
+| Unique ids across app instances | `rr:alloc` (GET_LOCK on Node 1) serializes every allocator in every process; the `FOR UPDATE` row lock is a second guard inside InnoDB. |
+| No reuse after deleting the highest id | The mark is never derived from surviving rows alone; a delete never lowers it. |
+| Rollback / retry safe | The mark is advanced in the same InnoDB transaction as the `INSERT`. A rollback (including a retried deadlock) undoes both, so no id is half-used. `UNCERTAIN_COMMIT` is never retried (§5), so one create can't receive two ids. |
+| Self-correcting seed | `max(nextId, MAX(id) + 1)` handles a mark that was seeded too low or restored from an older backup. |
+| Odd/even placement fixed | Placement is `id % 2`, and an id always belongs to the same order, so its fragment never changes. |
+| Clear failure if unmigrated | A Node 1 without the table returns **503 `ID_ALLOCATOR_MISSING`** and writes nothing. Past the INT range: **503 `ID_SPACE_EXHAUSTED`**. |
+
+Why not `AUTO_INCREMENT`: `sql/01_schema.sql` and the seeds are fingerprinted and shared by all three nodes, and only Node 1 allocates. A separate central table leaves the canonical schema untouched and keeps the allocation logic our own.
+
+Gaps are allowed (a create whose commit is uncertain may leave an unused id). Ids are unique, not dense.
+
+**Contract for replication (Role C) and recovery (Role D):**
+
+1. Key every event by `id`. Because an id belongs to exactly one order forever, an event can only affect the order it was created for.
+2. `insert` may upsert by id.
+3. `delete` of a missing row is success (idempotent).
+4. Open item for Roles C/D: today `src/replication` and `src/recovery` re-insert the full after-image when an `update` finds no row (this repairs a copy that lost the row). Because ids are never reused, this can only restore the **same** order, never change a different one. But a delayed update that arrives after that order's delete would bring the deleted order back. Roles C/D decide whether to keep this (and disclose it) or skip updates for missing rows.
+
+Evidence: `tests/transactions.unit.test.js` ("order identity: …") and `tests/db.integration.test.js` ("integration (identity): …"); results in [`validation/id_identity_local.txt`](../validation/id_identity_local.txt).
+
+Creates write on **Node 1 (`central`)** rather than the local node because Node 1 has to be the durable authority for global id allocation and `orderNumber`.
 
 - Suppose a create committed on a fragment and its replication to Node 1 failed.
 - The next allocation would then read a stale `MAX(id)` and could hand out the same id again.

@@ -376,7 +376,7 @@ test('integration (concurrency): global 2PL lock serializes concurrent writers t
       deliveryRiderId: 1,
     });
     const { id } = created.order;
-    assert.equal(id, 20001, 'global ID allocation must continue from MAX(id) on central');
+    assert.ok(id > 20000, 'global ID allocation must continue above the seeded ids (never reuse)');
     assert.equal(created.meta.writeNode, 'central');
     assert.deepEqual(created.replication, { status: 'pending' });
 
@@ -442,6 +442,115 @@ test('integration (concurrency): global 2PL lock serializes concurrent writers t
   assert.equal(Number(rows[0].maxId), 20000);
   const [locks] = await manager.execute('central', "SELECT IS_USED_LOCK('rr:alloc') AS allocHolder");
   assert.equal(locks[0].allocHolder, null, 'no global lock may stay held after the test');
+});
+
+async function readAllocatorMark() {
+  const [rows] = await manager.execute('central', "SELECT nextId FROM OrderIdAllocator WHERE name = 'Orders'");
+  return Number(rows[0].nextId);
+}
+
+async function readCopy(nodeKey, id) {
+  const [rows] = await manager.execute(
+    nodeKey,
+    'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ?',
+    [id]
+  );
+  return rows[0] ? { ...rows[0], id: Number(rows[0].id) } : null;
+}
+
+test('integration (identity): ids are unique across app instances and never reused after deleting the highest', async () => {
+  const { createStandInReplicator } = require('../scripts/concurrency/replicator');
+  // Two pool managers + two coordinators = two independent app processes that only
+  // share Node 1 (GET_LOCK + the OrderIdAllocator row).
+  const otherManager = createPoolManager(config);
+  const replicatorA = createStandInReplicator({ poolManager: manager, lockTimeoutS: 5 });
+  const replicatorB = createStandInReplicator({ poolManager: otherManager, lockTimeoutS: 5 });
+  const appA = createTransactionCoordinator({ config, poolManager: manager, replicationManager: replicatorA });
+  const appB = createTransactionCoordinator({ config, poolManager: otherManager, replicationManager: replicatorB });
+  const tag = `${ITEST_PREFIX}ID-${process.pid}-`;
+  const fields = (n) => ({ orderNumber: `${tag}${n}`, userId: 42, deliveryDate: '2026-12-24', deliveryRiderId: 7 });
+  const evidence = [];
+
+  await removeCoordinatorFixtures();
+  try {
+    const markBefore = await readAllocatorMark();
+    evidence.push(`mark before: ${markBefore}`);
+
+    // 1. Concurrent creates from two separate apps -> unique, contiguous ids.
+    const results = await Promise.all(
+      Array.from({ length: 8 }, (_, i) => (i % 2 === 0 ? appA : appB).createOrder(fields(`C${i}`)))
+    );
+    const ids = results.map((r) => r.order.id).sort((a, b) => a - b);
+    evidence.push(`concurrent ids: ${ids.join(',')}`);
+    assert.equal(new Set(ids).size, 8, 'every concurrent create must get a distinct id');
+    assert.ok(ids[0] >= markBefore, 'ids come from the high-water mark');
+    for (const r of results) {
+      const { id } = r.order;
+      const fragment = id % 2 === 1 ? 'odd' : 'even';
+      const other = fragment === 'odd' ? 'even' : 'odd';
+      assert.equal(r.placement.fragmentNode, fragment);
+      assert.deepEqual(await readCopy('central', id), { id, ...fields(r.order.orderNumber.slice(tag.length)) });
+      assert.deepEqual(await readCopy(fragment, id), await readCopy('central', id), 'fragment copy matches');
+      assert.equal(await readCopy(other, id), null, 'row must not appear on the wrong fragment');
+    }
+
+    // 2. Duplicate orderNumber (case-insensitive) from the other app -> 409, mark unchanged.
+    const markBeforeDup = await readAllocatorMark();
+    await assert.rejects(
+      appB.createOrder(fields('C0'.toLowerCase())),
+      (err) => err.status === 409 && err.code === 'CONFLICT'
+    );
+    assert.equal(await readAllocatorMark(), markBeforeDup);
+    evidence.push('duplicate orderNumber: 409 CONFLICT, mark unchanged');
+
+    // 3. Delete the highest id, then create again: the deleted id is never reissued.
+    const highest = ids.at(-1);
+    const deleted = await appA.deleteOrder(highest);
+    const staleDelete = { op: 'delete', id: highest, before: deleted.deleted, after: null, sourceNode: 'central' };
+    const reborn = await appB.createOrder(fields('AFTER-DELETE'));
+    evidence.push(`deleted highest ${highest}; next create got ${reborn.order.id}`);
+    assert.ok(reborn.order.id > highest, `expected > ${highest}, got ${reborn.order.id}`);
+
+    // 4. A delayed replication/recovery delete for the old order is replayed late.
+    await replicatorA.replicateMutation(staleDelete);
+    await replicatorA.replicateMutation({ ...staleDelete, sourceNode: deleted.placement.fragmentNode });
+    const rebornCopy = await readCopy('central', reborn.order.id);
+    assert.deepEqual(rebornCopy, { id: reborn.order.id, ...fields('AFTER-DELETE') });
+    assert.deepEqual(await readCopy(reborn.placement.fragmentNode, reborn.order.id), rebornCopy);
+    evidence.push(`stale delete for ${highest} replayed on both copies; order ${reborn.order.id} intact`);
+
+    // 5. A create that rolls back after allocating leaves the mark untouched.
+    const markBeforeRollback = await readAllocatorMark();
+    await assert.rejects(
+      appA.createOrder(fields('ROLLBACK'), {
+        hooks: {
+          afterWrite: async () => {
+            throw new Error('forced failure after INSERT');
+          },
+        },
+      })
+    );
+    assert.equal(await readAllocatorMark(), markBeforeRollback, 'rollback restores the mark');
+    const [rolledBack] = await manager.execute('central', 'SELECT COUNT(*) AS n FROM Orders WHERE orderNumber = ?', [
+      `${tag}ROLLBACK`,
+    ]);
+    assert.equal(Number(rolledBack[0].n), 0);
+    evidence.push(`forced rollback: mark stayed ${markBeforeRollback}, no row written`);
+
+    // 6. Retry after rollback succeeds with the id that was not consumed.
+    const retried = await appA.createOrder(fields('ROLLBACK'));
+    assert.equal(retried.order.id, markBeforeRollback);
+    evidence.push(`retry after rollback got ${retried.order.id}; mark now ${await readAllocatorMark()}`);
+  } finally {
+    await removeCoordinatorFixtures();
+    await otherManager.close();
+    console.log(`[identity evidence] ${evidence.join(' | ')}`);
+  }
+
+  const [rows] = await manager.execute('central', 'SELECT COUNT(*) AS total, MAX(id) AS maxId FROM Orders');
+  assert.equal(Number(rows[0].total), 20000);
+  assert.equal(Number(rows[0].maxId), 20000);
+  assert.ok((await readAllocatorMark()) > 20000, 'the mark stays above every id ever issued');
 });
 
 test('integration (pool): acquisition is bounded when every connection is busy, and the pool recovers', async () => {

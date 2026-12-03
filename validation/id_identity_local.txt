@@ -1,0 +1,133 @@
+Order identity validation (local Docker Compose) — never-reused order ids
+==========================================================================
+Rubric: R02, R04, R09, R10. Design: docs/CONCURRENCY_DESIGN.md §3.4 "Order identity rule".
+Branch: feat/order-id-identity (base main@e39cbc6). Run: 2026-12-03 (UTC).
+Environment: Node v24.21.0, MySQL 8.0.46 (3 local Compose nodes, 127.0.0.1:3311-3313).
+Redaction: no hostnames other than loopback, no credentials; output trimmed to relevant lines.
+Scope: LOCAL development evidence. Cloud Node 1 still needs `npm run migrate:central -- --allow-remote`
+(docs/CLOUD_RUNS.md precondition #6) before cloud runs.
+
+Identity rule
+-------------
+An order id, once handed out, is never handed out again. Node 1 keeps a forward-only
+high-water mark (OrderIdAllocator.nextId). newId = max(nextId, MAX(Orders.id) + 1), and the
+mark is advanced in the same InnoDB transaction as the INSERT, under the rr:alloc global lock.
+
+0. Control: the bug on main (old MAX(id)+1 allocator)
+-----------------------------------------------------
+Command: one-off script on a worktree of main@e39cbc6 (create, delete it, create again)
+Expected (bug): the deleted highest id is handed out again
+Actual:  [control main@e39cbc6] created 20001, deleted it, next create got 20001 -> ID REUSED
+Result:  BUG REPRODUCED (this is what the change fixes)
+
+1. Migration on an existing Node 1 volume, idempotent
+-----------------------------------------------------
+Command: npm run migrate:central   (run twice)
+Expected: run 1 creates the mark at MAX(id)+1; run 2 leaves it unchanged; both print MIGRATE_CENTRAL_OK
+Actual:
+  run 1: OrderIdAllocator.nextId before: (missing) | after: 20001 | MAX(Orders.id): 20000 | MIGRATE_CENTRAL_OK
+  run 2: OrderIdAllocator.nextId before: 20001     | after: 20001 | MAX(Orders.id): 20000 | MIGRATE_CENTRAL_OK
+Result: PASS
+
+2. Fresh Node 1 volume gets the allocator from compose init
+-----------------------------------------------------------
+Command: NODE1_PORT=3321 docker compose -p rrinitcheck up -d --wait node1-central; query; down -v
+         (throwaway project; the real volumes were not touched)
+Expected: nextId = 20001, MAX(id) = 20000
+Actual:   fresh volume: nextId=20001 MAX(id)=20000
+Result:   PASS
+
+3. Canonical datasets unaffected
+--------------------------------
+Command: npm run verify:nodes   (after migration, and again after all tests)
+Expected: ALL_THREE_NODES_VERIFIED (the allocator table is on Node 1 only and outside the Orders checks)
+Actual:   [OK] node1-central 20000 rows | [OK] node2-odd 10000 | [OK] node3-even 10000 |
+          0 overlapping IDs | 20,000/20,000 rows identical | ALL_THREE_NODES_VERIFIED
+Result:   PASS
+
+4. Live identity test (two separate app instances sharing only Node 1)
+----------------------------------------------------------------------
+Command: npm run test:integration
+Test:    "integration (identity): ids are unique across app instances and never reused after deleting the highest"
+Note:    the mark started at 20002 because the earlier 2PL integration test in the same run used 20001.
+
+  Check                                          Expected                          Actual
+  ---------------------------------------------  --------------------------------  ------------------------------------------
+  8 concurrent creates, 2 apps (4 each)          8 distinct ids from the mark      20002..20009, all distinct
+  Row values on central                          exactly the submitted fields      match (deepEqual per row)
+  Odd/even placement                             fragment = id % 2, copy matches;  match; absent from the other fragment
+                                                 absent on the wrong fragment
+  Duplicate orderNumber (case-insensitive),      409 CONFLICT, mark unchanged      409 CONFLICT, mark unchanged
+    other app
+  Delete highest (20009), then create            new id > 20009                    20010
+  Delayed delete for 20009 replayed late on      order 20010 unchanged on both     20010 intact on central and even
+    both copies (central and odd)                copies
+  Create forced to roll back after INSERT        mark unchanged, no row            mark stayed 20011, no row written
+  Retry of that create                           gets the unconsumed id 20011      20011; mark now 20012
+  Cleanup                                        Orders back to 20000 rows,        20000 rows, MAX(id)=20000,
+                                                 MAX(id)=20000, mark > 20000       mark 20012
+
+Raw line:
+  [identity evidence] mark before: 20002 | concurrent ids: 20002,20003,20004,20005,20006,20007,20008,20009 |
+  duplicate orderNumber: 409 CONFLICT, mark unchanged | deleted highest 20009; next create got 20010 |
+  stale delete for 20009 replayed on both copies; order 20010 intact | forced rollback: mark stayed 20011,
+  no row written | retry after rollback got 20011; mark now 20012
+Suite: tests 11, pass 11, fail 0
+Result: PASS
+
+5. Unit tests (in-memory three-node cluster)
+--------------------------------------------
+Command: npm test
+New tests ("order identity: ..."):
+  - deleting the highest id never lets the next create reuse it               PASS
+  - a delayed delete/update for a deleted order cannot touch the new order    PASS (with an update-only-if-present apply rule)
+  - a high-water mark seeded behind MAX(id) self-corrects                     PASS
+  - a rolled-back create consumes no id and leaves the mark unchanged         PASS
+  - a duplicate orderNumber is rejected before the mark moves                 PASS
+  - concurrent creates get unique ids on the right odd/even fragment          PASS
+  - an unmigrated Node 1 fails creates with 503 ID_ALLOCATOR_MISSING          PASS
+  - ids past the INT range fail with 503 ID_SPACE_EXHAUSTED                   PASS
+Suite: tests 79, pass 79, fail 0
+Result: PASS
+
+6. Regression: concurrency harness
+----------------------------------
+Command: npm run test:concurrency -- --case 1 --level RC
+Expected: completes, fixtures cleaned
+Actual:   3 runs (P1, P2, P3) done; "Cleaned up 6 fixture rows."
+          (Its regenerated case1_local.* reports were discarded to keep the committed all-level results.)
+Result:   PASS
+
+Post-merge re-run (after replication #11 and recovery #10 merged into main)
+--------------------------------------------------------------------------
+Migration file renumbered to sql/05_order_id_allocator.sql (main added sql/04_recovery_log.sql).
+Command: npm test
+Actual:  tests 103, pass 103, fail 0
+Command: npm run test:integration   (now includes tests/replication.integration.test.js)
+Actual:  tests 14, pass 14, fail 0
+  [identity evidence] mark before: 20018 | concurrent ids: 20018..20025 (8 distinct) |
+  duplicate orderNumber: 409 CONFLICT, mark unchanged | deleted highest 20025; next create got 20026 |
+  stale delete for 20025 replayed on both copies; order 20026 intact | forced rollback: mark stayed 20027,
+  no row written | retry after rollback got 20027; mark now 20028
+  (The mark started at 20018 because the earlier tests in the run, including replication's, used ids
+  up to 20017. Ids are never reissued, so it does not go back down.)
+Command: npm run verify:nodes
+Actual:  ALL_THREE_NODES_VERIFIED
+Result:  PASS
+
+Supported limits (disclosed, not waivers)
+-----------------------------------------
+- Ids are unique and increasing, not gap-free. A rollback consumes nothing, but a create whose commit
+  is UNCERTAIN may leave an unused id.
+- Allocation needs Node 1 (it is also the lock manager). When Node 1 is down, creates return 503, as before.
+- The identity guarantee covers id reuse: a delayed event can never change a different order.
+  Whether a delayed update may restore its own deleted order is the replication/recovery
+  apply rule (§3.4 contract item 4, open for Roles C #16 and D #15). Both modules currently re-insert
+  on update-of-missing-row. The tests above were run before replication/recovery merged into main,
+  using the harness stand-in replicator. They were re-run after the merge (see "Post-merge re-run").
+- This is local evidence. The cloud run must repeat checks 1, 3 and 4 against the deployed nodes.
+
+Review
+------
+Owner checks verified by: Max (owner)
+Evidence reviewed by:     ______ (another member)
