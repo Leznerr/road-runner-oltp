@@ -28,6 +28,7 @@ services:
     volumes:
       - roadrunner_node1_data:/var/lib/mysql
       - ./datasets/node1_orders.sql:/docker-entrypoint-initdb.d/01_seed.sql:ro
+      - ./sql/04_order_id_allocator.sql:/docker-entrypoint-initdb.d/02_id_allocator.sql:ro
 
   node2-odd:
     <<: *mysql-common

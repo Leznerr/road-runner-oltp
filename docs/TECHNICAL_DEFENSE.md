@@ -44,5 +44,5 @@
 
 ### 6. Downstream Team Usage & Remaining Decisions
 - **Downstream Usage:** Application and distributed-systems developers connect to `roadrunner_central`, `roadrunner_shard_odd`, and `roadrunner_shard_even` via `compose.yaml` locally, or import `datasets/node*.sql` onto the three CCS Cloud nodes once provisioned.
-- **Open Decisions:** Global ID allocation (`id` omits `AUTO_INCREMENT`) and distributed enforcement of global `orderNumber` uniqueness across concurrent multi-node writes must be finalized by the team before enabling distributed inserts.
+- **Decided — Global ID allocation and `orderNumber` uniqueness:** `id` still omits `AUTO_INCREMENT`. Creates allocate ids on Node 1 from a persistent, forward-only high-water mark (`OrderIdAllocator`, `sql/04_order_id_allocator.sql`) under the `rr:alloc` global lock, so an id is never reused, even after the highest order is deleted. `orderNumber` uniqueness is enforced on Node 1 under the `rr:on:<hash>` lock. See `docs/CONCURRENCY_DESIGN.md` §3.4.
 - **Pending Cloud Validation:** CCS Cloud server MySQL versions and configurations remain to be inspected and tested once provisioned.

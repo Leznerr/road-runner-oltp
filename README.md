@@ -69,6 +69,12 @@ The first start loads the seed data, which takes about a minute. The check ends 
 
 `npm run verify:nodes` checks the original seeded data. If you have added or deleted orders, run it after a reset (`docker compose down -v`). On Windows, the original `scripts/verify-nodes.ps1` still works and gives the same result.
 
+Node 1 also needs the global order ID allocator (`OrderIdAllocator`). Fresh volumes create it automatically; for volumes created before it existed, run once:
+```
+npm run migrate:central
+```
+It is idempotent and prints `MIGRATE_CENTRAL_OK`. Order ids are never reused, even after deleting the highest order (see `docs/CONCURRENCY_DESIGN.md` §3.4).
+
 ### 3. Build, test, and run the app
 ```
 npm run build:css

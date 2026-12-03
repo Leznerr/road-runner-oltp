@@ -17,7 +17,7 @@ const { HttpError, mapToHttpError } = require('../src/http/errors');
  * behaviour the coordinator uses. Every statement is recorded in `events`
  * so tests can assert ordering (lock -> tx -> commit -> replicate -> unlock).
  */
-function createFakeCluster({ rows = [], inject = {} } = {}) {
+function createFakeCluster({ rows = [], inject = {}, allocatorNextId } = {}) {
   const data = {
     central: new Map(),
     odd: new Map(),
@@ -27,6 +27,14 @@ function createFakeCluster({ rows = [], inject = {} } = {}) {
     data.central.set(row.id, { ...row });
     data[row.id % 2 === 1 ? 'odd' : 'even'].set(row.id, { ...row });
   }
+  // OrderIdAllocator exists on central only, seeded like sql/04 (MAX(id)+1) unless
+  // a test overrides it. `null` simulates a Node 1 that was never migrated.
+  const allocator = {
+    central:
+      allocatorNextId !== undefined
+        ? allocatorNextId
+        : rows.reduce((max, r) => Math.max(max, r.id), 0) + 1,
+  };
   const events = [];
   const heldLocks = new Set();
   const openConnections = { central: 0, odd: 0, even: 0 };
@@ -37,6 +45,7 @@ function createFakeCluster({ rows = [], inject = {} } = {}) {
     connSeq += 1;
     const connId = connSeq;
     let pending = null; // uncommitted copy of this node's rows
+    let pendingNextId; // uncommitted allocator value (central only)
     let open = true;
     openConnections[node] += 1;
     maxOpenConnections[node] = Math.max(maxOpenConnections[node], openConnections[node]);
@@ -92,6 +101,20 @@ function createFakeCluster({ rows = [], inject = {} } = {}) {
         );
         return [hit ? [{ id: hit.id }] : []];
       }
+      if (sql.startsWith('SELECT nextId FROM OrderIdAllocator')) {
+        events.push(`${node}:alloc:read`);
+        const current = pending ? pendingNextId : allocator[node];
+        if (node !== 'central' || current === null || current === undefined) {
+          throw dbError('ER_NO_SUCH_TABLE', "Table 'OrderIdAllocator' doesn't exist");
+        }
+        return [[{ nextId: current }]];
+      }
+      if (sql.startsWith('UPDATE OrderIdAllocator SET nextId')) {
+        fail('write', sql, params);
+        events.push(`${node}:alloc:set:${params[0]}`);
+        pendingNextId = params[0];
+        return [{ affectedRows: 1 }];
+      }
       if (sql.startsWith('SELECT id FROM Orders ORDER BY id DESC')) {
         const ids = [...table().keys()];
         return [ids.length ? [{ id: Math.max(...ids) }] : []];
@@ -135,16 +158,19 @@ function createFakeCluster({ rows = [], inject = {} } = {}) {
       async beginTransaction() {
         events.push(`${node}:begin`);
         pending = new Map([...data[node]].map(([k, v]) => [k, { ...v }]));
+        pendingNextId = allocator[node];
       },
       async commit() {
         fail('commit', 'COMMIT', []);
         events.push(`${node}:commit`);
         data[node] = pending;
+        if (pendingNextId !== undefined) allocator[node] = pendingNextId;
         pending = null;
       },
       async rollback() {
         events.push(`${node}:rollback`);
         pending = null;
+        pendingNextId = undefined;
       },
       release() {
         events.push(`${node}:release`);
@@ -170,7 +196,7 @@ function createFakeCluster({ rows = [], inject = {} } = {}) {
     secrets: () => ['unit-secret-pw'],
   };
 
-  return { poolManager, data, events, heldLocks, openConnections, maxOpenConnections };
+  return { poolManager, data, allocator, events, heldLocks, openConnections, maxOpenConnections };
 }
 
 function makeConfig(overrides = {}) {
@@ -572,6 +598,150 @@ test('createOrder: an empty table starts global IDs at 1', async () => {
     poolManager: cluster.poolManager,
   }).createOrder({ orderNumber: 'FIRST', userId: 1, deliveryDate: '2026-01-01', deliveryRiderId: 1 });
   assert.equal(result.order.id, 1);
+});
+
+const NEW_ORDER = Object.freeze({ userId: 3, deliveryDate: '2026-12-20', deliveryRiderId: 4 });
+
+/**
+ * Applies a replication/recovery mutation the way docs/CONCURRENCY_DESIGN.md §3.4
+ * requires of Roles C and D: keyed by id; insert upserts; update only touches an
+ * existing row (never resurrects); deleting a missing row is a no-op.
+ */
+function applyDelayedMutation(cluster, nodeKey, mutation) {
+  const table = cluster.data[nodeKey];
+  if (mutation.op === 'delete') {
+    table.delete(mutation.id);
+  } else if (mutation.op === 'update') {
+    if (table.has(mutation.id)) table.set(mutation.id, { ...mutation.after });
+  } else {
+    table.set(mutation.id, { ...mutation.after });
+  }
+}
+
+test('order identity: deleting the highest id never lets the next create reuse it', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7, ROW_8] });
+  const coordinator = createTransactionCoordinator({ config: makeConfig(), poolManager: cluster.poolManager });
+
+  const first = await coordinator.createOrder({ orderNumber: 'ID-A', ...NEW_ORDER });
+  assert.equal(first.order.id, 9);
+  await coordinator.deleteOrder(9);
+  assert.equal(cluster.data.central.has(9), false, 'id 9 was the highest and is now deleted');
+
+  const second = await coordinator.createOrder({ orderNumber: 'ID-B', ...NEW_ORDER });
+  assert.equal(second.order.id, 10, 'MAX(id)+1 would have reused 9; the high-water mark must not');
+  assert.equal(second.placement.fragmentNode, 'even');
+  assert.equal(cluster.allocator.central, 11);
+});
+
+test('order identity: a delayed delete/update for a deleted order cannot touch the new order', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7, ROW_8] });
+  const replication = makeReplication(cluster);
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+  });
+
+  await coordinator.createOrder({ orderNumber: 'OLD-9', ...NEW_ORDER });
+  await coordinator.updateOrder(9, { deliveryRiderId: 99 });
+  await coordinator.deleteOrder(9);
+  const fresh = await coordinator.createOrder({ orderNumber: 'NEW-10', ...NEW_ORDER });
+  const freshRow = { ...cluster.data.central.get(fresh.order.id) };
+
+  // Replay every captured event for the old order late, on both of its copies.
+  const staleEvents = replication.calls.map((c) => c.mutation).filter((m) => m.id === 9);
+  assert.deepEqual(staleEvents.map((m) => m.op), ['insert', 'update', 'delete']);
+  for (const nodeKey of ['central', 'odd']) {
+    for (const mutation of [staleEvents[2], staleEvents[1]]) {
+      applyDelayedMutation(cluster, nodeKey, mutation);
+    }
+  }
+
+  assert.notEqual(fresh.order.id, 9);
+  assert.deepEqual(cluster.data.central.get(fresh.order.id), freshRow, 'new order is untouched');
+  assert.equal(cluster.data.central.has(9), false, 'a late update must not resurrect the deleted order');
+});
+
+test('order identity: a high-water mark seeded behind MAX(id) self-corrects', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7, ROW_8], allocatorNextId: 3 });
+  const result = await createTransactionCoordinator({
+    config: makeConfig(),
+    poolManager: cluster.poolManager,
+  }).createOrder({ orderNumber: 'BEHIND', ...NEW_ORDER });
+  assert.equal(result.order.id, 9);
+  assert.equal(cluster.allocator.central, 10);
+});
+
+test('order identity: a rolled-back create consumes no id and leaves the mark unchanged', async () => {
+  let failInsert = true;
+  const cluster = createFakeCluster({
+    rows: [ROW_7, ROW_8],
+    inject: {
+      write: ({ sql }) =>
+        failInsert && sql.startsWith('INSERT INTO Orders') ? dbError('ER_DATA_TOO_LONG') : null,
+    },
+  });
+  const coordinator = createTransactionCoordinator({ config: makeConfig(), poolManager: cluster.poolManager });
+
+  await assert.rejects(coordinator.createOrder({ orderNumber: 'ROLLBACK', ...NEW_ORDER }));
+  assert.ok(cluster.events.includes('central:alloc:set:10'), 'the mark was advanced inside the tx');
+  assert.ok(cluster.events.includes('central:rollback'));
+  assert.equal(cluster.allocator.central, 9, 'rollback restores the mark with the row');
+  assert.equal(cluster.data.central.has(9), false);
+  assert.equal(cluster.heldLocks.size, 0);
+
+  failInsert = false;
+  const retried = await coordinator.createOrder({ orderNumber: 'ROLLBACK', ...NEW_ORDER });
+  assert.equal(retried.order.id, 9);
+});
+
+test('order identity: a duplicate orderNumber is rejected before the mark moves', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7, ROW_8] });
+  const coordinator = createTransactionCoordinator({ config: makeConfig(), poolManager: cluster.poolManager });
+  await assert.rejects(
+    coordinator.createOrder({ orderNumber: 'ORD-8', ...NEW_ORDER }),
+    (err) => err.status === 409 && err.code === 'CONFLICT'
+  );
+  assert.equal(cluster.events.some((e) => e.includes(':alloc:')), false);
+  assert.equal(cluster.allocator.central, 9);
+});
+
+test('order identity: concurrent creates get unique ids on the right odd/even fragment', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7, ROW_8] });
+  const coordinator = createTransactionCoordinator({ config: makeConfig(), poolManager: cluster.poolManager });
+  const results = await Promise.all(
+    Array.from({ length: 6 }, (_, i) => coordinator.createOrder({ orderNumber: `C-${i}`, ...NEW_ORDER }))
+  );
+  const ids = results.map((r) => r.order.id).sort((a, b) => a - b);
+  assert.deepEqual(ids, [9, 10, 11, 12, 13, 14]);
+  for (const r of results) {
+    assert.equal(r.placement.fragmentNode, r.order.id % 2 === 1 ? 'odd' : 'even');
+    assert.deepEqual(cluster.data.central.get(r.order.id), { id: r.order.id, ...r.order });
+  }
+});
+
+test('order identity: an unmigrated Node 1 fails creates with 503 ID_ALLOCATOR_MISSING, writing nothing', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7], allocatorNextId: null });
+  await assert.rejects(
+    createTransactionCoordinator({ config: makeConfig(), poolManager: cluster.poolManager }).createOrder({
+      orderNumber: 'NOPE',
+      ...NEW_ORDER,
+    }),
+    (err) => err.status === 503 && err.code === 'ID_ALLOCATOR_MISSING'
+  );
+  assert.equal(cluster.events.some((e) => e.includes(':insert:')), false);
+  assert.equal(cluster.heldLocks.size, 0);
+});
+
+test('order identity: ids past the INT range fail with 503 ID_SPACE_EXHAUSTED', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7], allocatorNextId: 2147483648 });
+  await assert.rejects(
+    createTransactionCoordinator({ config: makeConfig(), poolManager: cluster.poolManager }).createOrder({
+      orderNumber: 'FULL',
+      ...NEW_ORDER,
+    }),
+    (err) => err.status === 503 && err.code === 'ID_SPACE_EXHAUSTED'
+  );
 });
 
 test('updateOrder rejects an empty patch before acquiring any lock', async () => {
