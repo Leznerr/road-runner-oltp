@@ -249,7 +249,7 @@ test('console order editor builds safe write payloads, validates inputs, and che
   assert.match(explainFailure(new RequestFailure('NOT_IMPLEMENTED', 501), 'write').title, /unavailable/i);
 });
 
-test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 413, static CSS, and security headers', async () => {
+test('HTTP server & API contracts: routes, operational reports, validation 400, 404, 413, static CSS, and security headers', async () => {
   const poolManager = createTrackingPoolManager();
   const cfg = makeTestConfig({ NODE_ID: 'odd' });
   const runtime = await startServer({ config: cfg, poolManager, port: 0 });
@@ -259,30 +259,32 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
     assert.ok(runtime.address.port > 0);
     const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
 
-    // 1. The report placeholder keeps its 501 contract.
-    const provisionalRoutes = [['GET', '/api/reports']];
-
-    for (const [method, routePath, body] of provisionalRoutes) {
-      const res = await fetch(`${baseUrl}${routePath}`, {
-        method,
-        headers: body ? { 'Content-Type': 'application/json' } : undefined,
-        body,
-      });
-
-      assert.equal(res.status, 501, `${method} ${routePath} expected 501`);
-      assert.equal(res.headers.get('x-powered-by'), null);
-      assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
-      assert.equal(res.headers.get('x-frame-options'), 'DENY');
-      assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
-      assert.ok(res.headers.get('content-security-policy'));
-      assert.match(res.headers.get('content-type'), /^application\/json/);
-
-      const payload = await res.json();
-      assert.equal(payload.error.code, 'NOT_IMPLEMENTED');
-      assert.equal(payload.error.details.nodeId, 'odd');
-      const rawText = JSON.stringify(payload);
-      assert.equal(rawText.includes('http-unit-secret'), false);
-      assert.equal(rawText.includes('SELECT '), false);
+    // 1. Reports use a separate mock server so existing call-count assertions
+    // for the unreachable pool below remain meaningful.
+    const reportPool = createTrackingPoolManager();
+    reportPool.execute = async () => [[], []];
+    const reportRuntime = await startServer({ config: cfg, poolManager: reportPool, port: 0 });
+    try {
+      const reportBase = `http://${reportRuntime.address.address}:${reportRuntime.address.port}`;
+      for (const type of ['', 'summary', 'integrity', 'delivery']) {
+        const path = '/api/reports' + (type ? `?type=${type}` : '');
+        const res = await fetch(reportBase + path);
+        assert.equal(res.status, 200, path);
+        assert.equal(res.headers.get('x-powered-by'), null);
+        assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+        assert.equal(res.headers.get('x-frame-options'), 'DENY');
+        assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+        assert.ok(res.headers.get('content-security-policy'));
+        assert.match(res.headers.get('content-type'), /^text\/plain/);
+        const text = await res.text();
+        assert.ok(text.includes((type || 'summary').toUpperCase() + ' REPORT'));
+        assert.ok(text.includes('Serving application: odd'));
+        assert.ok(text.includes('Integrity status: MATCH OBSERVED'));
+        assert.equal(text.includes('http-unit-secret'), false);
+        assert.equal(text.includes('SELECT '), false);
+      }
+    } finally {
+      await reportRuntime.shutdown();
     }
 
     // 1b. Location transparency: ?node= query param is ignored by listOrders and page upper bound works
