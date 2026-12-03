@@ -103,7 +103,7 @@
 
         <section data-view="orders" data-section="Workspace" data-title="Orders" aria-labelledby="orders-heading" hidden>
           <header class="page-heading">
-            <div><h1 id="orders-heading" tabindex="-1">Orders</h1><p>Find orders by order number, customer, rider, or delivery date.</p></div>
+            <div><h1 id="orders-heading" tabindex="-1">Orders</h1><p>Browse all orders, or narrow them by order number, customer, rider, or delivery date.</p></div>
           </header>
           <form id="order-search" class="panel search-panel" novalidate aria-labelledby="order-filters-heading">
             <header class="panel-header"><h2 id="order-filters-heading">Search filters</h2></header>
@@ -128,11 +128,12 @@
                   <select id="sort-dir" name="sortDir"><option value="ASC">Ascending</option><option value="DESC">Descending</option></select>
                 </label>
                 <label class="field" for="order-limit">Rows per page
-                  <select id="order-limit" name="limit"><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
+                  <select id="order-limit" name="limit"><option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
                 </label>
               </div>
               <div class="button-group">
                 <button id="clear-filters" class="button" type="button">Clear Filters</button>
+                <button id="view-all-orders" class="button" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#orders"></use></svg> View All Orders</button>
                 <button id="search-orders" class="button primary-button" type="submit"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#search"></use></svg> Search Orders</button>
               </div>
             </div>
@@ -149,7 +150,7 @@
                 <tbody id="order-rows"></tbody>
               </table>
             </div>
-            <div id="order-status" class="state" role="status" aria-atomic="true"><strong>Ready to search</strong><p>Enter filters or search across all orders.</p></div>
+            <div id="order-status" class="state" role="status" aria-atomic="true"><strong>Loading all orders…</strong><p>Fetching the first page of every order.</p></div>
             <footer class="results-footer">
               <span id="page-status">No page loaded</span>
               <div class="button-group">

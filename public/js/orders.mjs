@@ -19,6 +19,10 @@ export function orderQuery(values, page) {
   return query;
 }
 
+export function hasFilters(query) {
+  return filters.some((key) => query.has(key));
+}
+
 function validId(value) {
   return Number.isInteger(value) && value >= 1 && value <= 2147483647;
 }
@@ -336,6 +340,7 @@ export function setupOrders(view) {
   const form = $('#order-search');
   const search = $('#search-orders');
   const clear = $('#clear-filters');
+  const viewAll = $('#view-all-orders');
   const status = $('#order-status');
   const validation = $('#order-validation');
   const rows = $('#order-rows');
@@ -468,7 +473,7 @@ export function setupOrders(view) {
   function ready() {
     submitted = undefined;
     resetResults();
-    showState(status, 'Ready to search', 'Enter filters or search across all orders.');
+    showState(status, 'No orders loaded', 'Choose View All Orders or enter filters.');
   }
 
   function loadPage(page) {
@@ -490,7 +495,8 @@ export function setupOrders(view) {
         column?.setAttribute('aria-sort', query.get('sortDir') === 'DESC' ? 'descending' : 'ascending');
         setPage('Page ' + page, page > 1, list.length === limit && page < 1000);
         if (list.length) {
-          showState(status, list.length + (list.length === 1 ? ' order on this page' : ' orders on this page'), '', 'success');
+          const count = list.length + (list.length === 1 ? ' order on this page' : ' orders on this page');
+          showState(status, hasFilters(query) ? count : 'Showing all orders · ' + count, '', 'success');
         } else if (page > 1) {
           showState(status, 'No orders on this page', 'Go back to the previous page.');
         } else {
@@ -533,13 +539,25 @@ export function setupOrders(view) {
       if (issue?.[0] !== invalidField.name) clearValidation();
     }
   });
-  clear.addEventListener('click', () => {
+  function clearFilterInputs() {
     for (const key of filters) form.elements[key].value = '';
     clearValidation();
     searchRequest.stop();
     closeDetail();
+  }
+
+  // Loads every order, keeping the chosen sort and rows per page.
+  function viewAllOrders() {
+    clearFilterInputs();
+    submitted = new FormData(form);
+    loadPage(1);
+  }
+
+  clear.addEventListener('click', () => {
+    clearFilterInputs();
     ready();
   });
+  viewAll.addEventListener('click', viewAllOrders);
 
   previous.addEventListener('click', () => {
     if (previous.getAttribute('aria-disabled') === 'false') loadPage(currentPage - 1);
@@ -551,9 +569,15 @@ export function setupOrders(view) {
   detailEdit.addEventListener('click', () => detailOrder && editor.setMode('edit', detailOrder));
   detailDelete.addEventListener('click', () => detailOrder && editor.setMode('delete', detailOrder));
 
-  return () => {
-    if (searchRequest.stop()) ready();
-    closeDetail();
-    editor.stop();
+  return {
+    // First visit (or after a cancelled load): show all orders instead of an empty table.
+    show() {
+      if (currentPage === undefined && !searchRequest.pending) viewAllOrders();
+    },
+    leave() {
+      if (searchRequest.stop()) ready();
+      closeDetail();
+      editor.stop();
+    },
   };
 }
