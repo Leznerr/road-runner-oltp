@@ -155,6 +155,24 @@ const replicationLabels = {
   failed: 'Failed (recovery will retry)',
 };
 
+// Explains the replication outcome, including writes queued behind earlier missed writes.
+function replicationText(replication) {
+  if (replication.status === 'pending' && replication.code === 'QUEUED_BEHIND_PENDING') {
+    return 'Queued behind earlier missed changes (recovery will apply them in order)';
+  }
+  return replicationLabels[replication.status] + (replication.code ? ' (' + replication.code + ')' : '');
+}
+
+// Status line under a successful write, in plain words.
+function writeOutcomeText(meta, replication) {
+  if (meta.coordination && meta.coordination.mode === 'degraded') {
+    return 'Node 1 (central) is unavailable: the change is saved on ' + meta.writeNode +
+      ' and will sync to Node 1 when it recovers.';
+  }
+  if (replication.status === 'applied') return 'Both copies are up to date.';
+  return 'The change is committed on ' + meta.writeNode + '; the other copy will catch up.';
+}
+
 function setupEditor(view) {
   const $ = (selector) => view.querySelector(selector);
   const form = $('#order-editor');
@@ -209,8 +227,12 @@ function setupEditor(view) {
       ['Isolation level', meta.isolationLevel],
       ['Lock wait', meta.lockWaitMs + ' ms'],
       ['Attempts', meta.attempts],
-      ['Replication', replicationLabels[replication.status] + (replication.code ? ' (' + replication.code + ')' : '')],
+      ['Replication', replicationText(replication)],
     ];
+    if (meta.coordination && Array.isArray(meta.coordination.lockNodes)) {
+      rows.splice(3, 0, ['Coordination', (meta.coordination.mode === 'degraded' ? 'Degraded (Node 1 down)' : 'Normal') +
+        ' · locks on ' + meta.coordination.lockNodes.join(' + ')]);
+    }
     result.replaceChildren(...rows.map(([label, value]) => {
       const item = document.createElement('div');
       const term = document.createElement('dt');
@@ -284,8 +306,8 @@ function setupEditor(view) {
         const written = readWriteResult(value);
         showResult(current, written);
         showState(status, target.done + ' (ID ' + written.order.id + ')',
-          written.replication.status === 'applied' ? 'Both copies are up to date.' : 'The change is committed on ' + written.meta.writeNode + '.',
-          written.replication.status === 'failed' ? 'warning' : 'success');
+          writeOutcomeText(written.meta, written.replication),
+          written.replication.status === 'applied' ? 'success' : 'warning');
         // Clear inputs that would repeat the same change if submitted again.
         if (current === 'add') for (const [key] of writeFields) form.elements[key].value = '';
         if (current === 'delete') {

@@ -44,3 +44,20 @@ With the app running on all three VMs:
 1. Stop the odd fragment's MySQL.
 2. In the odd node's console, edit an odd order. It should succeed, and the result shows **Write node: central** (fragment failover, `meta.failover: true`).
 3. Start the fragment again. Show that replication or recovery (C/D) brings its copy up to date.
+
+## 5. FR-1 / FR-2: Node 1 (central) outage with fragment writes
+
+Fragments keep accepting **updates and deletes** of orders they hold while Node 1 is down (degraded mode, `docs/CONCURRENCY_DESIGN.md` §3.8). Creates and `orderNumber` changes return 503 `CENTRAL_UNAVAILABLE` until Node 1 returns.
+
+**Before the run:** set `DB_CONNECT_TIMEOUT_MS` below `LOCK_TIMEOUT_S × 1000` (e.g. 3000 with the 5 s lock timeout) in the env file. Then a write notices a dead Node 1 within its lock budget and switches to degraded mode instead of timing out.
+
+**Scripted run (3 times, from a VM that reaches all three databases):**
+
+```
+export APP_ENV_FILE=.env.app
+npm run test:recovery:central -- --runs 3 --target cloud --allow-remote --outage manual
+```
+
+`--outage manual` prints when to **stop** Node 1's MySQL and when to **start** it again, and it waits until Node 1 is actually unreachable or reachable. Each run writes `validation/recovery/fr1_fr2_cloud_run<N>.txt`. A run passes only if every check passes: fragment commit, failed propagation reported, missed writes logged, concurrent writers serialized, create refused, healthy reads served, Node 1 behind before catch-up, both copies equal after catch-up (read directly), and 0 pending entries.
+
+**Console demo:** stop Node 1's MySQL and edit an odd order in the odd node's console. The result shows **Coordination: Degraded (Node 1 down) · locks on odd** and "saved on odd and will sync to Node 1 when it recovers". Start Node 1 again. Within one recovery interval (15 s), Node 1 shows the new values.

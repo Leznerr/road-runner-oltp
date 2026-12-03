@@ -38,6 +38,10 @@ function createFakeCluster() {
         status: 'pending', attempts: 0, created_at: new Date(Date.now() + n.seq) });
       return [{ insertId: n.seq }];
     }
+    if (s.startsWith('SELECT seq FROM RecoveryLog WHERE order_id')) {
+      const [orderId, target] = params;
+      return [n.log.filter((e) => e.order_id === orderId && e.target_node === target && e.status === 'pending').slice(0, 1)];
+    }
     if (s.startsWith('SELECT seq, op')) {
       const [target, limit] = params;
       return [n.log.filter((e) => e.target_node === target && e.status === 'pending').slice(0, limit)];
@@ -225,4 +229,54 @@ test('lazy CREATE TABLE statement is the real statement, not text from the heade
   const stmt = sql.slice(sql.search(/^CREATE TABLE/m));
   assert.match(stmt, /^CREATE TABLE IF NOT EXISTS `RecoveryLog` \(/);
   assert.doesNotMatch(stmt, /^--/m);
+});
+
+test('hasPendingFor: true only while the target still has a pending entry for that order', async () => {
+  const cluster = createFakeCluster();
+  const m = makeManager(cluster);
+  assert.equal(await m.hasPendingFor('central', 7), false);
+
+  // A degraded write of order 7 on the odd fragment is logged on odd for central.
+  await m.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'odd', targetNode: 'central' });
+  assert.equal(await m.hasPendingFor('central', 7), true);
+  assert.equal(await m.hasPendingFor('central', 9), false, 'other orders are not affected');
+  assert.equal(await m.hasPendingFor('odd', 7), false, 'other targets are not affected');
+
+  // Once replayed into central, the backlog is clear.
+  cluster.nodes.central.orders.set(7, row(7, 1));
+  await m.replayPendingOperations({ targetNode: 'central' });
+  assert.equal(await m.hasPendingFor('central', 7), false);
+  assert.equal(cluster.nodes.central.orders.get(7).deliveryRiderId, 2);
+});
+
+test('hasPendingFor: reads the order\'s other copy and Node 1, and throws when one is unreachable', async () => {
+  const cluster = createFakeCluster();
+  const m = makeManager(cluster);
+  // Central-to-fragment backlog lives on central's outbox.
+  await m.logMissedWrite({ op: 'update', id: 8, before: row(8, 1), after: row(8, 3), sourceNode: 'central', targetNode: 'even' });
+  assert.equal(await m.hasPendingFor('even', 8), true);
+  cluster.nodes.central.up = false;
+  await assert.rejects(m.hasPendingFor('even', 8), 'an unreadable outbox must not be reported as clear');
+  await assert.rejects(m.hasPendingFor('nowhere', 8), TypeError);
+});
+
+test('recordIfMissed: an explicit reason forces logging and is stored as given', async () => {
+  const cluster = createFakeCluster();
+  const m = makeManager(cluster);
+  const mutation = { op: 'update', id: 7, before: row(7, 1), after: row(7, 4), sourceNode: 'odd' };
+
+  const queued = await m.recordIfMissed({
+    mutation, failover: false, replication: { status: 'pending', code: 'QUEUED_BEHIND_PENDING' }, reason: 'queued_behind_pending',
+  });
+  assert.equal(queued.logged, true);
+  assert.equal(cluster.nodes.odd.log.at(-1).reason, 'queued_behind_pending');
+
+  const degraded = await m.recordIfMissed({
+    mutation, failover: false, replication: { status: 'failed' }, reason: 'central_unreachable_degraded',
+  });
+  assert.equal(degraded.targetNode, 'central');
+  assert.equal(cluster.nodes.odd.log.at(-1).reason, 'central_unreachable_degraded');
+
+  // Without a reason, an applied write is still not logged.
+  assert.equal(await m.recordIfMissed({ mutation, failover: false, replication: { status: 'applied' } }), null);
 });
