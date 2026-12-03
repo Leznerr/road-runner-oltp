@@ -15,7 +15,7 @@
  *      exact 2 indexes, baseline counts (20,000 / 10,000 / 10,000), uniqueness,
  *      zero NULLs, and odd/even parity;
  *   3. odd and even fragments are disjoint and reconstruct central byte for byte;
- *   4. optionally reports RecoveryLog and OrderIdAllocator migration status.
+ *   4. optionally requires RecoveryLog and a valid Central OrderIdAllocator.
  */
 
 const { parseArgs } = require('node:util');
@@ -142,18 +142,32 @@ async function inspectMigrations(poolManager, nodeKey) {
   );
   const found = new Set(tables.map((r) => r.TABLE_NAME));
   let allocatorNextId = null;
+  let maxOrderId = null;
   if (nodeKey === 'central' && found.has('OrderIdAllocator')) {
     const [rows] = await poolManager.execute(
       'central',
-      "SELECT nextId FROM OrderIdAllocator WHERE name = 'Orders'"
+      "SELECT nextId, (SELECT COALESCE(MAX(id), 0) FROM Orders) AS maxOrderId FROM OrderIdAllocator WHERE name = 'Orders'"
     );
-    allocatorNextId = rows[0] ? Number(rows[0].nextId) : null;
+    allocatorNextId = rows.length === 1 && rows[0].nextId != null ? Number(rows[0].nextId) : null;
+    maxOrderId = rows.length === 1 && rows[0].maxOrderId != null ? Number(rows[0].maxOrderId) : null;
   }
   return {
     recoveryLog: found.has('RecoveryLog'),
     orderIdAllocator: found.has('OrderIdAllocator'),
     allocatorNextId,
+    maxOrderId,
   };
+}
+
+function assertMigrationReady(nodeKey, migration) {
+  if (!migration.recoveryLog) fail(`RecoveryLog missing on ${nodeKey}; run the authorized migration first.`);
+  if (nodeKey === 'central') {
+    if (!migration.orderIdAllocator) fail('OrderIdAllocator missing on central; run the authorized migration first.');
+    if (!Number.isSafeInteger(migration.allocatorNextId) || !Number.isSafeInteger(migration.maxOrderId) ||
+        migration.allocatorNextId < 1 || migration.allocatorNextId <= migration.maxOrderId) {
+      fail('Central OrderIdAllocator has a missing or invalid Orders high-water mark.');
+    }
+  }
 }
 
 async function verifyCloudNodes({ allowRemote = false, checkMigrations = false } = {}) {
@@ -171,6 +185,7 @@ async function verifyCloudNodes({ allowRemote = false, checkMigrations = false }
       let migrationSuffix = '';
       if (checkMigrations) {
         const mig = await inspectMigrations(poolManager, node.key);
+        assertMigrationReady(node.key, mig);
         migrationSuffix = ` | RecoveryLog=${mig.recoveryLog ? 'PRESENT' : 'MISSING'}`;
         if (node.key === 'central') {
           migrationSuffix += `, OrderIdAllocator=${mig.orderIdAllocator ? `PRESENT(nextId=${mig.allocatorNextId})` : 'MISSING'}`;
@@ -186,6 +201,7 @@ async function verifyCloudNodes({ allowRemote = false, checkMigrations = false }
     console.log(
       `[OK] Cross-instance byte-exact reconstruction verified: ${total.toLocaleString('en-US')}/${total.toLocaleString('en-US')} rows identical`
     );
+    if (checkMigrations) console.log('REQUIRED_MIGRATIONS_PRESENT');
     console.log('ALL_THREE_NODES_VERIFIED');
     return total;
   } finally {
@@ -215,5 +231,6 @@ module.exports = {
   assertRemoteAuthorization,
   checkScopedGrants,
   inspectMigrations,
+  assertMigrationReady,
   verifyCloudNodes,
 };
