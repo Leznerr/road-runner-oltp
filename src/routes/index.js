@@ -10,6 +10,7 @@ const { createRecoveryManager } = require('../recovery');
 const { createHealthRouter } = require('./health');
 const { createOrdersRouter } = require('./orders');
 const { createReportsRouter } = require('./reports');
+const { createReplicationRouter } = require('./replication');
 
 /**
  * Wires application domain boundaries and mounts canonical HTTP routes.
@@ -45,6 +46,7 @@ function createRootRouter({ config, poolManager, services = {} }) {
   router.use(createHealthRouter({ healthService }));
   router.use('/api/orders', createOrdersRouter({ orderService }));
   router.use('/api/reports', createReportsRouter({ reportService }));
+  router.use('/api/replication', createReplicationRouter({ config, replicationManager }));
 
   return router;
 }

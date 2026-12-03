@@ -39,6 +39,8 @@ const PLACEMENTS = Object.freeze({
     { id: 'P1', label: 'writers served by central and fragment', writers: ['central', 'fragment'] },
     { id: 'P2', label: 'writers served by fragment and other fragment', writers: ['fragment', 'other'] },
     { id: 'P3', label: 'two writers served by fragment', writers: ['fragment', 'fragment'] },
+    { id: 'P4', label: 'update on fragment, then delete on central', writers: ['fragment', 'central'], ops: ['update', 'delete'] },
+    { id: 'P5', label: 'delete on fragment, then update on central', writers: ['fragment', 'central'], ops: ['delete', 'update'] },
   ],
 });
 
@@ -229,22 +231,75 @@ async function runReadsDuringWriteCase(ctx, level, placementSpec) {
 }
 
 /**
- * Case 3: two transactions served by different nodes update the same order.
- * The first writer holds its transaction open so the second must wait on the
- * global lock; the run checks serialization, lost updates, and convergence.
+ * Case 3: two transactions served by different nodes write the same order.
+ * W1 holds its transaction open so W2 must wait on the global lock. A placement
+ * may pair an update with a delete (`ops`); the default is two updates.
  */
+function expectedCase3(ops, initial, values) {
+  if (ops[0] === 'update' && ops[1] === 'update') {
+    return {
+      exists: true,
+      deliveryRiderId: values[1],
+      outcomes: ['committed', 'committed'],
+      text: `both commit in order; both copies hold deliveryRiderId ${values[1]}`,
+    };
+  }
+  if (ops[0] === 'update') {
+    return {
+      exists: false,
+      outcomes: ['committed', 'committed'],
+      text: `both commit in order; the delete sees ${values[0]}; the row is gone from both copies`,
+    };
+  }
+  return {
+    exists: false,
+    outcomes: ['committed', 'rejected'],
+    text: 'the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies',
+  };
+}
+
+function checkCopies(copies, expected) {
+  return Object.values(copies).every((row) =>
+    expected.exists ? row !== null && Number(row.deliveryRiderId) === expected.deliveryRiderId : row === null
+  );
+}
+
+function writeCall(ctx, op, id, value, opts) {
+  return op === 'delete'
+    ? ctx.coordinator.deleteOrder(id, opts)
+    : ctx.coordinator.updateOrder(id, { deliveryRiderId: value }, opts);
+}
+
+function describeWriter(spec, settled, op, value, placement) {
+  const r = settled.ok ? settled.value : null;
+  return {
+    op,
+    servedBy: resolveNode(spec, placement),
+    writeNode: r ? r.meta.writeNode : null,
+    outcome: settled.ok ? 'committed' : settled.code === 'NOT_FOUND' ? 'rejected' : 'failed',
+    code: settled.ok ? null : settled.code,
+    replication: r ? r.replication.status : null,
+    replicatedTo: r ? r.replication.targetNode || null : null,
+    value: op === 'delete' ? null : value,
+    sawBefore: r ? Number((r.before || r.deleted).deliveryRiderId) : null,
+    lockWaitMs: r ? r.meta.lockWaitMs : null,
+    attempts: r ? r.meta.attempts : null,
+  };
+}
+
 async function runConcurrentWritesCase(ctx, level, placementSpec) {
   const startedAt = performance.now();
   const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c3-${ctx.next()}`);
   const placement = getRecordPlacement(row.id);
-  const [firstRole, secondRole] = placementSpec.writers;
+  const ops = placementSpec.ops || ['update', 'update'];
   const values = [row.deliveryRiderId + 1000, row.deliveryRiderId + 2000];
+  const initialCopies = await readCopies(ctx.poolManager, placement);
   const written = deferred();
   const commitOrder = [];
 
-  const first = ctx.coordinator
-    .updateOrder(row.id, { deliveryRiderId: values[0] }, {
-      servingNode: resolveNode(firstRole, placement),
+  const first = settle(
+    writeCall(ctx, ops[0], row.id, values[0], {
+      servingNode: resolveNode(placementSpec.writers[0], placement),
       isolationLevel: level,
       hooks: {
         afterWrite: async () => {
@@ -253,41 +308,66 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
         },
       },
     })
-    .then((r) => {
-      commitOrder.push('W1');
-      return r;
-    });
+  ).then((r) => {
+    written.resolve();
+    commitOrder.push('W1');
+    return r;
+  });
   await written.promise;
-  const second = ctx.coordinator
-    .updateOrder(row.id, { deliveryRiderId: values[1] }, {
-      servingNode: resolveNode(secondRole, placement),
+  const second = settle(
+    writeCall(ctx, ops[1], row.id, values[1], {
+      servingNode: resolveNode(placementSpec.writers[1], placement),
       isolationLevel: level,
     })
-    .then((r) => {
-      commitOrder.push('W2');
-      return r;
-    });
+  ).then((r) => {
+    commitOrder.push('W2');
+    return r;
+  });
 
-  const [r1, r2] = await Promise.all([first, second]);
+  const settled = await Promise.all([first, second]);
+  const writers = settled.map((r, i) => describeWriter(placementSpec.writers[i], r, ops[i], values[i], placement));
   const copies = await readCopies(ctx.poolManager, placement);
+  const expected = expectedCase3(ops, row, values);
+  const finalCopies = Object.fromEntries(
+    Object.entries(copies).map(([node, r]) => [node, r ? Number(r.deliveryRiderId) : null])
+  );
+
+  // W2 must observe W1's committed effect: its value, or the row already deleted.
+  const serialized =
+    ops[0] === 'delete' ? writers[1].code === 'NOT_FOUND' : writers[1].outcome === 'committed' && writers[1].sawBefore === values[0];
+  const outcomesAsExpected = writers.every((w, i) => w.outcome === expected.outcomes[i]);
+  const replicationApplied = writers.every((w) => w.outcome !== 'committed' || w.replication === 'applied');
+  // An acknowledged change missing from the final state, or a deleted row that came back.
+  const lostUpdate = expected.exists
+    ? Object.values(finalCopies).some((v) => v !== null && v !== expected.deliveryRiderId) ||
+      (writers[1].outcome === 'committed' && finalCopies.central !== values[1])
+    : Object.values(finalCopies).some((v) => v !== null);
+  const correctCopies = checkCopies(copies, expected);
+
   return {
     case: 3,
     level,
     placement: placementSpec.id,
     placementLabel: placementSpec.label,
     orderId: row.id,
-    writers: [r1, r2].map((r, i) => ({
-      servedBy: resolveNode(placementSpec.writers[i], placement),
-      writeNode: r.meta.writeNode,
-      value: values[i],
-      sawBefore: r.before.deliveryRiderId,
-      lockWaitMs: r.meta.lockWaitMs,
-      attempts: r.meta.attempts,
-    })),
+    ops,
+    initial: {
+      deliveryRiderId: row.deliveryRiderId,
+      copies: Object.fromEntries(
+        Object.entries(initialCopies).map(([node, r]) => [node, r ? Number(r.deliveryRiderId) : null])
+      ),
+    },
+    writers,
     commitOrder,
-    serialized: r2.before.deliveryRiderId === values[0],
-    lostUpdate: copies.central.deliveryRiderId !== values[1],
-    converged: copiesConverged(copies),
+    expected: { exists: expected.exists, deliveryRiderId: expected.deliveryRiderId ?? null, text: expected.text },
+    finalCopies,
+    serialized,
+    lostUpdate,
+    copiesEqual: copiesConverged(copies),
+    converged: correctCopies,
+    outcomesAsExpected,
+    replicationApplied,
+    pass: serialized && !lostUpdate && correctCopies && outcomesAsExpected && replicationApplied,
     totalMs: elapsedMs(startedAt),
   };
 }
@@ -395,6 +475,8 @@ module.exports = {
   runReadsDuringWriteCase,
   runConcurrentWritesCase,
   runUncoordinatedWritesCase,
+  expectedCase3,
+  checkCopies,
   delay,
   elapsedMs,
 };

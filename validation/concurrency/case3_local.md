@@ -1,24 +1,32 @@
 # Case 3 — concurrent writers to the same order (local)
 
-Generated 2026-12-01T07:21:54.809Z from commit `f08ffdf` on MySQL central 8.0.46, odd 8.0.46, even 8.0.46.
-Replication during this run: **test stand-in (Role C replication not yet integrated)**. Lock timeout 5 s. Each placement × level was run **5** time(s); rates show how many trials showed the effect, timings are mean ± sd.
+Generated 2026-12-02T19:06:27.851Z from commit `588c897` on MySQL central 8.0.46, odd 8.0.46, even 8.0.46.
+Replication during this run: **Role C replication module**. Lock timeout 5 s. Each placement × level was run **5** time(s); rates show how many trials showed the effect, timings are mean ± sd.
 
 ## Runs (with the transaction coordinator)
 
-| Level | Run | Writers (served by → wrote) | Trials | Serialized | Lost update | Copies match | W2 lock wait (ms) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| READ UNCOMMITTED | P1 | central → central, odd → odd | 5 | 5/5 | 0/5 | 5/5 | 314.2 ± 1.0 |
-| READ UNCOMMITTED | P2 | odd → odd, even → central | 5 | 5/5 | 0/5 | 5/5 | 313.2 ± 2.3 |
-| READ UNCOMMITTED | P3 | odd → odd, odd → odd | 5 | 5/5 | 0/5 | 5/5 | 314.2 ± 1.5 |
-| READ COMMITTED | P1 | central → central, odd → odd | 5 | 5/5 | 0/5 | 5/5 | 313.0 ± 1.0 |
-| READ COMMITTED | P2 | odd → odd, even → central | 5 | 5/5 | 0/5 | 5/5 | 312.9 ± 3.0 |
-| READ COMMITTED | P3 | odd → odd, odd → odd | 5 | 5/5 | 0/5 | 5/5 | 312.5 ± 1.0 |
-| REPEATABLE READ | P1 | central → central, odd → odd | 5 | 5/5 | 0/5 | 5/5 | 313.2 ± 1.8 |
-| REPEATABLE READ | P2 | odd → odd, even → central | 5 | 5/5 | 0/5 | 5/5 | 312.1 ± 1.3 |
-| REPEATABLE READ | P3 | odd → odd, odd → odd | 5 | 5/5 | 0/5 | 5/5 | 312.3 ± 3.4 |
-| SERIALIZABLE | P1 | central → central, odd → odd | 5 | 5/5 | 0/5 | 5/5 | 314.3 ± 1.0 |
-| SERIALIZABLE | P2 | odd → odd, even → central | 5 | 5/5 | 0/5 | 5/5 | 316.4 ± 7.1 |
-| SERIALIZABLE | P3 | odd → odd, odd → odd | 5 | 5/5 | 0/5 | 5/5 | 313.8 ± 2.0 |
+| Level | Run | Writers (op: served by → wrote ⇒ replicated to) | Trials | Serialized | Lost update | Copies correct | W2 lock wait (ms) | Pass |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| READ UNCOMMITTED | P1 | update: central → central ⇒ odd, update: odd → odd ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 328.7 ± 8.8 | 5/5 |
+| READ UNCOMMITTED | P2 | update: odd → odd ⇒ central, update: even → central ⇒ odd | 5 | 5/5 | 0/5 | 5/5 | 323.6 ± 5.3 | 5/5 |
+| READ UNCOMMITTED | P3 | update: odd → odd ⇒ central, update: odd → odd ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 322.5 ± 5.9 | 5/5 |
+| READ UNCOMMITTED | P4 | update: odd → odd ⇒ central, delete: central → central ⇒ odd | 5 | 5/5 | 0/5 | 5/5 | 329.8 ± 3.4 | 5/5 |
+| READ UNCOMMITTED | P5 | delete: odd → odd ⇒ central, update: central → NOT_FOUND | 5 | 5/5 | 0/5 | 5/5 | — | 5/5 |
+| READ COMMITTED | P1 | update: central → central ⇒ odd, update: odd → odd ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 324.7 ± 3.9 | 5/5 |
+| READ COMMITTED | P2 | update: odd → odd ⇒ central, update: even → central ⇒ odd | 5 | 5/5 | 0/5 | 5/5 | 324.3 ± 5.4 | 5/5 |
+| READ COMMITTED | P3 | update: odd → odd ⇒ central, update: odd → odd ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 318.8 ± 4.4 | 5/5 |
+| READ COMMITTED | P4 | update: odd → odd ⇒ central, delete: central → central ⇒ odd | 5 | 5/5 | 0/5 | 5/5 | 324.9 ± 8.0 | 5/5 |
+| READ COMMITTED | P5 | delete: odd → odd ⇒ central, update: central → NOT_FOUND | 5 | 5/5 | 0/5 | 5/5 | — | 5/5 |
+| REPEATABLE READ | P1 | update: central → central ⇒ odd, update: odd → odd ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 320.9 ± 5.8 | 5/5 |
+| REPEATABLE READ | P2 | update: odd → odd ⇒ central, update: even → central ⇒ odd | 5 | 5/5 | 0/5 | 5/5 | 325.1 ± 6.7 | 5/5 |
+| REPEATABLE READ | P3 | update: odd → odd ⇒ central, update: odd → odd ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 327.2 ± 7.9 | 5/5 |
+| REPEATABLE READ | P4 | update: odd → odd ⇒ central, delete: central → central ⇒ odd | 5 | 5/5 | 0/5 | 5/5 | 322.7 ± 4.5 | 5/5 |
+| REPEATABLE READ | P5 | delete: odd → odd ⇒ central, update: central → NOT_FOUND | 5 | 5/5 | 0/5 | 5/5 | — | 5/5 |
+| SERIALIZABLE | P1 | update: central → central ⇒ odd, update: odd → odd ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 323.5 ± 6.6 | 5/5 |
+| SERIALIZABLE | P2 | update: odd → odd ⇒ central, update: even → central ⇒ odd | 5 | 5/5 | 0/5 | 5/5 | 327.7 ± 5.7 | 5/5 |
+| SERIALIZABLE | P3 | update: odd → odd ⇒ central, update: odd → odd ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 324.3 ± 6.1 | 5/5 |
+| SERIALIZABLE | P4 | update: odd → odd ⇒ central, delete: central → central ⇒ odd | 5 | 5/5 | 0/5 | 5/5 | 326.9 ± 7.1 | 5/5 |
+| SERIALIZABLE | P5 | delete: odd → odd ⇒ central, update: central → NOT_FOUND | 5 | 5/5 | 0/5 | 5/5 | — | 5/5 |
 
 ## Control group: the same writers without the coordinator
 

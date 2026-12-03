@@ -3,6 +3,7 @@ const unavailable = {
   detail: ['Order lookup unavailable', 'Individual order lookup is not implemented yet.'],
   reports: ['Report generation unavailable', 'Operational reports are not implemented yet.'],
   write: ['Order changes unavailable', 'Adding, editing, and deleting orders is not available on this node.'],
+  replication: ['Replication log unavailable', 'This node does not report replication activity.'],
   health: ['Database health unverified', 'This application does not provide live database checks.'],
 };
 
