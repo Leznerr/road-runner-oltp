@@ -183,7 +183,7 @@ async function runHarness(options) {
         for (let trial = 1; trial <= options.repeat; trial += 1) {
           const result = await runner(ctx, level, placement);
           runs.push({ ...result, trial });
-          if (options.baseline) {
+          if (options.baseline && !placement.ops) {
             baselineRuns.push({ ...(await runUncoordinatedWritesCase(ctx, level, placement)), trial });
           }
         }
@@ -216,6 +216,7 @@ async function runHarness(options) {
       repeat: options.repeat,
     });
     console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
+    if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
     if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
   } finally {
     const removed = await removeFixtures(poolManager);

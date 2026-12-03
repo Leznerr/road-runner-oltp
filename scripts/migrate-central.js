@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Applies sql/04_order_id_allocator.sql to Node 1 (central) only.
+ * Applies sql/05_order_id_allocator.sql to Node 1 (central) only.
  *
  *   npm run migrate:central                    # local Docker Compose Node 1
  *   npm run migrate:central -- --allow-remote  # cloud Node 1 (APP_ENV_FILE -> cloud env)
@@ -19,7 +19,7 @@ const { isLoopbackHost, loadConfig } = require('../src/config');
 const { createPoolManager } = require('../src/db');
 const { ID_ALLOCATOR_TABLE, ID_ALLOCATOR_NAME } = require('../src/transactions');
 
-const MIGRATION_FILE = path.resolve(__dirname, '..', 'sql', '04_order_id_allocator.sql');
+const MIGRATION_FILE = path.resolve(__dirname, '..', 'sql', '05_order_id_allocator.sql');
 const CENTRAL = 'central';
 
 /** Splits the migration into single statements (the pools disable multi-statements). */

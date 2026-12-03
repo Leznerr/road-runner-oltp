@@ -114,7 +114,7 @@ Why this design:
 
 **An order id, once handed out, is never handed out again.** The earlier allocator used `MAX(id) + 1`. Deleting the order with the highest id made that id free again, so the next create received it (reproduced on `main@e39cbc6`: create 20001, delete it, next create = 20001). A delayed replication or recovery event for the deleted order, such as a late `delete` from a fragment or a replayed `update`, would then change a different, unrelated order.
 
-`OrderIdAllocator` (Node 1 only, [`sql/04_order_id_allocator.sql`](../sql/04_order_id_allocator.sql)) stores a high-water mark that only moves forward:
+`OrderIdAllocator` (Node 1 only, [`sql/05_order_id_allocator.sql`](../sql/05_order_id_allocator.sql)) stores a high-water mark that only moves forward:
 
 | Property | Why it holds |
 |---|---|
@@ -133,8 +133,8 @@ Gaps are allowed (a create whose commit is uncertain may leave an unused id). Id
 
 1. Key every event by `id`. Because an id belongs to exactly one order forever, an event can only affect the order it was created for.
 2. `insert` may upsert by id.
-3. `update` changes an existing row only. If the row is missing, it must **not** insert it, or a delayed update would bring back a deleted order.
-4. `delete` of a missing row is success (idempotent).
+3. `delete` of a missing row is success (idempotent).
+4. Open item for Roles C/D: today `src/replication` and `src/recovery` re-insert the full after-image when an `update` finds no row (this repairs a copy that lost the row). Because ids are never reused, this can only restore the **same** order, never change a different one. But a delayed update that arrives after that order's delete would bring the deleted order back. Roles C/D decide whether to keep this (and disclose it) or skip updates for missing rows.
 
 Evidence: `tests/transactions.unit.test.js` ("order identity: …") and `tests/db.integration.test.js` ("integration (identity): …"); results in [`validation/id_identity_local.txt`](../validation/id_identity_local.txt).
 
@@ -277,6 +277,8 @@ replicationManager.replicateMutation({
 3. The apply must be **idempotent**: upsert by `id`, and treat a delete of a missing row as success. This lets D replay safely.
 4. Throwing means "not propagated". B keeps the commit and reports it, and D logs and replays the change.
 5. While C's module still reports `status: 'provisional'`, B skips the call and returns `replication: { status: 'pending' }`.
+
+> **Implemented (C, 2026-12-02).** `src/replication/index.js` meets all five points and also returns `action` (`inserted`, `updated`, `deleted`, `already-applied`), which B passes through. Updates are applied as a column delta so a stale source copy cannot roll back newer values. See [REPLICATION_DESIGN.md](REPLICATION_DESIGN.md).
 
 ### 4.3 Hooks for Role D (recovery)
 
@@ -453,13 +455,13 @@ The Orders page follows `DESIGN.md`:
 
 ## 8. Open questions for the team
 
-1. **C:** Do you agree to the write-local model with two-way replication and the `replicateMutation` contract in §4.2, especially the requirement to be idempotent and to run under B's lock?
+1. **C:** Do you agree to the write-local model with two-way replication and the `replicateMutation` contract in §4.2, especially the requirement to be idempotent and to run under B's lock? **Resolved: yes, implemented as specified ([REPLICATION_DESIGN.md](REPLICATION_DESIGN.md)).**
 2. **D:** When Node 1 is down, the lock manager and the ID allocator are unavailable. Options:
    - **(a)** Reject creates and writes that change `orderNumber`, but allow updates and deletes on fragments using a fallback lock on the fragment.
    - **(b)** Reject all writes until Node 1 recovers.
 
    Which one fits your recovery strategy?
-3. **A:** Will your read and search paths use `TX_ISOLATION_LEVEL` and `withTransactionOnManager`, so the isolation comparison covers the real read code?
+3. **A:** Will your read and search paths use `TX_ISOLATION_LEVEL` and `withTransactionOnManager`, so the isolation comparison covers the real read code? **Resolved: yes, the read router (`src/access`) does both.**
 4. **All:** Is the pool size sufficient? This is resolved in code. Each write holds one Node 1 connection, plus a second one briefly while replicating a fragment write. Waiting writers queue in memory, and lock sessions are capped at `DB_POOL_LIMIT / 2`, so writers can no longer exhaust the pool. A larger `DB_POOL_LIMIT` now raises the ceiling on concurrent writes rather than preventing deadlock (§3.6).
 
 ---

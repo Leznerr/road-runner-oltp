@@ -1,7 +1,8 @@
 'use strict';
 
 const { validateOrderId } = require('../db');
-const { badRequest, notImplemented } = require('../http/errors');
+const { createReadRouter } = require('../access');
+const { badRequest, notFound, notImplemented } = require('../http/errors');
 const { assertScalarQueryParams, readOptionalScalar } = require('../http/query');
 
 const ORDER_FIELDS = Object.freeze([
@@ -223,12 +224,14 @@ function parseOrderIdParam(rawId) {
  * Order service boundary.
  * Writes (create/update/delete) validate input and delegate to the Role B transaction
  * coordinator, which owns global locking, write-node selection, global ID allocation,
- * and orderNumber uniqueness. Reads remain provisional for Role A.
+ * and orderNumber uniqueness. Reads go through the read router (src/access), which
+ * picks a reachable copy so callers never name a database node.
  */
-function createOrderService({ config, poolManager, transactionCoordinator = null }) {
+function createOrderService({ config, poolManager, transactionCoordinator = null, readRouter = null }) {
   if (!config || !poolManager) {
     throw new TypeError('createOrderService requires config and poolManager');
   }
+  const reads = readRouter || createReadRouter({ config, poolManager });
 
   function requireCoordinator(endpoint) {
     if (!transactionCoordinator) {
@@ -241,17 +244,15 @@ function createOrderService({ config, poolManager, transactionCoordinator = null
   }
 
   return Object.freeze({
-    async listOrders() {
-      throw notImplemented('Order viewing and searching endpoint is not implemented yet', {
-        endpoint: 'GET /api/orders',
-        nodeId: config.nodeId,
-      });
+    async listOrders(query) {
+      return reads.listOrders(query);
     },
-    async getOrderById() {
-      throw notImplemented('Individual order lookup endpoint is not implemented yet', {
-        endpoint: 'GET /api/orders/:id',
-        nodeId: config.nodeId,
-      });
+    async getOrderById({ id }) {
+      const result = await reads.getOrder(id);
+      if (!result.order) {
+        throw notFound('Order was not found');
+      }
+      return result;
     },
     async createOrder(body) {
       const fields = parseCreateOrderBody(body);

@@ -80,7 +80,7 @@ Result: PASS
 Command: npm test
 New tests ("order identity: ..."):
   - deleting the highest id never lets the next create reuse it               PASS
-  - a delayed delete/update for a deleted order cannot touch the new order    PASS (also: no resurrection)
+  - a delayed delete/update for a deleted order cannot touch the new order    PASS (with an update-only-if-present apply rule)
   - a high-water mark seeded behind MAX(id) self-corrects                     PASS
   - a rolled-back create consumes no id and leaves the mark unchanged         PASS
   - a duplicate orderNumber is rejected before the mark moves                 PASS
@@ -98,14 +98,33 @@ Actual:   3 runs (P1, P2, P3) done; "Cleaned up 6 fixture rows."
           (Its regenerated case1_local.* reports were discarded to keep the committed all-level results.)
 Result:   PASS
 
+Post-merge re-run (after replication #11 and recovery #10 merged into main)
+--------------------------------------------------------------------------
+Migration file renumbered to sql/05_order_id_allocator.sql (main added sql/04_recovery_log.sql).
+Command: npm test
+Actual:  tests 103, pass 103, fail 0
+Command: npm run test:integration   (now includes tests/replication.integration.test.js)
+Actual:  tests 14, pass 14, fail 0
+  [identity evidence] mark before: 20018 | concurrent ids: 20018..20025 (8 distinct) |
+  duplicate orderNumber: 409 CONFLICT, mark unchanged | deleted highest 20025; next create got 20026 |
+  stale delete for 20025 replayed on both copies; order 20026 intact | forced rollback: mark stayed 20027,
+  no row written | retry after rollback got 20027; mark now 20028
+  (The mark started at 20018 because the earlier tests in the run, including replication's, used ids
+  up to 20017. Ids are never reissued, so it does not go back down.)
+Command: npm run verify:nodes
+Actual:  ALL_THREE_NODES_VERIFIED
+Result:  PASS
+
 Supported limits (disclosed, not waivers)
 -----------------------------------------
 - Ids are unique and increasing, not gap-free. A rollback consumes nothing, but a create whose commit
   is UNCERTAIN may leave an unused id.
 - Allocation needs Node 1 (it is also the lock manager). When Node 1 is down, creates return 503, as before.
-- The identity guarantee covers id reuse. Stopping a delayed update from resurrecting a deleted order
-  is part of the replication/recovery contract (§3.4 items 1-4), owned by Roles C (#16) and D (#15).
-  The integration test uses the harness stand-in replicator, which is not Role C's module.
+- The identity guarantee covers id reuse: a delayed event can never change a different order.
+  Whether a delayed update may restore its own deleted order is the replication/recovery
+  apply rule (§3.4 contract item 4, open for Roles C #16 and D #15). Both modules currently re-insert
+  on update-of-missing-row. The tests above were run before replication/recovery merged into main,
+  using the harness stand-in replicator. They were re-run after the merge (see "Post-merge re-run").
 - This is local evidence. The cloud run must repeat checks 1, 3 and 4 against the deployed nodes.
 
 Review

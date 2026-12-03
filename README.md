@@ -3,7 +3,7 @@
 **Road Runner** is a distributed order and delivery management system developed for **STADVDB MCO2 (Group 2)**.
 
 ### Current Implementation Status
-*Last updated: 2026-12-01.*
+*Last updated: 2026-12-02.*
 
 | Area | Owner | Status |
 |---|---|---|
@@ -12,9 +12,10 @@
 | Operations console: Overview, Orders, Reports, Node Status, Concurrency, Replication, Recovery | A / B | **Complete for the implemented features.** Node Status runs live health checks. The Orders page can add, edit and delete orders, and the Concurrency page shows the write protocol and a log of the writes made in the session. |
 | Add / edit / delete orders (`POST`/`PATCH`/`DELETE /api/orders`) | B | **Complete.** Writes work from any node. Node 1 allocates global IDs and enforces global `orderNumber` uniqueness. If a fragment database is unreachable, edits and deletes fail over to Node 1. |
 | Concurrency control: strict 2PL with Node 1 as the global lock manager | B | **Complete.** Per-order `GET_LOCK` locks are taken in a fixed order, deadlocks are retried only after a confirmed rollback, and a commit with an uncertain outcome is never retried. Writers queue in memory and lock sessions are capped, so concurrent writes cannot exhaust the Node 1 connection pool. Every wait for a pooled connection is time-limited (`DB_ACQUIRE_TIMEOUT_MS`). See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md). |
-| Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C | **Harness complete** (`npm run test:concurrency`). All three cases have been run locally with 5 trials each, plus a Case 3 control group without the coordinator ([summary](validation/concurrency/summary_local.md)). The graded runs on CCS Cloud are still pending. |
-| Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`), text reports | A | **Pending.** These routes return `501`. |
-| Two-way replication (`replicateMutation`) | C | **Pending.** Writes report `replication: "pending"` until it is connected. The contract is in [§4.2 of the design doc](docs/CONCURRENCY_DESIGN.md). |
+| Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C | **Harness complete** (`npm run test:concurrency`). All three cases have been run locally with 5 trials each **using Role C's replication module** (no stand-in), plus a Case 3 control group without the coordinator ([summary](validation/concurrency/summary_local.md)). The graded runs on CCS Cloud are still pending. |
+| Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`) | A / C | **Complete.** Reads work from any node through the read router (`src/access`): Node 1 first, then the fragments (merged for searches) when Node 1 is unreachable. The `X-Read-Source` header shows which copy answered. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md) §4. |
+| Text reports (`GET /api/reports`) | A | **Pending.** This route returns `501`. |
+| Two-way replication (`replicateMutation`) | C | **Complete.** Every committed insert, update and delete is applied to the other copy (central ↔ parity fragment) inside the writer's global lock, idempotently and as a column delta, so redeliveries are no-ops and a stale copy cannot roll back newer values. Writes report `replication: "applied"` or `"failed"`. The Replication page lists recent propagations. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md). |
 | Failure recovery and catch-up of missed writes | D | **Pending** |
 | Deploying the Express app to the three CCS Cloud VMs | All | **Pending** |
 
@@ -134,8 +135,9 @@ Errors always use `{ "error": { "code", "message", "details" } }`. Routes that a
 | Method | Endpoint | Responsibility | Inputs / notes | Status codes |
 |---|---|---|---|---|
 | `GET` | `/health` | Application and per-node database connectivity | Independent authenticated probes using the shared pools | `200`, `503` |
-| `GET` | `/api/orders` | List, search, sort and paginate `Orders` *(Role A, pending)* | Query: `page` (`1..1000`, default `1`), `limit` (`1..100`, default `25`), `sortBy` (canonical fields), `sortDir` (`ASC\|DESC`), `orderNumber`, `userId`, `deliveryRiderId`, `dateFrom`/`dateTo` (`YYYY-MM-DD`). Which node holds a row is hidden from the caller. | `400`, `501` *(planned `200`, `503`)* |
-| `GET` | `/api/orders/:id` | Retrieve one order by `id` *(Role A, pending)* | Path param `:id` (`1..2147483647`) | `400`, `501` *(planned `200`, `404`, `503`)* |
+| `GET` | `/api/orders` | List, search, sort and paginate `Orders` | Query: `page` (`1..1000`, default `1`), `limit` (`1..100`, default `25`), `sortBy` (canonical fields), `sortDir` (`ASC\|DESC`), `orderNumber` (prefix match), `userId`, `deliveryRiderId`, `dateFrom`/`dateTo` (`YYYY-MM-DD`). Returns a JSON array of orders. Which node holds a row is hidden from the caller; `X-Read-Source` reports the copy that answered and `X-Read-Missing` any fragment that could not be reached. | `200`, `400`, `503` |
+| `GET` | `/api/orders/:id` | Retrieve one order by `id` | Path param `:id` (`1..2147483647`). Reads Node 1, or the row's fragment if Node 1 is unreachable. | `200`, `400`, `404`, `503` |
+| `GET` | `/api/replication/events` | Recent propagations made by this app instance (in memory, newest first) | — | `200` |
 | `GET` | `/api/reports` | Operational `text/plain` reports *(Role A, pending)* | Query: `type` (`summary\|integrity\|delivery`, default `summary`) | `400`, `501` *(planned `200`, `503`)* |
 | `POST` | `/api/orders` | Create an order | JSON body with `orderNumber` (1–50 characters), `userId`, `deliveryRiderId` (positive integers) and `deliveryDate` (`YYYY-MM-DD`). `id` is assigned globally and rejected if sent. | `201`, `400`, `409`, `413`, `503` |
 | `PATCH` | `/api/orders/:id` | Update an order | JSON body with at least one of the four fields above | `200`, `400`, `404`, `409`, `413`, `503` |
@@ -144,7 +146,7 @@ Errors always use `{ "error": { "code", "message", "details" } }`. Routes that a
 **What a successful write returns:**
 - `order` (or `deleted`), and `placement`;
 - `meta`: `writeNode`, `isolationLevel`, `attempts`, `lockWaitMs`, `txMs`;
-- `replication.status`: `pending` until Role C's replication is connected, then `applied` or `failed`.
+- `replication`: `{ status: "applied", targetNode, action }` once the other copy holds the change (`action` is `inserted`, `updated`, `deleted` or `already-applied`), or `{ status: "failed", code }` when the commit stands but propagation failed and recovery must replay it.
 
 **Status `409`:**
 - `CONFLICT`: a duplicate `orderNumber`, or a lock conflict that still failed after the bounded retries.
@@ -210,7 +212,8 @@ Connect applications using the scoped non-root account `MYSQL_APP_USER` (default
   * [src/orders/](src/orders/): `createOrderService`, canonical `ORDER_FIELDS`, and request parsers (`parseCreateOrderBody`, `parseUpdateOrderPatch`). Writes are implemented; reads are pending (A).
   * [src/transactions/](src/transactions/): `createTransactionCoordinator`. Strict 2PL with Node 1 as the global lock manager, write-node selection (`resolveWriteNode`), global ID allocation, and bounded retries (B).
   * [src/reports/](src/reports/): provisional `createReportService` and `ALLOWED_REPORT_TYPES` (A).
-  * [src/replication/](src/replication/): provisional `createReplicationManager`, which must implement `replicateMutation` (C).
+  * [src/replication/](src/replication/): `createReplicationManager` with `replicateMutation` (two-way, idempotent, column-delta apply) and `recentEvents` (C).
+  * [src/access/](src/access/): `createReadRouter`, transparent reads by id and search with fragment fallback (C, with A).
   * [src/recovery/](src/recovery/): provisional `createRecoveryManager` (D).
 * **Tooling ([scripts/](scripts/)):**
   * `setup-env.js` (`npm run setup:env`);
@@ -254,6 +257,5 @@ See [docs/TECHNICAL_DEFENSE.md](docs/TECHNICAL_DEFENSE.md) for the complete data
 
   See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md) §3.
 - **Still open, tracked in §8 of the design doc:**
-  - replication conflict semantics and the `replicateMutation` implementation (C);
-  - write failover and durable recovery logs when Node 1 is down (D);
-  - whether reads use `TX_ISOLATION_LEVEL` (A).
+  - write failover and durable recovery logs when Node 1 is down (D).
+- **Resolved by C (2026-12-02):** replication semantics (see [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md)), and reads use `TX_ISOLATION_LEVEL`.

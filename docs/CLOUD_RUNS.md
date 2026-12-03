@@ -8,10 +8,10 @@ The local results in `validation/concurrency/*_local.*` are **development eviden
 |---|---|---|---|
 | 1 | The app is deployed and running on all three CCS Cloud VMs | A | `curl http://<vm>:<port>/health` on each VM returns `"status":"healthy"`, with `nodeId` `central`, `odd` and `even` respectively. |
 | 2 | Each VM's `.env.app` points at the three cloud databases | A | Remote peers use `DB_*_TLS_MODE=verify_identity`, DNS hostnames (not IP literals) and a readable `DB_*_SSL_CA` (see `.env.app.example`). |
-| 3 | Role C's replication is live | C | `src/replication` no longer reports `status: 'provisional'`. A write from the console shows replication **Applied**, not Pending. |
+| 3 | Role C's replication is live | C | `src/replication` reports `status: 'active'` (merged on `feat/replication`). A write from the console shows replication **Applied to the other copy**, not Pending. |
 | 4 | Fragments still reconstruct Node 1 | A | Same checks as `npm run verify:nodes`, run against the cloud databases (20,000 / 10,000 / 10,000 rows, 0 overlap). |
 | 5 | Pool size is large enough | — | `DB_POOL_LIMIT` ≥ 6 in the env file used for the runs. The harness refuses to start otherwise. |
-| 6 | Node 1 has the order ID allocator | B | `npm run migrate:central -- --allow-remote` (with `APP_ENV_FILE` pointing at the cloud env) prints `MIGRATE_CENTRAL_OK`. It is idempotent, so re-running is safe. If the app user lacks `CREATE` on Node 1, apply `sql/04_order_id_allocator.sql` to Node 1 as an admin instead. Without it, creates return 503 `ID_ALLOCATOR_MISSING`. |
+| 6 | Node 1 has the order ID allocator | B | `npm run migrate:central -- --allow-remote` (with `APP_ENV_FILE` pointing at the cloud env) prints `MIGRATE_CENTRAL_OK`. It is idempotent, so re-running is safe. If the app user lacks `CREATE` on Node 1, apply `sql/05_order_id_allocator.sql` to Node 1 as an admin instead. Without it, creates return 503 `ID_ALLOCATOR_MISSING`. |
 
 **If #3 is not met, stop.** The harness would fall back to its test stand-in replicator, which reproduces exactly the "local only" flaw the rubric penalizes. Every report states which replicator was used, on the line that begins "Replication during this run".
 

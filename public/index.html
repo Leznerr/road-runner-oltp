@@ -266,8 +266,28 @@
         </section>
 
         <section data-view="replication" data-section="Distributed system" data-title="Replication" aria-labelledby="replication-heading" hidden>
-          <header class="page-heading"><div><h1 id="replication-heading" tabindex="-1">Replication</h1><p>Propagation of order changes across database nodes.</p></div></header>
-          <div class="panel state" data-tone="unavailable"><strong>Replication is not implemented</strong><p>Replication progress will be available when change propagation is integrated.</p></div>
+          <header class="page-heading"><div><h1 id="replication-heading" tabindex="-1">Replication</h1><p>Propagation of order changes across database nodes.</p></div>
+            <button id="refresh-replication" class="button" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#refresh"></use></svg> Refresh</button>
+          </header>
+          <section class="panel protocol-panel" aria-labelledby="replication-protocol-heading">
+            <header class="panel-header"><h2 id="replication-protocol-heading">Replication protocol</h2></header>
+            <ol class="protocol-steps">
+              <li><strong>Commit.</strong> The write commits on one copy of the order: the central database or the fragment that holds it.</li>
+              <li><strong>Propagate.</strong> While the order's global lock is still held, the change is applied to the other copy. Central changes go to the fragment, and fragment changes go to the central database.</li>
+              <li><strong>Apply safely.</strong> Only the columns the write changed are applied. A change that is already present is skipped, so a repeated delivery has no effect.</li>
+              <li><strong>Report.</strong> A failed propagation leaves the commit in place and is reported for recovery.</li>
+            </ol>
+          </section>
+          <section class="panel results-panel" aria-labelledby="replication-log-heading">
+            <header class="panel-header"><h2 id="replication-log-heading">Recent propagations on this node</h2></header>
+            <div class="table-scroll" role="region" aria-label="Recent propagations on this node">
+              <table>
+                <thead><tr><th scope="col">Time</th><th scope="col">Change</th><th scope="col" class="numeric">Order ID</th><th scope="col">Direction</th><th scope="col">Result</th><th scope="col">Columns</th><th scope="col" class="numeric">Duration (ms)</th></tr></thead>
+                <tbody id="replication-rows"></tbody>
+              </table>
+            </div>
+            <div id="replication-status" class="state" role="status" aria-atomic="true"><strong>No propagations loaded</strong><p>Choose Refresh to load recent propagations.</p></div>
+          </section>
         </section>
 
         <section data-view="recovery" data-section="Distributed system" data-title="Recovery" aria-labelledby="recovery-heading" hidden>

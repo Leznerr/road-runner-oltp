@@ -61,6 +61,7 @@ const SELECT_COLUMNS = ORDER_COLUMNS.map((c) => `\`${c}\``).join(', ');
 const SAFE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
 const ID_ALLOCATOR_TABLE = 'OrderIdAllocator';
 const ID_ALLOCATOR_NAME = 'Orders';
+const REPLICATION_ACTIONS = new Set(['inserted', 'updated', 'deleted', 'already-applied']);
 
 /**
  * Chooses the node whose copy is written first (docs §3.2).
@@ -262,7 +263,12 @@ function createAdmissionGate(capacity) {
   });
 }
 
-function createTransactionCoordinator({ config, poolManager, replicationManager = null }) {
+function createTransactionCoordinator({
+  config,
+  poolManager,
+  replicationManager = null,
+  recoveryManager = null,
+}) {
   if (!config || !poolManager) {
     throw new TypeError('createTransactionCoordinator requires config and poolManager');
   }
@@ -510,7 +516,13 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
       const outcome = await replicationManager.replicateMutation(mutation);
       const targetNode =
         outcome && VALID_NODE_IDS.includes(outcome.targetNode) ? outcome.targetNode : undefined;
-      return Object.freeze(targetNode ? { status: 'applied', targetNode } : { status: 'applied' });
+      const action =
+        outcome && REPLICATION_ACTIONS.has(outcome.action) ? outcome.action : undefined;
+      return Object.freeze({
+        status: 'applied',
+        ...(targetNode ? { targetNode } : {}),
+        ...(action ? { action } : {}),
+      });
     } catch (err) {
       const code =
         err && typeof err.code === 'string' && SAFE_CODE_PATTERN.test(err.code)
@@ -518,6 +530,17 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
           : 'REPLICATION_FAILED';
       return Object.freeze({ status: 'failed', code });
     }
+  }
+
+  /**
+   * Role D hook: while the global locks are still held, log any copy this write
+   * left behind (fragment failover, or failed replication) for later replay.
+   */
+  async function recordMissedWrite(mutation, tx, replication) {
+    if (!recoveryManager || typeof recoveryManager.recordIfMissed !== 'function') {
+      return null;
+    }
+    return recoveryManager.recordIfMissed({ mutation, failover: tx.failover, replication });
   }
 
   function buildMeta(isolationLevel, lockWaitMs, tx) {
@@ -584,20 +607,23 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
       }
 
       const { after } = tx.value;
-      const replication = await replicate({
+      const mutation = {
         op: MUTATION_OP.create,
         id: after.id,
         before: null,
         after,
         sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
-      });
+      };
+      const replication = await replicate(mutation);
+      const recovery = await recordMissedWrite(mutation, tx, replication);
 
       return Object.freeze({
         order: after,
         placement: getRecordPlacement(after.id),
         meta: buildMeta(isolationLevel, lockWaitMs, tx),
         replication,
+        ...(recovery && { recovery }),
       });
     });
   }
@@ -648,14 +674,16 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
       }
 
       const { before, after } = tx.value;
-      const replication = await replicate({
+      const mutation = {
         op: MUTATION_OP.update,
         id,
         before,
         after,
         sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
-      });
+      };
+      const replication = await replicate(mutation);
+      const recovery = await recordMissedWrite(mutation, tx, replication);
 
       return Object.freeze({
         order: after,
@@ -663,6 +691,7 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
         placement,
         meta: buildMeta(isolationLevel, lockWaitMs, tx),
         replication,
+        ...(recovery && { recovery }),
       });
     });
   }
@@ -689,20 +718,23 @@ function createTransactionCoordinator({ config, poolManager, replicationManager 
       }
 
       const { before } = tx.value;
-      const replication = await replicate({
+      const mutation = {
         op: MUTATION_OP.delete,
         id,
         before,
         after: null,
         sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
-      });
+      };
+      const replication = await replicate(mutation);
+      const recovery = await recordMissedWrite(mutation, tx, replication);
 
       return Object.freeze({
         deleted: before,
         placement,
         meta: buildMeta(isolationLevel, lockWaitMs, tx),
         replication,
+        ...(recovery && { recovery }),
       });
     });
   }

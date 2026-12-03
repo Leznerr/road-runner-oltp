@@ -1,28 +1,453 @@
 'use strict';
 
-const { notImplemented } = require('../http/errors');
+const fs = require('node:fs');
+const path = require('node:path');
+const { VALID_NODE_IDS } = require('../config/constants');
+const {
+  getRecordPlacement,
+  validateOrderId,
+  withTransactionOnConnection,
+  withTransactionOnManager,
+} = require('../db');
+const { badRequest, serviceUnavailable } = require('../http/errors');
 
 /**
- * Provisional failure-recovery module boundary.
- * Leaves recovery logging, missed-write replay, and node catch-up strategies
- * unfinalized for the assigned recovery implementation.
+ * Role D — global failure recovery (store-and-forward redo log).
+ *
+ * Facilities:
+ *   - `RecoveryLog` outbox table on every node (sql/04_recovery_log.sql).
+ *   - logMissedWrite(): durably records a write that committed on its source node
+ *     but did not reach the other copy. Called by the transaction coordinator while
+ *     it still holds the global `rr:*` locks, so log order follows lock-grant order.
+ *   - replayPendingOperations(): restart/catch-up. Applies pending redo records to
+ *     a recovered target in log order, idempotently, under the same global
+ *     per-order lock that live writers use (strict 2PL on Node 1).
+ *
+ * Recovery algorithm (per target node T):
+ *   1. Probe T. If unreachable, stop; nothing changes.
+ *   2. Collect pending records for T from every reachable outbox; order them by
+ *      created_at, then outbox seq.
+ *   3. For each record: take GET_LOCK('rr:order:<id>') on Node 1, read T's row,
+ *      classify it (already applied / apply / stale), apply the after-image with an
+ *      idempotent upsert or delete, then mark the record applied.
+ *   4. On the first failure, record attempts/last_error and stop processing T so
+ *      later records never overtake an earlier one.
+ *
+ * Apply and mark-applied touch two databases and are not atomic. That is safe
+ * because apply is idempotent: a crash between them only re-applies the same
+ * after-image on the next run.
  */
-function createRecoveryManager({ config, poolManager }) {
+
+const TABLE = 'RecoveryLog';
+const SCHEMA_SQL = fs.readFileSync(
+  path.resolve(__dirname, '../../sql/04_recovery_log.sql'),
+  'utf8'
+);
+// Start at the statement itself (line-anchored), not at a mention inside the header comment.
+const CREATE_TABLE_SQL = SCHEMA_SQL.slice(SCHEMA_SQL.search(/^CREATE TABLE/m));
+const VALID_OPS = new Set(['insert', 'update', 'delete']);
+const ORDER_COLUMNS = Object.freeze([
+  'id',
+  'orderNumber',
+  'userId',
+  'deliveryDate',
+  'deliveryRiderId',
+]);
+const PROBE_TIMEOUT_MS = 2000;
+const DEFAULT_BATCH_LIMIT = 500;
+const DEFAULT_INTERVAL_MS = 15000;
+
+function toRow(raw) {
+  if (!raw) return null;
+  return {
+    id: Number(raw.id),
+    orderNumber: String(raw.orderNumber),
+    userId: Number(raw.userId),
+    deliveryDate: String(raw.deliveryDate).slice(0, 10),
+    deliveryRiderId: Number(raw.deliveryRiderId),
+  };
+}
+
+function parseJson(value) {
+  if (value === null || value === undefined) return null;
+  return typeof value === 'string' ? JSON.parse(value) : value;
+}
+
+function sameRow(a, b) {
+  const x = toRow(a);
+  const y = toRow(b);
+  if (!x || !y) return x === y;
+  return ORDER_COLUMNS.every((c) => x[c] === y[c]);
+}
+
+/**
+ * Decides what replay must do with one record, given the target's current row.
+ * Returns 'already_applied' | 'apply' | 'stale'.
+ */
+function classifyEntry(entry, current) {
+  if (entry.op === 'delete') {
+    return current ? 'apply' : 'already_applied';
+  }
+  if (current && sameRow(current, entry.after)) {
+    return 'already_applied';
+  }
+  if (entry.op === 'insert') {
+    return current ? 'stale' : 'apply';
+  }
+  // update: the target must still hold the before-image (or have lost the row,
+  // in which case the full after-image restores it).
+  if (!current || sameRow(current, entry.before)) {
+    return 'apply';
+  }
+  return 'stale';
+}
+
+function otherCopy(sourceNode, orderId) {
+  return sourceNode === 'central' ? getRecordPlacement(orderId).fragmentNode : 'central';
+}
+
+function createRecoveryManager({ config, poolManager, logger = console }) {
   if (!config || !poolManager) {
     throw new TypeError('createRecoveryManager requires config and poolManager');
   }
 
-  return Object.freeze({
-    status: 'provisional',
-    async replayPendingOperations() {
-      throw notImplemented('Failure recovery and catch-up protocol is not implemented yet', {
-        module: 'recovery',
-        nodeId: config.nodeId,
+  const settings = config.recovery || {};
+  const intervalMs = Number.isSafeInteger(settings.intervalMs) ? settings.intervalMs : DEFAULT_INTERVAL_MS;
+  const ensured = new Set();
+  const running = new Map();
+  let coordinator = null;
+  let timer = null;
+
+  function attachCoordinator(txCoordinator) {
+    if (!txCoordinator || typeof txCoordinator.withGlobalLocks !== 'function') {
+      throw new TypeError('attachCoordinator requires a coordinator exposing withGlobalLocks');
+    }
+    coordinator = txCoordinator;
+  }
+
+  async function ensureTable(nodeKey) {
+    if (ensured.has(nodeKey)) return;
+    await poolManager.query(nodeKey, CREATE_TABLE_SQL, [], { timeoutMs: PROBE_TIMEOUT_MS * 2 });
+    ensured.add(nodeKey);
+  }
+
+  async function isReachable(nodeKey) {
+    try {
+      await poolManager.query(nodeKey, 'SELECT 1 AS ok', [], { timeoutMs: PROBE_TIMEOUT_MS });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function validateEntry(entry) {
+    if (!entry || !VALID_OPS.has(entry.op)) {
+      throw new TypeError('logMissedWrite: op must be insert, update or delete');
+    }
+    validateOrderId(entry.id);
+    if (!VALID_NODE_IDS.includes(entry.sourceNode) || !VALID_NODE_IDS.includes(entry.targetNode)) {
+      throw new TypeError('logMissedWrite: invalid source or target node');
+    }
+    if (entry.sourceNode === entry.targetNode) {
+      throw new TypeError('logMissedWrite: source and target must differ');
+    }
+    if (entry.op !== 'delete' && !entry.after) {
+      throw new TypeError('logMissedWrite: insert/update needs an after-image');
+    }
+  }
+
+  /**
+   * Durably records one missed write. Stored on the source node's outbox, falling
+   * back to Node 1. Throws if neither accepts it, so a missed write is never lost
+   * silently.
+   */
+  async function logMissedWrite(entry) {
+    validateEntry(entry);
+    const candidates = [...new Set([entry.sourceNode, 'central'])].filter(
+      (n) => n !== entry.targetNode
+    );
+    const params = [
+      entry.op,
+      entry.id,
+      entry.before ? JSON.stringify(toRow(entry.before)) : null,
+      entry.after ? JSON.stringify(toRow(entry.after)) : null,
+      entry.sourceNode,
+      entry.targetNode,
+      String(entry.reason || 'replication_failed').slice(0, 64),
+    ];
+    let lastErr = null;
+    for (const logNode of candidates) {
+      try {
+        await ensureTable(logNode);
+        const [result] = await poolManager.execute(
+          logNode,
+          `INSERT INTO ${TABLE} (op, order_id, before_json, after_json, source_node, target_node, reason)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          params
+        );
+        return Object.freeze({ logged: true, logNode, seq: Number(result.insertId), targetNode: entry.targetNode });
+      } catch (err) {
+        lastErr = err;
+        logger.error(`[recovery] outbox insert on ${logNode} failed: ${err.code || ''} ${err.message}`);
+      }
+    }
+    throw serviceUnavailable(
+      'Missed write could not be recorded on any reachable node',
+      { module: 'recovery', nodeKey: entry.sourceNode },
+      lastErr && lastErr.code === 'DB_UNAVAILABLE' ? 'DB_UNAVAILABLE' : 'SERVICE_UNAVAILABLE'
+    );
+  }
+
+  /**
+   * Coordinator hook: decides whether a committed write left a copy behind and,
+   * if so, logs it. Never throws; the write already committed.
+   */
+  async function recordIfMissed({ mutation, failover, replication }) {
+    const failed = replication && replication.status === 'failed';
+    if (!failover && !failed) {
+      return null;
+    }
+    const targetNode = otherCopy(mutation.sourceNode, mutation.id);
+    try {
+      return await logMissedWrite({
+        ...mutation,
+        targetNode,
+        reason: failover ? 'fragment_unreachable_failover' : 'replication_failed',
       });
-    },
+    } catch (err) {
+      logger.error(`[recovery] could not log missed ${mutation.op} for order ${mutation.id}`);
+      return Object.freeze({ logged: false, targetNode, code: err.code || 'RECOVERY_LOG_FAILED' });
+    }
+  }
+
+  async function readPending(targetNode, limit) {
+    const entries = [];
+    const unreachable = [];
+    for (const logNode of VALID_NODE_IDS) {
+      if (logNode === targetNode) continue;
+      try {
+        await ensureTable(logNode);
+        const [rows] = await poolManager.query(
+          logNode,
+          `SELECT seq, op, order_id, before_json, after_json, source_node, target_node, created_at
+             FROM ${TABLE}
+            WHERE target_node = ? AND status = 'pending'
+            ORDER BY seq
+            LIMIT ?`,
+          [targetNode, limit]
+        );
+        for (const r of rows) {
+          entries.push({
+            logNode,
+            seq: Number(r.seq),
+            op: r.op,
+            id: Number(r.order_id),
+            before: parseJson(r.before_json),
+            after: parseJson(r.after_json),
+            sourceNode: r.source_node,
+            createdAt: new Date(r.created_at).getTime(),
+          });
+        }
+      } catch {
+        unreachable.push(logNode);
+      }
+    }
+    entries.sort((a, b) => a.createdAt - b.createdAt || a.logNode.localeCompare(b.logNode) || a.seq - b.seq);
+    return { entries, unreachable };
+  }
+
+  async function markEntry(entry, status, errMessage = null) {
+    if (status === 'failed') {
+      await poolManager.execute(
+        entry.logNode,
+        `UPDATE ${TABLE} SET attempts = attempts + 1, last_error = ? WHERE seq = ?`,
+        [String(errMessage || 'unknown').slice(0, 255), entry.seq]
+      );
+      return;
+    }
+    await poolManager.execute(
+      entry.logNode,
+      `UPDATE ${TABLE} SET status = ?, attempts = attempts + 1, applied_at = CURRENT_TIMESTAMP(3), last_error = NULL
+        WHERE seq = ? AND status = 'pending'`,
+      [status, entry.seq]
+    );
+  }
+
+  async function applyOne(conn, entry) {
+    const [rows] = await conn.execute(
+      'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ? FOR UPDATE',
+      [entry.id]
+    );
+    const current = toRow(rows[0]);
+    const verdict = classifyEntry(entry, current);
+    if (verdict !== 'apply') {
+      return verdict;
+    }
+    if (entry.op === 'delete') {
+      await conn.execute('DELETE FROM Orders WHERE id = ?', [entry.id]);
+      return 'applied';
+    }
+    const a = toRow(entry.after);
+    await conn.execute(
+      `INSERT INTO Orders (id, orderNumber, userId, deliveryDate, deliveryRiderId)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE orderNumber = VALUES(orderNumber), userId = VALUES(userId),
+         deliveryDate = VALUES(deliveryDate), deliveryRiderId = VALUES(deliveryRiderId)`,
+      [a.id, a.orderNumber, a.userId, a.deliveryDate, a.deliveryRiderId]
+    );
+    return 'applied';
+  }
+
+  async function replayEntry(targetNode, entry) {
+    const isolation = 'READ COMMITTED';
+    const work = (conn) => applyOne(conn, entry);
+    return coordinator.withGlobalLocks([`rr:order:${entry.id}`], async ({ lockSession }) => {
+      if (targetNode === 'central') {
+        // Reuse the lock session so replay holds one Node 1 connection, like a live write.
+        return withTransactionOnConnection(lockSession.connection, targetNode, isolation, work, {
+          onConnectionUnusable: lockSession.markUnusable,
+        });
+      }
+      return withTransactionOnManager(poolManager, targetNode, isolation, work);
+    });
+  }
+
+  async function replayTarget(targetNode, limit) {
+    const summary = {
+      targetNode,
+      status: 'completed',
+      applied: 0,
+      alreadyApplied: 0,
+      skippedStale: 0,
+      failed: 0,
+      remaining: 0,
+      unreachableLogs: [],
+      details: [],
+    };
+    if (!(await isReachable(targetNode))) {
+      return { ...summary, status: 'target_unavailable' };
+    }
+    if (targetNode !== 'central' && !(await isReachable('central'))) {
+      // Replay needs the Node 1 lock manager to serialize with live writers.
+      return { ...summary, status: 'lock_manager_unavailable' };
+    }
+    const { entries, unreachable } = await readPending(targetNode, limit);
+    summary.unreachableLogs = unreachable;
+
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i];
+      let outcome;
+      try {
+        outcome = await replayEntry(targetNode, entry);
+      } catch (err) {
+        summary.failed += 1;
+        summary.status = 'stopped_on_error';
+        summary.remaining = entries.length - i;
+        summary.details.push({ logNode: entry.logNode, seq: entry.seq, op: entry.op, id: entry.id, outcome: 'failed', code: err.code || 'ERROR' });
+        await markEntry(entry, 'failed', err.code || err.message).catch(() => {});
+        return summary;
+      }
+      const status = outcome === 'stale' ? 'skipped_stale' : 'applied';
+      await markEntry(entry, status);
+      if (outcome === 'applied') summary.applied += 1;
+      else if (outcome === 'already_applied') summary.alreadyApplied += 1;
+      else summary.skippedStale += 1;
+      summary.details.push({ logNode: entry.logNode, seq: entry.seq, op: entry.op, id: entry.id, outcome });
+    }
+    if (unreachable.length > 0) {
+      summary.status = 'partial_logs_unreachable';
+    }
+    return summary;
+  }
+
+  /**
+   * Replays pending missed writes for one target (or all targets when omitted).
+   * At most one replay per target runs at a time on this app instance.
+   */
+  async function replayPendingOperations({ targetNode, limit = DEFAULT_BATCH_LIMIT } = {}) {
+    if (!coordinator) {
+      throw serviceUnavailable('Recovery is not wired to the transaction coordinator', { module: 'recovery' });
+    }
+    if (targetNode !== undefined && !VALID_NODE_IDS.includes(targetNode)) {
+      throw badRequest('target must be one of central, odd, even', null, 'VALIDATION_ERROR');
+    }
+    const targets = targetNode ? [targetNode] : [...VALID_NODE_IDS];
+    const results = [];
+    for (const t of targets) {
+      if (running.has(t)) {
+        results.push(await running.get(t));
+        continue;
+      }
+      const run = replayTarget(t, limit).finally(() => running.delete(t));
+      running.set(t, run);
+      results.push(await run);
+    }
+    return Object.freeze({ startedBy: config.nodeId, results });
+  }
+
+  async function getStatus() {
+    const logs = [];
+    for (const logNode of VALID_NODE_IDS) {
+      try {
+        await ensureTable(logNode);
+        const [rows] = await poolManager.query(
+          logNode,
+          `SELECT target_node, status, COUNT(*) AS n FROM ${TABLE} GROUP BY target_node, status`,
+          []
+        );
+        logs.push({
+          logNode,
+          reachable: true,
+          counts: rows.map((r) => ({ targetNode: r.target_node, status: r.status, count: Number(r.n) })),
+        });
+      } catch {
+        logs.push({ logNode, reachable: false, counts: [] });
+      }
+    }
+    return Object.freeze({ servedBy: config.nodeId, logs });
+  }
+
+  /** Startup replay plus a periodic catch-up loop for recovered nodes. */
+  function start() {
+    if (timer || intervalMs <= 0) return;
+    const tick = () => {
+      replayPendingOperations()
+        .then(({ results }) => {
+          for (const r of results) {
+            if (r.applied || r.skippedStale || r.failed) {
+              logger.log(
+                `[recovery] ${r.targetNode}: applied=${r.applied} stale=${r.skippedStale} failed=${r.failed} status=${r.status}`
+              );
+            }
+          }
+        })
+        .catch((err) => logger.error(`[recovery] replay tick failed: ${err.message}`));
+    };
+    tick();
+    timer = setInterval(tick, intervalMs);
+    if (typeof timer.unref === 'function') timer.unref();
+  }
+
+  function stop() {
+    if (timer) clearInterval(timer);
+    timer = null;
+  }
+
+  return Object.freeze({
+    status: 'active',
+    attachCoordinator,
+    logMissedWrite,
+    recordIfMissed,
+    replayPendingOperations,
+    getStatus,
+    start,
+    stop,
   });
 }
 
 module.exports = {
   createRecoveryManager,
+  classifyEntry,
+  sameRow,
+  otherCopy,
 };
