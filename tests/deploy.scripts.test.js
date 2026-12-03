@@ -15,6 +15,7 @@ const {
 const {
   assertRemoteAuthorization,
   checkScopedGrants,
+  assertMigrationReady,
 } = require('../scripts/verify-cloud-nodes');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -146,4 +147,16 @@ test('deploy templates enforce least privilege, TLS verify_identity, and contain
   assert.match(envScript, /tls_mode = "verify_identity"/);
   assert.match(envScript, /stadvdb-s01-02-server/);
   assert.match(envScript, /chmod 0640/);
+});
+
+test('verify-cloud-nodes: migration gate rejects missing tables and invalid allocator high-water marks', () => {
+  const ready = { recoveryLog: true, orderIdAllocator: true, allocatorNextId: 20001, maxOrderId: 20000 };
+  assert.doesNotThrow(() => assertMigrationReady('central', ready));
+  assert.doesNotThrow(() => assertMigrationReady('odd', { recoveryLog: true }));
+  assert.throws(() => assertMigrationReady('even', { recoveryLog: false }), /RecoveryLog missing/);
+  assert.throws(() => assertMigrationReady('central', { ...ready, orderIdAllocator: false }), /OrderIdAllocator missing/);
+  for (const nextId of [null, 0, 20000, 20000.5, NaN]) {
+    assert.throws(() => assertMigrationReady('central', { ...ready, allocatorNextId: nextId }), /high-water mark/);
+  }
+  assert.throws(() => assertMigrationReady('central', { ...ready, maxOrderId: null }), /high-water mark/);
 });
