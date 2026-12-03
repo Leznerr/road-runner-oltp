@@ -59,7 +59,7 @@ function setupReports() {
   };
 }
 
-const leaveOrders = setupOrders(views.get('orders'));
+const orders = setupOrders(views.get('orders'));
 const leaveReports = setupReports();
 setupConcurrency(views.get('concurrency'));
 const health = setupHealth(views.get('node-status'));
@@ -82,7 +82,7 @@ function renderRoute(shouldFocus) {
   const route = !hash || hash === 'main-content' ? 'overview' : views.has(hash) ? hash : 'not-found';
   const view = views.get(route);
   if (route === active) return;
-  if (active === 'orders') leaveOrders();
+  if (active === 'orders') orders.leave();
   if (active === 'reports') leaveReports();
   if (active === 'node-status') health.stop();
   if (active === 'replication') replication.stop();
@@ -111,6 +111,7 @@ function renderRoute(shouldFocus) {
     view.querySelector('h1').focus({ preventScroll: true });
     window.scrollTo(0, 0);
   }
+  if (route === 'orders') orders.show();
   if (route === 'node-status') health.refresh();
   if (route === 'replication') replication.refresh();
   if (route === 'overview') mascots.resumeHero();

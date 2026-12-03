@@ -166,7 +166,7 @@ test('mascot motion accelerates, decelerates, and returns every joint to its res
 });
 
 test('console client sends only approved query keys and preserves transaction outcome priority', async () => {
-  const { orderQuery, readOrderList } = await import('../public/js/orders.mjs');
+  const { orderQuery, readOrderList, hasFilters } = await import('../public/js/orders.mjs');
   const { explainFailure, RequestFailure, readResponse } = await import('../public/js/api.mjs');
   const input = new URLSearchParams({ orderNumber: ' A&B ', userId: '17', dateFrom: '', sortBy: 'id', sortDir: 'ASC', limit: '25', node: 'odd' });
   const query = orderQuery(input, 2);
@@ -184,6 +184,10 @@ test('console client sends only approved query keys and preserves transaction ou
     return error instanceof RequestFailure && /uncertain/i.test(message.title) && !JSON.stringify(message).includes(raw);
   });
   await assert.rejects(readResponse(new Response('{bad', { headers: { 'Content-Type': 'application/json' } }), 'json'), { code: 'UNEXPECTED_RESPONSE' });
+  const allOrders = orderQuery(new URLSearchParams({ orderNumber: '', userId: ' ', sortBy: 'deliveryDate', sortDir: 'DESC', limit: '50' }), 1);
+  assert.deepEqual(Object.fromEntries(allOrders), { page: '1', sortBy: 'deliveryDate', sortDir: 'DESC', limit: '50' });
+  assert.equal(hasFilters(allOrders), false);
+  assert.equal(hasFilters(query), true);
   assert.deepEqual(readOrderList([]), []);
   assert.throws(() => readOrderList([{ id: 1 }]), { code: 'UNEXPECTED_RESPONSE' });
 });
@@ -293,6 +297,15 @@ test('HTTP server & API contracts: routes, operational reports, validation 400, 
       assert.equal('node' in parsed, false);
       assert.equal(parsed.page, 1000);
       assert.equal(parsed.limit, 25);
+    }
+
+    // 1b'. View All Orders: no filters is a valid list query with default paging.
+    {
+      const parsed = parseListOrdersQuery({});
+      assert.deepEqual({ ...parsed }, {
+        page: 1, limit: 25, sortBy: 'id', sortDir: 'ASC',
+        orderNumber: null, userId: null, deliveryRiderId: null, dateFrom: null, dateTo: null,
+      });
     }
 
     // 1c. Writes validate request bodies before touching any database.
