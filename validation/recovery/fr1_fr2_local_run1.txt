@@ -1,0 +1,64 @@
+# Recovery test FR-1 / FR-2 — Run 1 (LOCAL, Docker Compose; not cloud evidence)
+# Script: npm run test:recovery:central (scripts/recovery/central-outage.js) | commit 44e6890 | outage: docker compose stop/start node1-central (real failure)
+# FR-1: fragment writes while Node 1 is down; their propagation to Node 1 fails and is logged.
+# FR-2: Node 1 returns, missed writes are replayed; copies reconciled by direct reads.
+# Redaction: no hostnames or credentials are printed.
+# Result: PASS (10/10 checks)
+
+## Checks (expected vs actual)
+- [PASS] fragment-originated updates commit while central is down
+    expected: the write succeeds on the fragment, mode degraded
+    actual:   odd/odd/even, degraded/degraded/degraded
+- [PASS] propagation to central fails and is reported (no false success)
+    expected: replication failed or queued; never applied
+    actual:   failed/ECONNREFUSED, pending/QUEUED_BEHIND_PENDING, failed/ECONNREFUSED
+- [PASS] every missed write is logged for central
+    expected: recovery.logged = true, target central
+    actual:   true->central, true->central, true->central
+- [PASS] concurrent writers from two app instances are serialized on the fragment lock
+    expected: B waits >= 300 ms and sees A's rider 501
+    actual:   B waited 426.24 ms, B.before rider=501
+- [PASS] creates are refused with a clear response while central is down
+    expected: 503 CENTRAL_UNAVAILABLE
+    actual:   503 CENTRAL_UNAVAILABLE
+- [PASS] healthy data stays readable during the outage
+    expected: served from the fragments with the new values
+    actual:   odd from odd rider=501 user=502; even from even rider=601 user=100
+- [PASS] missed writes are durably recorded during the outage
+    expected: 3 pending entries targeting central on the fragment outboxes
+    actual:   3 pending: odd->central, odd->central, even->central
+- [PASS] central missed the writes (before catch-up)
+    expected: central still rider=10 user=100 on both orders
+    actual:   odd rider=10 user=100; even rider=10 user=100
+- [PASS] central caught up: both copies equal (read directly, not from replay summary)
+    expected: odd rider=501 user=502; even rider=601; central == fragment
+    actual:   odd central rider=501 user=502 / odd rider=501 user=502; even central rider=601 user=100 / even rider=601 user=100
+- [PASS] missed-write accounting: nothing left pending, every entry applied (not skipped)
+    expected: 0 pending; all entries for central applied
+    actual:   0 pending; applied,applied,applied
+
+## Trace
+== Run 1 (local, outage=docker) started 2026-12-03T07:37:45.039Z ==
+fixtures: odd order 20061, even order 20062 (both copies: rider=10 user=100)
+$ docker compose stop node1-central
+2026-12-03T07:37:48.241Z central is UNREACHABLE (after 1 ms)
+-- FR-1: fragment writes while central is down (2026-12-03T07:37:48.241Z)
+  A odd: writeNode=odd mode=degraded locks=odd lockWaitMs=0.96 replication=failed/ECONNREFUSED logged=true@odd
+  B odd: writeNode=odd mode=degraded locks=odd lockWaitMs=426.24 replication=pending/QUEUED_BEHIND_PENDING logged=true@odd
+  B even: writeNode=even mode=degraded locks=even lockWaitMs=2.18 replication=failed/ECONNREFUSED logged=true@even
+  [PASS] fragment-originated updates commit while central is down: expected the write succeeds on the fragment, mode degraded; actual odd/odd/even, degraded/degraded/degraded
+  [PASS] propagation to central fails and is reported (no false success): expected replication failed or queued; never applied; actual failed/ECONNREFUSED, pending/QUEUED_BEHIND_PENDING, failed/ECONNREFUSED
+  [PASS] every missed write is logged for central: expected recovery.logged = true, target central; actual true->central, true->central, true->central
+  [PASS] concurrent writers from two app instances are serialized on the fragment lock: expected B waits >= 300 ms and sees A's rider 501; actual B waited 426.24 ms, B.before rider=501
+  [PASS] creates are refused with a clear response while central is down: expected 503 CENTRAL_UNAVAILABLE; actual 503 CENTRAL_UNAVAILABLE
+  [PASS] healthy data stays readable during the outage: expected served from the fragments with the new values; actual odd from odd rider=501 user=502; even from even rider=601 user=100
+  RecoveryLog pending during outage (read directly from the fragment outboxes): odd#19 update order 20061 -> central (central_unreachable_degraded); odd#20 update order 20061 -> central (queued_behind_pending); even#10 update order 20062 -> central (central_unreachable_degraded)
+  [PASS] missed writes are durably recorded during the outage: expected 3 pending entries targeting central on the fragment outboxes; actual 3 pending: odd->central, odd->central, even->central
+$ docker compose start node1-central
+2026-12-03T07:37:49.369Z central is reachable (after 507 ms)
+  [PASS] central missed the writes (before catch-up): expected central still rider=10 user=100 on both orders; actual odd rider=10 user=100; even rider=10 user=100
+-- FR-2: replay into central (2026-12-03T07:37:49.373Z)
+  replay summary: status=completed applied=3 alreadyApplied=0 stale=0 failed=0
+  [PASS] central caught up: both copies equal (read directly, not from replay summary): expected odd rider=501 user=502; even rider=601; central == fragment; actual odd central rider=501 user=502 / odd rider=501 user=502; even central rider=601 user=100 / even rider=601 user=100
+  [PASS] missed-write accounting: nothing left pending, every entry applied (not skipped): expected 0 pending; all entries for central applied; actual 0 pending; applied,applied,applied
+== Run 1 PASS (10/10 checks) finished 2026-12-03T07:37:49.403Z ==
