@@ -1,0 +1,238 @@
+﻿=== Post-PR #34 Merge Regression Run ===
+Timestamp: 2026-12-04T00:42:57.6719322+08:00
+HEAD: d33a08ef708656563a1faf8d2d1f8e5c96afda8f
+origin/main: b5b86f6b9b4dd32ff0f40c5af9f4dbeef4b3099d
+
+--- npm run build ---
+
+> road-runner-oltp@0.1.0 build
+> npm run build:css
+
+
+> road-runner-oltp@0.1.0 build:css
+> tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --minify
+
+node.exe : [3m[1m[34m≈[39m[22m[23m tailwindcss [34mv4.3.5[39m
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([3m[1m[34m≈...[34mv4.3.5[39m:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+
+Done in [34m91ms[39m
+
+--- npm test ---
+
+> road-runner-oltp@0.1.0 test
+> node --test tests/config.test.js tests/db.unit.test.js tests/http.test.js tests/transactions.unit.test.js tests/replication.unit.test.js tests/concurrency.report.test.js tests/recovery.unit.test.js tests/reports.unit.test.js
+
+✔ statistics: mean, sample standard deviation, and formatting (1.2612ms)
+✔ aggregation: repeated Case 2 trials collapse into one row per level × placement × reader copy (10.14ms)
+✔ aggregation: Case 3 ignores baseline runs in the coordinated table and reports them separately (0.4423ms)
+✔ selection rule: the highest-throughput consistent level wins when it is clearly ahead (0.6154ms)
+✔ selection rule: statistically tied levels resolve to the one that blocks least, then to throughput (0.4154ms)
+✔ selection rule: lost updates, divergence, or ambiguous benchmark writes make a level inconsistent (0.3415ms)
+✔ summary: one row per level across all three cases (0.3532ms)
+✔ Case 3 final-copies check: equal but wrong, or missing, rows are not success (0.2014ms)
+✔ Case 3 test records follow the prescribed format and explain failures (1.1878ms)
+✔ removeFixtures scopes cleanup to the current runTag without touching other members fixtures (0.4183ms)
+✔ loads valid local development configuration with Compose defaults and optional pool defaults (2.9462ms)
+✔ supports all three valid node identities (0.2898ms)
+✔ supports representative cloud configuration with SAN-compatible hostnames and TLS CA (6.8488ms)
+✔ rejects missing required variables and placeholder passwords without exposing secrets (1.2263ms)
+✔ rejects invalid node identities, ports, limits, timeouts, and enums (0.7498ms)
+✔ rejects disabled/downgraded TLS on remote hosts, IP literals with verify_identity, and missing CA files (2.3797ms)
+✔ external environment variables take precedence over .env.app and Compose .env is ignored (156.2996ms)
+✔ sanitizeConfig redacts all database credentials (0.426ms)
+✔ transaction settings: defaults to READ COMMITTED and a 5 s lock timeout (0.4408ms)
+✔ transaction settings: accepts all four isolation levels case- and whitespace-insensitively (1.7691ms)
+✔ transaction settings: rejects unknown isolation levels and out-of-range lock timeouts (0.8455ms)
+✔ pool acquire timeout: defaults to 5000 ms and enforces 100..60000 (0.3574ms)
+✔ topology: validates node keys, boundary IDs, and modulo-2 placement (2.9938ms)
+✔ pools: builds independent bounded options, disables multi-statements, preserves DATE strings, and maps TLS modes (8.9059ms)
+✔ pools: direct pool construction enforces remote TLS and verify_identity DNS-hostname restrictions (2.8454ms)
+✔ errors: sanitizes both ordinary errors and pre-wrapped DatabaseError instances without exposing secrets (0.9463ms)
+✔ isolation allowlist: cannot be mutated through exported ISOLATION_LEVELS state (0.4993ms)
+✔ pools (mocked): distinguishes query timeout, destroys timed-out connections, and enforces queue bounds without retries (1.8245ms)
+✔ transactions (mocked failure paths): handles start failure, rollback, own vs propagated UNCERTAIN_COMMIT, rollback failure, and zero retries (2.199ms)
+✔ health probes share concurrent work and release each usable connection once (45.8071ms)
+✔ health bounds repeated acquisition timeouts, releases late connections and recovers (42.8158ms)
+✔ health destroys a timed-out query connection and ignores its late rejection after recovery (30.9414ms)
+✔ health distinguishes saturation, malformed results and driver query failures safely (0.5528ms)
+✔ withTransactionOnConnection: same protocol on a caller-held connection, never releases it (0.4773ms)
+✔ pools (mocked): bounded acquisition times out, releases the late connection, and leaves normal acquires unchanged (383.8542ms)
+✔ app factory: validates injected dependencies, skips eager DB calls, and does not listen automatically (4.2724ms)
+✔ operations console serves its shell and same-origin assets under the accepted CSP (75.8742ms)
+✔ mascot motion accelerates, decelerates, and returns every joint to its resting pose (5.2944ms)
+✔ console client sends only approved query keys and preserves transaction outcome priority (5.4672ms)
+✔ console order editor builds safe write payloads, validates inputs, and checks write results (0.9492ms)
+✔ HTTP server & API contracts: routes, operational reports, validation 400, 404, 413, static CSS, and security headers (60.9041ms)
+✔ order reads: routed to a reachable copy, 503 DB_UNAVAILABLE when every copy is down (7.2396ms)
+✔ order write HTTP contracts: 201/200 success, 404, 409 conflict and lock timeout shapes (9.2489ms)
+✔ health HTTP responds with a complete no-store observation for healthy and degraded pools (6.231ms)
+✔ frontend accepts structured health 503 without changing other request contracts (1.336ms)
+Error: Post-header failure secret-xyz
+    at C:\Users\User\road-runner-oltp\tests\http.test.js:943:10
+    at Layer.handleRequest (C:\Users\User\road-runner-oltp\node_modules\router\lib\layer.js:169:33)
+    at next (C:\Users\User\road-runner-oltp\node_modules\router\lib\route.js:163:13)
+    at Route.dispatch (C:\Users\User\road-runner-oltp\node_modules\router\lib\route.js:123:3)
+    at handle (C:\Users\User\road-runner-oltp\node_modules\router\index.js:449:11)
+    at Layer.handleRequest (C:\Users\User\road-runner-oltp\node_modules\router\lib\layer.js:169:33)
+    at C:\Users\User\road-runner-oltp\node_modules\router\index.js:309:15
+    at processParams (C:\Users\User\road-runner-oltp\node_modules\router\index.js:619:12)
+    at next (C:\Users\User\road-runner-oltp\node_modules\router\index.js:305:5)
+    at router.handle (C:\Users\User\road-runner-oltp\node_modules\router\index.js:187:3)
+✔ app factory error mapper: distinguishes DB error categories and suppresses internal secrets/stacks (10.9496ms)
+✔ HTTP server: handles port conflicts cleanly, closes HTTP before DB pools, is idempotent, and enforces shutdown deadline (77.6083ms)
+✔ HTTP server CLI: boots with valid external env despite unreachable DBs and exits on invalid config without secrets (402.4634ms)
+✔ HTTP server signal handler lifecycle: captures pre-readiness signals and enforces exit code (0.7718ms)
+✔ classifyEntry: idempotent and stale-safe decisions (1.3521ms)
+✔ otherCopy routes central writes to the parity fragment and fragment writes to central (0.3044ms)
+✔ logMissedWrite stores on the source node and falls back to central (1.7573ms)
+✔ logMissedWrite refuses to lose a write silently when no outbox is reachable (1.3331ms)
+✔ recordIfMissed logs failover and failed replication only (10.1434ms)
+✔ FR-4 style: fragment down, writes fail over, fragment returns and catches up in log order (4.9631ms)
+✔ interrupted recovery: re-applying an entry that was applied but not marked is harmless (0.7419ms)
+✔ stale entries are skipped, not applied over a newer value (0.6143ms)
+✔ FR-2 style: fragment-sourced entries replay into central once it returns (0.7641ms)
+✔ lazy CREATE TABLE statement is the real statement, not text from the header comment (0.7425ms)
+✔ hasPendingFor: true only while the target still has a pending entry for that order (0.8406ms)
+✔ hasPendingFor: reads the order's other copy and Node 1, and throws when one is unreachable (0.3552ms)
+✔ recordIfMissed: an explicit reason forces logging and is stored as given (0.3379ms)
+✔ target node: central -> parity fragment, fragment -> central, wrong fragment rejected (1.9524ms)
+✔ changedColumns: only columns whose value changed (0.8266ms)
+✔ insert: central -> fragment upserts the full row; a redelivery is a no-op (3.0456ms)
+✔ update: fragment -> central applies only the changed columns (0.8889ms)
+✔ update from a stale source never rolls back a newer value on the target (0.4934ms)
+✔ update of a row the target is missing inserts the full after image (0.3568ms)
+✔ delete: removes the target row; deleting a missing row is success (0.4277ms)
+✔ failures throw (commit stays on the source) and are logged; invalid mutations rejected (1.483ms)
+✔ read router: by id reads central, falls back to the parity fragment when central is down (1.1021ms)
+✔ read router: search falls back to merging both fragments in the requested order (1.2441ms)
+✔ read router helpers: deterministic comparator and parameterized filters (3.3146ms)
+✔ valid report types, default summary, invalid repeated/nested types (2.7289ms)
+✔ summary counts logical orders once and reports physical replica counts (25.2101ms)
+✔ healthy integrity checks all rows and placement (0.9539ms)
+✔ delivery groups by date and rider with no duplicate counts (0.8425ms)
+✔ all three reports handle an empty dataset (1.1075ms)
+✔ integrity reports missing, extra, incorrect parity, overlap and all mismatched fields (0.798ms)
+✔ central divergence warns without treating fragment-only rows as current truth (0.3576ms)
+✔ central outage: fallback uses both correctly placed fragments (1.2606ms)
+✔ central outage with misplaced replica does not double count (0.5908ms)
+✔ central and one fragment unavailable: partial counts cannot be global totals (0.5452ms)
+✔ central available, fragment unavailable: integrity unknown, not zero (0.439ms)
+✔ all unavailable returns a sanitized 503 (0.58ms)
+✔ schema or authentication failures are not treated as normal outages (0.4255ms)
+✔ invalid report type does not query any database (0.1704ms)
+✔ invalid IDs are flagged and excluded from fallback (0.2646ms)
+✔ resolveWriteNode: creates and orderNumber changes go to central; others write the local copy when held (2.1527ms)
+✔ lockNamesFor: sorted global order, <= 64 chars, case-insensitive orderNumber hashing (1.9691ms)
+✔ updateOrder: strict 2PL over the lock set — central then fragment lock, tx on the fragment lock session, replicate under both, unlock in reverse (8.2844ms)
+✔ updateOrder: per-call isolation level override is validated and applied (1.3567ms)
+✔ global lock: timeout -> 409 LOCK_TIMEOUT and NULL -> 503, without starting a local transaction (1.384ms)
+✔ global lock: every lock node unreachable maps to 503 without leaking secrets (1.5457ms)
+✔ global locks are released in reverse order even when the local transaction fails (1.348ms)
+✔ missing rows return 404 without writing or replicating (1.3771ms)
+✔ retry policy: rolled-back deadlocks are retried with bounded attempts (155.0761ms)
+✔ retry policy: an uncertain commit is never retried and never replicated (0.6114ms)
+✔ replication outcome: provisional -> pending, failure keeps the commit and reports a safe code (1.4943ms)
+✔ createOrder: allocates MAX(id)+1 on central under rr:alloc + orderNumber locks (1.0282ms)
+✔ createOrder and orderNumber updates: duplicates -> 409 CONFLICT with nothing written (0.9304ms)
+✔ createOrder: an empty table starts global IDs at 1 (0.4913ms)
+✔ order identity: deleting the highest id never lets the next create reuse it (1.0466ms)
+✔ order identity: a delayed delete/update for a deleted order cannot touch the new order (1.4978ms)
+✔ order identity: a high-water mark seeded behind MAX(id) self-corrects (0.4018ms)
+✔ order identity: a rolled-back create consumes no id and leaves the mark unchanged (1.0662ms)
+✔ order identity: a duplicate orderNumber is rejected before the mark moves (0.8088ms)
+✔ order identity: concurrent creates get unique ids on the right odd/even fragment (1.5467ms)
+✔ order identity: an unmigrated Node 1 fails creates with 503 ID_ALLOCATOR_MISSING, writing nothing (0.6799ms)
+✔ order identity: ids past the INT range fail with 503 ID_SPACE_EXHAUSTED (0.4417ms)
+✔ updateOrder rejects an empty patch before acquiring any lock (0.3554ms)
+✔ afterWrite hook runs inside the open transaction in test, and is ignored in production (0.7928ms)
+✔ readOrder: plain read on the requested copy at the requested isolation level (0.3166ms)
+✔ connection economy: a central write runs its transaction on the lock session (one central connection) (0.2249ms)
+✔ connection economy: a fragment write uses one central lock session and one fragment session (lock + tx) (0.2032ms)
+✔ local lock queue: concurrent writers to one order wait in memory, not on Node 1 connections (10.0228ms)
+✔ local lock queue: the timeout budget yields 409 LOCK_TIMEOUT and later writers recover (1009.8078ms)
+✔ lock session: an uncertain commit destroys the shared session so its locks are dropped (0.5309ms)
+✔ admission gate: lock sessions are capped at half the central pool so replication always gets a connection (0.879ms)
+✔ pool acquire deadline: the lock connection waits only for the remaining lock budget, then 503 and full recovery (0.4221ms)
+✔ fragment failover: an unreachable fragment sends the write to Node 1 under the same global lock (0.3703ms)
+✔ fragment failover: never used when something may already have run on the fragment (0.4934ms)
+✔ central outage: an update degrades to the fragment lock alone, commits on the fragment and is logged for central (0.4517ms)
+✔ central outage: a delete also degrades and is logged; the fragment row is gone, central keeps it until replay (0.2442ms)
+✔ central outage: creates and orderNumber changes get 503 CENTRAL_UNAVAILABLE and touch no node (0.3461ms)
+✔ central outage: only an unreachable central degrades; a busy pool or a lock timeout does not (0.3771ms)
+✔ lock set: a fragment lock timeout is a 409 too, and no transaction starts (0.198ms)
+✔ lock loss: central dies mid fragment write -> the fragment lock still covers the commit, and the response reports the failed propagation (0.3008ms)
+✔ lock loss: the session that holds the lock and runs the tx dies -> error, no retry elsewhere, nothing propagated or logged (0.4762ms)
+✔ queue behind: with older missed writes pending for the order, a new write is logged behind them, not replicated past them (0.3549ms)
+✔ catch-up routing: a write planned for a copy that is behind goes to the up-to-date copy (0.572ms)
+✔ queue behind: with nothing pending, writes replicate as before and nothing is logged (0.1802ms)
+✔ withGlobalLocks: requireCentral (recovery replay) never runs in degraded mode (0.2582ms)
+ℹ tests 133
+ℹ suites 0
+ℹ pass 133
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1480.6168
+
+--- npm run test:integration ---
+
+> road-runner-oltp@0.1.0 test:integration
+> node --test tests/db.integration.test.js tests/replication.integration.test.js
+
+✔ integration guard: rejects production env, remote hosts, wrong Compose ports, wrong DB names, and low pool limits (0.9243ms)
+✔ integration: health service verifies authenticated connectivity through the three local pools (26.1411ms)
+✔ integration: authenticates all three pools, verifies DB identities, counts, ID ranges, and DATE strings (67.145ms)
+✔ integration: disables multi-statement SQL execution, reuses connections, and recovers cleanly from query timeout (214.209ms)
+✔ integration: pinned connection enforces all 4 isolation levels in live InnoDB without session leakage (1346.3821ms)
+✔ integration: isolated fixture table verifies live InnoDB commit and rollback without touching Orders (101.9221ms)
+✔ integration (concurrency): global 2PL lock serializes concurrent writers to one order and restores the dataset (2159.0509ms)
+[identity evidence] mark before: 20777 | concurrent ids: 20777,20778,20779,20780,20781,20782,20783,20784 | duplicate orderNumber: 409 CONFLICT, mark unchanged | deleted highest 20784; next create got 20785 | stale delete for 20784 replayed on both copies; order 20785 intact | forced rollback: mark stayed 20786, no row written | retry after rollback got 20786; mark now 20787
+✔ integration (identity): ids are unique across app instances and never reused after deleting the highest (429.7718ms)
+✔ integration (pool): acquisition is bounded when every connection is busy, and the pool recovers (384.5879ms)
+✔ integration (TLS driver-level): rejects untrusted CA and verifies trusted container CA over mysql2 (542.0204ms)
+✔ integration: graceful pool shutdown rejects subsequent operations (7.2042ms)
+[outage evidence] fixture 20787 on central+odd | create + orderNumber change while central down: 503 CENTRAL_UNAVAILABLE, nothing written | FR-1: degraded A(rider 111, replication failed) then B(user 222, QUEUED_BEHIND_PENDING) on odd; B waited 436.54 ms; central unchanged; 2 pending log entries | mixed healthy+degraded on 20787: serialized (degraded waited 448.41 ms); healthy write rerouted central->odd, QUEUED_BEHIND_PENDING | read of the order while central down: served from the fragment copy | FR-2: replay applied=4 stale=0; central == odd (rider 333, user 444) | degraded delete: logged, then replayed; gone from both copies
+✔ integration (central outage): degraded writers serialize on the fragment lock across app instances; FR-1 logs, FR-2 replay reconciles (1481.4988ms)
+[lock-loss evidence] central session killed mid-write: commit kept under fragment lock; second writer waited 445.72 ms; replication=applied | fragment lock session killed mid-tx: error DB_ERROR/UNCERTAIN_COMMIT; copies unchanged; no log entry | create with central session killed mid-tx: error EPIPE; no row; ID mark unchanged (20789)
+✔ integration (lock loss): killed lock sessions never yield a false success or an unsafe retry (620.5499ms)
+✔ both directions: insert central->fragment, update fragment->central, update central->fragment, delete (196.9109ms)
+✔ a redelivered mutation is a no-op and a stale source cannot roll back newer columns (279.5212ms)
+✔ transparent search: central result equals the merged fragments result (327.3294ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7563.9475
+
+--- npm audit ---
+found 0 vulnerabilities
+
+--- npm run verify:nodes ---
+
+> road-runner-oltp@0.1.0 verify:nodes
+> node scripts/verify-nodes.js
+
+[OK] node1-central (roadrunner_central): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] node2-odd (roadrunner_shard_odd): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] node3-even (roadrunner_shard_even): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+ALL_THREE_NODES_VERIFIED
+
+--- Canonical SHA-256 Checksums ---
+
+Algorithm Hash                                                             Path
+--------- ----                                                             ----
+SHA256    D59A74AE9807E1C36E8B11D13E235BE55587C84B9EC828A23490E0A380DAAB6B C:\Users\User\road-runner-oltp\sql\01_sch...
+SHA256    F4612A656230A9986D0A26F01B1D521EA0F609BAABFF25474282575E0973807C C:\Users\User\road-runner-oltp\datasets\n...
+SHA256    2F90B2AD4F41216247C7EBEA40942ED41B069AE60DFD1855643069D3C093DFDC C:\Users\User\road-runner-oltp\datasets\n...
+SHA256    75C0E50ECE045DEE7959530C78E77E87BF58EDB85B1F58D18425B276EEC4E0EE C:\Users\User\road-runner-oltp\datasets\n...

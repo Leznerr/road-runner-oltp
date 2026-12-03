@@ -1,0 +1,105 @@
+
+> road-runner-oltp@0.1.0 test:concurrency
+> node scripts/concurrency/run.js --case 1 --level all --repeat 5
+
+case 1 READ UNCOMMITTED P1 central + fragment readers: 5 trial(s) done
+case 1 READ UNCOMMITTED P2 two fragment readers: 5 trial(s) done
+case 1 READ UNCOMMITTED P3 two central readers: 5 trial(s) done
+case 1 READ COMMITTED   P1 central + fragment readers: 5 trial(s) done
+case 1 READ COMMITTED   P2 two fragment readers: 5 trial(s) done
+case 1 READ COMMITTED   P3 two central readers: 5 trial(s) done
+case 1 REPEATABLE READ  P1 central + fragment readers: 5 trial(s) done
+case 1 REPEATABLE READ  P2 two fragment readers: 5 trial(s) done
+case 1 REPEATABLE READ  P3 two central readers: 5 trial(s) done
+case 1 SERIALIZABLE     P1 central + fragment readers: 5 trial(s) done
+case 1 SERIALIZABLE     P2 two fragment readers: 5 trial(s) done
+case 1 SERIALIZABLE     P3 two central readers: 5 trial(s) done
+
+60 runs written to C:\Users\User\road-runner-oltp\validation\concurrency\case1_local.md
+Cleaned up 120 fixture rows for runTag mx7qikyg-qps.
+Post-run unsettled RecoveryLog entries: 0
+
+> road-runner-oltp@0.1.0 test:concurrency
+> node scripts/concurrency/run.js --case 2 --level all --repeat 5 --bench
+
+case 2 READ UNCOMMITTED P1 write on central, read on fragment: 5 trial(s) done
+case 2 READ UNCOMMITTED P2 write on fragment, read on central: 5 trial(s) done
+case 2 READ UNCOMMITTED P3 write on central, read on central + fragment: 5 trial(s) done
+bench  READ UNCOMMITTED trial 1: 416 tx/s, p95 77.13 ms, errors 0
+bench  READ UNCOMMITTED trial 2: 273.8 tx/s, p95 151.84 ms, errors 0
+bench  READ UNCOMMITTED trial 3: 136.6 tx/s, p95 296.52 ms, errors 0
+bench  READ UNCOMMITTED trial 4: 93.6 tx/s, p95 371.67 ms, errors 0
+bench  READ UNCOMMITTED trial 5: 75.5 tx/s, p95 514.22 ms, errors 0
+case 2 READ COMMITTED   P1 write on central, read on fragment: 5 trial(s) done
+case 2 READ COMMITTED   P2 write on fragment, read on central: 5 trial(s) done
+case 2 READ COMMITTED   P3 write on central, read on central + fragment: 5 trial(s) done
+bench  READ COMMITTED   trial 1: 51.5 tx/s, p95 679.27 ms, errors 0
+bench  READ COMMITTED   trial 2: 56.9 tx/s, p95 530.83 ms, errors 0
+bench  READ COMMITTED   trial 3: 70.1 tx/s, p95 466.96 ms, errors 0
+bench  READ COMMITTED   trial 4: 75.9 tx/s, p95 471.27 ms, errors 0
+bench  READ COMMITTED   trial 5: 90.4 tx/s, p95 400.62 ms, errors 0
+case 2 REPEATABLE READ  P1 write on central, read on fragment: 5 trial(s) done
+case 2 REPEATABLE READ  P2 write on fragment, read on central: 5 trial(s) done
+case 2 REPEATABLE READ  P3 write on central, read on central + fragment: 5 trial(s) done
+bench  REPEATABLE READ  trial 1: 108.3 tx/s, p95 305.74 ms, errors 0
+bench  REPEATABLE READ  trial 2: 107.5 tx/s, p95 303.91 ms, errors 0
+bench  REPEATABLE READ  trial 3: 98.3 tx/s, p95 305.54 ms, errors 0
+bench  REPEATABLE READ  trial 4: 97.3 tx/s, p95 310.72 ms, errors 0
+bench  REPEATABLE READ  trial 5: 170.6 tx/s, p95 249.64 ms, errors 0
+case 2 SERIALIZABLE     P1 write on central, read on fragment: 5 trial(s) done
+case 2 SERIALIZABLE     P2 write on fragment, read on central: 5 trial(s) done
+case 2 SERIALIZABLE     P3 write on central, read on central + fragment: 5 trial(s) done
+bench  SERIALIZABLE     trial 1: 352.6 tx/s, p95 132.33 ms, errors 0
+bench  SERIALIZABLE     trial 2: 336.2 tx/s, p95 137.73 ms, errors 0
+bench  SERIALIZABLE     trial 3: 531 tx/s, p95 54.8 ms, errors 0
+bench  SERIALIZABLE     trial 4: 352 tx/s, p95 138.18 ms, errors 0
+bench  SERIALIZABLE     trial 5: 281.6 tx/s, p95 148.87 ms, errors 0
+
+60 runs written to C:\Users\User\road-runner-oltp\validation\concurrency\case2_local.md
+Selected isolation level: SERIALIZABLE
+Cleaned up 920 fixture rows for runTag mx7qimxw-li8.
+Post-run unsettled RecoveryLog entries: 0
+
+> road-runner-oltp@0.1.0 test:concurrency
+> node scripts/concurrency/run.js --case 3 --level all --repeat 5 --baseline
+
+case 3 READ UNCOMMITTED P1 writers served by central and fragment: 5 trial(s) done
+case 3 READ UNCOMMITTED P2 writers served by fragment and other fragment: 5 trial(s) done
+case 3 READ UNCOMMITTED P3 two writers served by fragment: 5 trial(s) done
+case 3 READ UNCOMMITTED P4 update on fragment, then delete on central: 5 trial(s) done
+case 3 READ UNCOMMITTED P5 delete on fragment, then update on central: 5 trial(s) done
+case 3 READ COMMITTED   P1 writers served by central and fragment: 5 trial(s) done
+case 3 READ COMMITTED   P2 writers served by fragment and other fragment: 5 trial(s) done
+case 3 READ COMMITTED   P3 two writers served by fragment: 5 trial(s) done
+case 3 READ COMMITTED   P4 update on fragment, then delete on central: 5 trial(s) done
+case 3 READ COMMITTED   P5 delete on fragment, then update on central: 5 trial(s) done
+case 3 REPEATABLE READ  P1 writers served by central and fragment: 5 trial(s) done
+case 3 REPEATABLE READ  P2 writers served by fragment and other fragment: 5 trial(s) done
+case 3 REPEATABLE READ  P3 two writers served by fragment: 5 trial(s) done
+case 3 REPEATABLE READ  P4 update on fragment, then delete on central: 5 trial(s) done
+case 3 REPEATABLE READ  P5 delete on fragment, then update on central: 5 trial(s) done
+case 3 SERIALIZABLE     P1 writers served by central and fragment: 5 trial(s) done
+case 3 SERIALIZABLE     P2 writers served by fragment and other fragment: 5 trial(s) done
+case 3 SERIALIZABLE     P3 two writers served by fragment: 5 trial(s) done
+case 3 SERIALIZABLE     P4 update on fragment, then delete on central: 5 trial(s) done
+case 3 SERIALIZABLE     P5 delete on fragment, then update on central: 5 trial(s) done
+
+100 runs written to C:\Users\User\road-runner-oltp\validation\concurrency\case3_local.md
+Test records written to C:\Users\User\road-runner-oltp\validation\concurrency\case3_local_records.md (and .csv)
+Cleaned up 240 fixture rows for runTag mx7qorpq-yi0.
+Post-run unsettled RecoveryLog entries: 0
+
+> road-runner-oltp@0.1.0 test:concurrency:summary
+> node scripts/concurrency/summary.js
+
+Summary written to C:\Users\User\road-runner-oltp\validation\concurrency\summary_local.md
+
+> road-runner-oltp@0.1.0 verify:nodes
+> node scripts/verify-nodes.js
+
+[OK] node1-central (roadrunner_central): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] node2-odd (roadrunner_shard_odd): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] node3-even (roadrunner_shard_even): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app'
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+ALL_THREE_NODES_VERIFIED

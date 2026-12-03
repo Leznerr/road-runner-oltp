@@ -1,0 +1,40 @@
+{
+  "runTag": "MCO2-VAL18C-mx7rahx7",
+  "testedAt": "2026-12-03T16:15:29.853Z",
+  "replicationApi": {
+    "oddEventsCount": 2,
+    "centralEventsCount": 4
+  },
+  "bidirectionalLive": {
+    "oddOrderId": 20755,
+    "evenOrderId": 20754,
+    "oddDirection": "odd->central",
+    "evenDirection": "central->even"
+  },
+  "fragmentOutageAndRecovery": {
+    "failoverWriteNode": "central",
+    "replicationStatus": "failed",
+    "manualReplayApplied": 0,
+    "replayedBeforeManualCall": true,
+    "pendingOddAfter": 0,
+    "reconciledUserId": 505
+  },
+  "centralOutageAndPartialReads": {
+    "degradedWriteNode": "odd",
+    "fallbackHeaderSource": "fragments",
+    "partialMissingHeader": "odd",
+    "replayCentralStatus": "completed",
+    "reconciledDeliveryRiderId": 606,
+    "pendingAfterReplay": 0
+  },
+  "allNodesOutageReport": {
+    "status": 503,
+    "code": "DB_UNAVAILABLE"
+  },
+  "cleanup": {
+    "deletedIds": [
+      20755,
+      20754
+    ]
+  }
+}

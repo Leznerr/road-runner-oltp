@@ -23,16 +23,18 @@ async function createFixture(coordinator, tag) {
 }
 
 /**
- * Removes every harness fixture from all three nodes. Fixture order numbers use
- * a dedicated prefix, so seeded MCO1 rows are never touched.
+ * Removes harness fixtures created by `runTag` from all three nodes (or all
+ * `MCO2-TEST-%` fixtures when `runTag` is omitted). Scoping by `runTag` avoids
+ * interfering with another member's concurrent experiment fixtures.
  */
-async function removeFixtures(poolManager) {
+async function removeFixtures(poolManager, runTag = null) {
+  const pattern = runTag ? `${FIXTURE_PREFIX}${runTag}-%` : `${FIXTURE_PREFIX}%`;
   let removed = 0;
   for (const nodeKey of ['central', 'odd', 'even']) {
     const [result] = await poolManager.execute(
       nodeKey,
       'DELETE FROM Orders WHERE orderNumber LIKE ?',
-      [`${FIXTURE_PREFIX}%`]
+      [pattern]
     );
     removed += result.affectedRows || 0;
   }
