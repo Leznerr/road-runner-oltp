@@ -1,10 +1,10 @@
 # MCO2-07 (Issue #18) — Integrated Local Application Validation Report
 
 - **Repository:** `https://github.com/Leznerr/road-runner-oltp`
-- **Validated Base Commit (`main`):** `48c193279c987f23259c6189252cd281fbabd7dd`
+- **Validated `main` History:** `48c193279c987f23259c6189252cd281fbabd7dd` -> merged latest `origin/main` **`b5b86f6b9b4dd32ff0f40c5af9f4dbeef4b3099d`** (PR #34 `feat/select-all-orders`)
 - **Validation Branch:** `test/mco2-integrated-validation`
 - **Runtime Environment:** Node.js `v24.16.0`, npm `11.13.0`, Docker `28.4.0`, MySQL `8.0.46` (`InnoDB`, `utf8mb4_0900_ai_ci`)
-- **Final Verdict for Issue #18:** **BLOCKED** (local integrated validation & harness wiring completed cleanly, but Issue #18 must remain `OPEN` until mandatory prerequisite tickets `#14–#17` and `#28` + UI recovery/partial-read gaps are closed and peer-reviewed).
+- **Final Verdict for Issue #18:** **BLOCKED** (local integrated validation, PR #34 sync, 3-node Orders UI verification, and harness recovery wiring completed cleanly, but Issue #18 must remain `OPEN` until mandatory prerequisite tickets `#14–#17` and `#28` + UI recovery/partial-read gaps are closed and peer-reviewed).
 
 ---
 
@@ -35,21 +35,25 @@ An earlier draft report incorrectly claimed `src/replication/index.js` was still
 
 | Check | Result | Scope & Notes |
 |---|---|---|
-| `npm ci` | **Passed** | Clean install on `48c1932` (`103` packages, `0` audit vulnerabilities). |
-| `npm test` | **133/133 Passed** | Includes added `removeFixtures(..., runTag)` isolation regression test in `tests/concurrency.report.test.js`. |
+| `npm ci` | **Passed** | Clean install on `48c1932` (`103` packages, `0` audit vulnerabilities; `package-lock.json` unchanged through `b5b86f6`). |
+| `npm test` | **133/133 Passed** | Post-PR #34 merge: includes PR #34 filterless `orderQuery`/`parseListOrdersQuery`/`hasFilters` checks and `removeFixtures(..., runTag)` isolation regression test. |
 | `npm run test:integration` | **16/16 Passed** | Live MySQL `8.0.46` pools, TLS CA rejection/verification, all 4 isolation levels, global 2PL, identity monotonicity, central outage, lock loss, replication, and transparent search. |
-| `npm run build` | **Passed** | Tailwind CSS `v4.3.5` compiled `public/css/styles.css` cleanly (`50ms`). |
+| `npm run build` | **Passed** | Tailwind CSS `v4.3.5` compiled `public/css/styles.css` cleanly post-merge (`91ms`). |
 | `npm run verify:nodes` | **ALL_THREE_NODES_VERIFIED** | Central: `20,000` rows, Odd: `10,000`, Even: `10,000`, `0` overlapping IDs, `20,000/20,000` byte-exact match. |
 | `git diff --check` | **Passed** | Zero whitespace/conflict markers. |
 
 ---
 
-## 4. End-to-End & Concurrency Harness Validation Summary
+## 4. End-to-End, Updated Orders UI (PR #34) & Concurrency Harness Summary
+- **PR #34 Synchronization & Review (`b5b86f6`):**
+  - Clean `--no-ff` merge of `origin/main` (`public/index.html`, `public/js/app.mjs`, `public/js/orders.mjs`, `tests/http.test.js`) with zero conflicts against `scripts/concurrency/`, `tests/concurrency.report.test.js`, or `README.md`.
+  - Concurrency harness improvements verified intact via diff inspection and `npm test` (`tests/concurrency.report.test.js`).
+  - Documented PR #34 limit behavior: default `10` rows per page with `MAX_PAGE = 1000` reaches orders `1..10,000`; selecting `25`, `50`, or `100` rows per page reaches all `20,000` records.
 - **3-Node Live App Matrix (`http://127.0.0.1:3001` Central, `:3002` Odd, `:3003` Even):**
-  - `e2e_issue18.mjs`: Verified `/health` (`200` on all 3), unique cross-app `POST`/`GET`/`PATCH`/`DELETE` CRUD, `409` duplicate `orderNumber`, `400` validation, `404` nonexistent order, transparent search across all 3 instances, all 9 `200 text/plain` reports, and concurrent cross-node `PATCH` on order `20065` without lost updates.
+  - `verify_ui_screens.mjs`: Headless Chrome verified PR #34 Orders UI across **all three instances** (`central`, `odd`, `even`) — first-visit auto-load (`defaultLimit: "10"`, `10` rows, `"Showing all orders · 10 orders on this page"`, `Page 1`), filtered search (`"1 order on this page"`), `Clear Filters` (`"No orders loaded"`, `0` rows), `View All Orders` (clears filter inputs, preserves `limit: "25"`, loads `25` rows with `"Showing all orders · 25 orders on this page"`), pagination (`Page 2` starting at `id=26`, back to `Page 1`), plus `#reports` (`Total logical orders: 20000`), `#node-status`, `#concurrency`, `#replication`, and open `#recovery` placeholder (`"Crash recovery is not implemented"`) with `0` console/page/HTTP errors.
+  - `e2e_issue18.mjs` (post-merge): Verified `/health` (`200` on all 3), unique cross-app `POST`/`GET`/`PATCH`/`DELETE` CRUD (`20771..20773`), `409` duplicate `orderNumber`, `400` validation, `404` nonexistent order, transparent search across all 3 instances, all 9 `200 text/plain` reports, concurrent cross-node `PATCH` on `20772` without lost updates, and clean deletion (`404` verified).
   - `verify_replication_recovery_reports.mjs`: Verified live bidirectional propagation (`odd->central` & `central->even`), `/api/replication/events`, `node2-odd` outage -> central failover + `RecoveryLog` pending tracking + replay convergence, `node1-central` outage -> degraded fragment write + `X-Read-Source: fragments` + `X-Read-Missing: odd` partial read header + `PARTIAL KEYSPACE` report, all-3-down `503 DB_UNAVAILABLE`, and restoration with `0` pending/failed `RecoveryLog` entries.
   - `verify_empty_reports.mjs`: Verified all 9 empty-dataset report combinations (`summary`, `integrity`, `delivery` × `central`, `odd`, `even`) against an isolated disposable `mysql:8.0.46` stack (`rrempty18`) returning `Total logical orders: 0` / `Physical rows: 0`, `Integrity status: MATCH OBSERVED`, and `No orders in selected source`.
-  - `verify_ui_screens.mjs`: Headless Chrome verified `#orders` live 25-row load, `#reports` live Summary generation (`20,000` total), `#node-status` live health, `#concurrency`, `#replication` live table (`6 recent propagations`), and documented the open `#recovery` placeholder panel (`"Crash recovery is not implemented"`) with `0` console/page/HTTP errors.
 - **Concurrency Harness Audit & Re-Run (`scripts/concurrency/`):**
   - Wired `recoveryManager` + `attachCoordinator(coordinator)` cleanly to match `src/routes/index.js`.
   - Added live MySQL `SELECT @@transaction_isolation` session confirmation, `crossNode` flagging, writer overlap timestamps (`overlapped`), `placedCorrectly` other-fragment absence verification, and `runTag`-scoped fixture cleanup (`removeFixtures(poolManager, runTag)`) + pre/post `RecoveryLog` unsettled-entry reporting.
@@ -62,7 +66,7 @@ An earlier draft report incorrectly claimed `src/replication/index.js` was still
 
 | ID | Criterion | Status | Evidence / Blocker |
 |---|---|---|---|
-| **C1** | Baseline (`npm ci`, `npm test`, `npm run test:integration`, `npm run build`, `npm run verify:nodes`) on reviewed commit | **Passed** | `validation/integrated_validation/baseline_regression_48c1932.log`, `final_regression.log` (`133/133`, `16/16`, `0` vulnerabilities). |
+| **C1** | Baseline (`npm ci`, `npm test`, `npm run test:integration`, `npm run build`, `npm run verify:nodes`) on reviewed commit | **Passed** | `baseline_regression_48c1932.log` + post-PR #34 (`b5b86f6`) `final_regression.log` (`133/133`, `16/16`, `0` vulnerabilities). |
 | **C2** | 3-instance CRUD, identity, placement, transparent reads, reports, health, rollback/uncertain-commit | **Partially verified** | Backend APIs, reports (incl. isolated empty DB), rollback & uncertain-commit tests pass; UI still lacks `X-Read-Missing` partial-data warning (`#17`). |
 | **C3** | Bidirectional replication & real recovery wiring across instances | **Partially verified** | Real Role C replication & Role D `/api/recovery/*` replay pass end-to-end; UI `#recovery` screen still shows `"Crash recovery is not implemented"` (`#16`). |
 | **C4** | Concurrency harness audit & real-module re-execution (overlap, session isolation, cross-node vs control, placement, cleanup) | **Passed (Local)** | Fixed `recoveryManager` wiring, `runTag` fixture isolation, `@@transaction_isolation` confirmation, and reran Cases 1–3 (`validation/concurrency/*_local.*`). *(Graded cloud runs #19–#24 remain out of scope.)* |

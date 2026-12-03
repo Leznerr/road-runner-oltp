@@ -1,10 +1,67 @@
 {
   "status": "PASS",
-  "testedAt": "2026-12-03T16:18:48.227Z",
-  "ordersSummary": {
-    "rowCount": 25,
-    "firstId": "1",
-    "statusTitle": "25 orders on this page"
+  "testedAt": "2026-12-03T16:42:44.560Z",
+  "ordersByNode": {
+    "central": {
+      "node": "central",
+      "url": "http://127.0.0.1:3001",
+      "autoLoad": {
+        "defaultLimit": "10",
+        "rowCount": 10,
+        "firstId": "1",
+        "statusTitle": "Showing all orders · 10 orders on this page",
+        "pageLabel": "Page 1"
+      },
+      "filteredTitle": "1 order on this page",
+      "viewAll": {
+        "orderNumberFilterAfter": "",
+        "limitAfter": "25",
+        "rowCount": 25,
+        "firstId": "1",
+        "statusTitle": "Showing all orders · 25 orders on this page"
+      },
+      "page2FirstId": "26"
+    },
+    "odd": {
+      "node": "odd",
+      "url": "http://127.0.0.1:3002",
+      "autoLoad": {
+        "defaultLimit": "10",
+        "rowCount": 10,
+        "firstId": "1",
+        "statusTitle": "Showing all orders · 10 orders on this page",
+        "pageLabel": "Page 1"
+      },
+      "filteredTitle": "1 order on this page",
+      "viewAll": {
+        "orderNumberFilterAfter": "",
+        "limitAfter": "25",
+        "rowCount": 25,
+        "firstId": "1",
+        "statusTitle": "Showing all orders · 25 orders on this page"
+      },
+      "page2FirstId": "26"
+    },
+    "even": {
+      "node": "even",
+      "url": "http://127.0.0.1:3003",
+      "autoLoad": {
+        "defaultLimit": "10",
+        "rowCount": 10,
+        "firstId": "1",
+        "statusTitle": "Showing all orders · 10 orders on this page",
+        "pageLabel": "Page 1"
+      },
+      "filteredTitle": "1 order on this page",
+      "viewAll": {
+        "orderNumberFilterAfter": "",
+        "limitAfter": "25",
+        "rowCount": 25,
+        "firstId": "1",
+        "statusTitle": "Showing all orders · 25 orders on this page"
+      },
+      "page2FirstId": "26"
+    }
   },
   "reportStatus": {
     "title": "Report generated",
@@ -12,8 +69,8 @@
   },
   "concurrencyHeading": "Concurrency",
   "replicationDom": {
-    "statusTitle": "6 recent propagations",
-    "rowCount": 6
+    "statusTitle": "No propagations yet",
+    "rowCount": 0
   },
   "recoveryDom": {
     "text": "Crash recovery is not implemented"

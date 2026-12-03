@@ -4,7 +4,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-const BASE_URL = 'http://127.0.0.1:3001';
+const NODES = [
+  { key: 'central', url: 'http://127.0.0.1:3001' },
+  { key: 'odd', url: 'http://127.0.0.1:3002' },
+  { key: 'even', url: 'http://127.0.0.1:3003' },
+];
 const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const SCREENSHOT_DIR = path.resolve(import.meta.dirname, 'screenshots');
 
@@ -55,7 +59,7 @@ class CdpClient {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function waitFor(fn, timeoutMs = 8000, stepMs = 50) {
+async function waitFor(fn, timeoutMs = 10000, stepMs = 50) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     const val = await fn();
@@ -63,6 +67,80 @@ async function waitFor(fn, timeoutMs = 8000, stepMs = 50) {
     await sleep(stepMs);
   }
   throw new Error(`Timed out after ${timeoutMs}ms`);
+}
+
+async function verifyOrdersUiOnNode(cdp, node) {
+  await cdp.send('Page.navigate', { url: `${node.url}/` });
+  await waitFor(() => cdp.eval(`document.documentElement.classList.contains('console-ready')`));
+
+  // First visit to #orders should auto-load page 1 with 10 rows (PR #34 default)
+  await cdp.eval(`document.querySelector('#navigation a[href="#orders"]').click()`);
+  await waitFor(() => cdp.eval(`!document.querySelector('[data-view="orders"]').hidden`));
+  await waitFor(() => cdp.eval(`document.querySelectorAll('#order-rows tr').length === 10 && /Showing all orders/.test(document.querySelector('#order-status strong')?.textContent || '')`));
+
+  const autoLoad = await cdp.eval(`({
+    defaultLimit: document.querySelector('#order-limit').value,
+    rowCount: document.querySelectorAll('#order-rows tr').length,
+    firstId: document.querySelector('#order-rows tr td')?.textContent,
+    statusTitle: document.querySelector('#order-status strong')?.textContent,
+    pageLabel: document.querySelector('#page-status')?.textContent,
+  })`);
+  assert.equal(autoLoad.defaultLimit, '10');
+  assert.equal(autoLoad.rowCount, 10);
+  assert.equal(autoLoad.statusTitle, 'Showing all orders · 10 orders on this page');
+  assert.equal(autoLoad.pageLabel, 'Page 1');
+
+  if (node.key === 'central') {
+    fs.writeFileSync(
+      path.join(SCREENSHOT_DIR, 'orders_live_search.png'),
+      Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')
+    );
+  }
+
+  // Test filtered search via userId = 1, then Clear Filters, then View All Orders (PR #34)
+  await cdp.eval(`(() => {
+    const input = document.querySelector('#order-search [name="userId"]');
+    input.value = '1';
+  })()`);
+  await cdp.eval(`document.querySelector('#search-orders').click()`);
+  await waitFor(() => cdp.eval(`document.querySelectorAll('#order-rows tr').length > 0 && !/Showing all orders/.test(document.querySelector('#order-status strong')?.textContent || '') && !/Searching/.test(document.querySelector('#order-status strong')?.textContent || '')`));
+  const filteredTitle = await cdp.eval(`document.querySelector('#order-status strong')?.textContent`);
+  assert.match(filteredTitle, /order(s)? on this page$/);
+  assert.doesNotMatch(filteredTitle, /Showing all orders/);
+
+  // Clear Filters puts UI in 'No orders loaded' state
+  await cdp.eval(`document.querySelector('#clear-filters').click()`);
+  await waitFor(() => cdp.eval(`document.querySelector('#order-status strong')?.textContent === 'No orders loaded'`));
+  const clearedRowCount = await cdp.eval(`document.querySelectorAll('#order-rows tr').length`);
+  assert.equal(clearedRowCount, 0);
+
+  // Switch limit to 25 and set an active filter, then click View All Orders: clears filters, keeps limit=25
+  await cdp.eval(`(() => {
+    document.querySelector('#order-limit').value = '25';
+    document.querySelector('#order-search [name="orderNumber"]').value = 'SHOULD-BE-CLEARED';
+    document.querySelector('#view-all-orders').click();
+  })()`);
+  await waitFor(() => cdp.eval(`document.querySelectorAll('#order-rows tr').length === 25 && document.querySelector('#order-status strong')?.textContent === 'Showing all orders · 25 orders on this page'`));
+  const viewAll = await cdp.eval(`({
+    orderNumberFilterAfter: document.querySelector('#order-search [name="orderNumber"]').value,
+    limitAfter: document.querySelector('#order-limit').value,
+    rowCount: document.querySelectorAll('#order-rows tr').length,
+    firstId: document.querySelector('#order-rows tr td')?.textContent,
+    statusTitle: document.querySelector('#order-status strong')?.textContent,
+  })`);
+  assert.equal(viewAll.orderNumberFilterAfter, '');
+  assert.equal(viewAll.limitAfter, '25');
+  assert.equal(viewAll.rowCount, 25);
+
+  // Navigate to Page 2 and back to Page 1
+  await cdp.eval(`document.querySelector('#next-page').click()`);
+  await waitFor(() => cdp.eval(`document.querySelector('#page-status')?.textContent === 'Page 2' && document.querySelectorAll('#order-rows tr').length === 25`));
+  const page2FirstId = await cdp.eval(`document.querySelector('#order-rows tr td')?.textContent`);
+  assert.notEqual(page2FirstId, viewAll.firstId);
+  await cdp.eval(`document.querySelector('#previous-page').click()`);
+  await waitFor(() => cdp.eval(`document.querySelector('#page-status')?.textContent === 'Page 1' && document.querySelectorAll('#order-rows tr').length === 25`));
+
+  return { node: node.key, url: node.url, autoLoad, filteredTitle, viewAll, page2FirstId };
 }
 
 async function main() {
@@ -115,26 +193,17 @@ async function main() {
     });
 
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-    await cdp.send('Page.navigate', { url: `${BASE_URL}/` });
+
+    const ordersByNode = {};
+    for (const node of NODES) {
+      ordersByNode[node.key] = await verifyOrdersUiOnNode(cdp, node);
+    }
+
+    // Check remaining screens on central (:3001) after final node navigation
+    await cdp.send('Page.navigate', { url: `${NODES[0].url}/` });
     await waitFor(() => cdp.eval(`document.documentElement.classList.contains('console-ready')`));
 
-    // 1. Orders live search (200 OK, canonical rows)
-    await cdp.eval(`document.querySelector('#navigation a[href="#orders"]').click()`);
-    await waitFor(() => cdp.eval(`!document.querySelector('[data-view="orders"]').hidden`));
-    await cdp.eval(`document.querySelector('#search-orders').click()`);
-    await waitFor(() => cdp.eval(`document.querySelectorAll('#order-rows tr').length === 25`));
-    const ordersSummary = await cdp.eval(`({
-      rowCount: document.querySelectorAll('#order-rows tr').length,
-      firstId: document.querySelector('#order-rows tr td')?.textContent,
-      statusTitle: document.querySelector('#order-status strong')?.textContent,
-    })`);
-    assert.equal(ordersSummary.rowCount, 25);
-    fs.writeFileSync(
-      path.join(SCREENSHOT_DIR, 'orders_live_search.png'),
-      Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')
-    );
-
-    // 2. Reports live generation (Summary)
+    // Verify Reports screen
     await cdp.eval(`document.querySelector('#navigation a[href="#reports"]').click()`);
     await waitFor(() => cdp.eval(`!document.querySelector('[data-view="reports"]').hidden`));
     await cdp.eval(`document.querySelector('#report-form button[type="submit"]').click()`);
@@ -149,17 +218,17 @@ async function main() {
       Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')
     );
 
-    // 3. Node Status live health
+    // Verify Node Status live health
     await cdp.eval(`document.querySelector('#navigation a[href="#node-status"]').click()`);
     await waitFor(() => cdp.eval(`!document.querySelector('#health-observation').hidden`));
 
-    // 4. Concurrency screen
+    // Verify Concurrency screen
     await cdp.eval(`document.querySelector('#navigation a[href="#concurrency"]').click()`);
     await waitFor(() => cdp.eval(`!document.querySelector('[data-view="concurrency"]').hidden`));
     const concurrencyHeading = await cdp.eval(`document.querySelector('#concurrency-heading')?.textContent`);
     assert.equal(concurrencyHeading, 'Concurrency');
 
-    // 5. Replication screen (GET /api/replication/events)
+    // Verify Replication screen
     await cdp.eval(`document.querySelector('#navigation a[href="#replication"]').click()`);
     await waitFor(() => cdp.eval(`!document.querySelector('[data-view="replication"]').hidden`));
     await sleep(300);
@@ -172,7 +241,7 @@ async function main() {
       Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')
     );
 
-    // 6. Recovery screen (verify whether placeholder remains per Issue #16)
+    // Verify Recovery screen placeholder state (#16)
     await cdp.eval(`document.querySelector('#navigation a[href="#recovery"]').click()`);
     await waitFor(() => cdp.eval(`!document.querySelector('[data-view="recovery"]').hidden`));
     const recoveryDom = await cdp.eval(`({
@@ -190,7 +259,7 @@ async function main() {
     const summary = {
       status: 'PASS',
       testedAt: new Date().toISOString(),
-      ordersSummary,
+      ordersByNode,
       reportStatus,
       concurrencyHeading,
       replicationDom,
