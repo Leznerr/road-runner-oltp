@@ -280,3 +280,91 @@ test('recordIfMissed: an explicit reason forces logging and is stored as given',
   // Without a reason, an applied write is still not logged.
   assert.equal(await m.recordIfMissed({ mutation, failover: false, replication: { status: 'applied' } }), null);
 });
+
+test('pre-provisioned recovery logs work on DML-only peer pools without CREATE', async () => {
+  const c = createFakeCluster();
+  const original = c.poolManager.query;
+  const ddlAttempts = [];
+  c.poolManager.query = async (key, sql, params) => {
+    if (/^CREATE TABLE/i.test(sql)) {
+      ddlAttempts.push(key);
+      throw Object.assign(new Error('CREATE denied'), { code: 'ER_TABLEACCESS_DENIED_ERROR', errno: 1142 });
+    }
+    return original(key, sql, params);
+  };
+  const m = makeManager(c);
+  const before = row(7);
+  const after = row(7, 5);
+  c.nodes.central.orders.set(7, before);
+  await m.logMissedWrite({ op: 'update', id: 7, before, after, sourceNode: 'odd', targetNode: 'central' });
+  assert.equal(await m.hasPendingFor('central', 7), true);
+  assert.ok((await m.getStatus()).logs.every((log) => log.reachable));
+  const replay = await m.replayPendingOperations({ targetNode: 'central' });
+  assert.equal(replay.results[0].applied, 1);
+  assert.deepEqual(c.nodes.central.orders.get(7), after);
+  assert.equal(await m.hasPendingFor('central', 7), false);
+  assert.deepEqual(ddlAttempts, []);
+});
+
+test('missing recovery table is created only after a missing-table error and then probed', async () => {
+  const c = createFakeCluster();
+  const original = c.poolManager.query;
+  const events = [];
+  let present = false;
+  c.poolManager.query = async (key, sql, params) => {
+    if (key === 'odd' && /^SELECT 1 FROM RecoveryLog/.test(sql)) {
+      events.push('probe');
+      if (!present) throw Object.assign(new Error('table absent'), { code: 'ER_NO_SUCH_TABLE', errno: 1146 });
+    }
+    if (key === 'odd' && /^CREATE TABLE/.test(sql)) {
+      events.push('create');
+      present = true;
+    }
+    return original(key, sql, params);
+  };
+  const m = makeManager(c);
+  assert.equal(await m.hasPendingFor('central', 7), false);
+  assert.deepEqual(events, ['probe', 'create', 'probe']);
+  assert.equal(await m.hasPendingFor('central', 7), false);
+  assert.deepEqual(events, ['probe', 'create', 'probe']);
+});
+
+test('missing outbox with CREATE denied is not cached as ready; later migration permits retry', async () => {
+  const c = createFakeCluster();
+  const original = c.poolManager.query;
+  let present = false;
+  let ddlAttempts = 0;
+  c.poolManager.query = async (key, sql, params) => {
+    if (key === 'odd' && /^SELECT 1 FROM RecoveryLog/.test(sql) && !present) {
+      throw Object.assign(new Error('table absent'), { code: 'ER_NO_SUCH_TABLE', errno: 1146 });
+    }
+    if (key === 'odd' && /^CREATE TABLE/.test(sql)) {
+      ddlAttempts++;
+      throw Object.assign(new Error('CREATE denied'), { code: 'ER_TABLEACCESS_DENIED_ERROR', errno: 1142 });
+    }
+    return original(key, sql, params);
+  };
+  const m = makeManager(c);
+  await assert.rejects(m.hasPendingFor('central', 7), { code: 'ER_TABLEACCESS_DENIED_ERROR' });
+  present = true;
+  assert.equal(await m.hasPendingFor('central', 7), false);
+  assert.equal(ddlAttempts, 1);
+});
+
+test('outbox permission or connectivity errors never trigger DDL or report an empty backlog', async () => {
+  for (const code of ['ER_TABLEACCESS_DENIED_ERROR', 'ECONNREFUSED', 'ETIMEDOUT']) {
+    const c = createFakeCluster();
+    const original = c.poolManager.query;
+    let ddlAttempts = 0;
+    c.poolManager.query = async (key, sql, params) => {
+      if (/^CREATE TABLE/.test(sql)) ddlAttempts++;
+      if (key === 'odd' && /^SELECT 1 FROM RecoveryLog/.test(sql)) {
+        throw Object.assign(new Error('probe failed'), { code });
+      }
+      return original(key, sql, params);
+    };
+    const m = makeManager(c);
+    await assert.rejects(m.hasPendingFor('central', 7), { code });
+    assert.equal(ddlAttempts, 0);
+  }
+});
