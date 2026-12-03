@@ -1,0 +1,36 @@
+[Unit]
+Description=Road Runner OLTP Web & Distributed Transaction Service
+After=network-online.target mysql.service
+Wants=network-online.target
+Requires=mysql.service
+
+[Service]
+Type=simple
+User=roadrunner
+Group=roadrunner
+WorkingDirectory=/opt/road-runner-oltp
+EnvironmentFile=/etc/roadrunner/roadrunner.env
+ExecStart=/usr/bin/node src/server.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+
+# Process hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/opt/road-runner-oltp /etc/mysql/tls
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=roadrunner
+
+[Install]
+WantedBy=multi-user.target
