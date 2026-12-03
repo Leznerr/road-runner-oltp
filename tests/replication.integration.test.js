@@ -1,0 +1,183 @@
+'use strict';
+
+/**
+ * Role C end-to-end checks against the three local Docker Compose nodes:
+ * real coordinator + real replication + real read routing. Uses only
+ * `MCO2-TEST-REPL-` orders and removes them afterwards.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const { isLoopbackHost, loadConfig } = require('../src/config');
+const { createPoolManager, getRecordPlacement } = require('../src/db');
+const { createReplicationManager } = require('../src/replication');
+const { createTransactionCoordinator } = require('../src/transactions');
+const { createReadRouter } = require('../src/access');
+
+const PREFIX = 'MCO2-TEST-REPL-';
+const LOCAL_PORTS = { central: 3311, odd: 3312, even: 3313 };
+
+let config;
+let poolManager;
+let replication;
+let coordinator;
+let reads;
+const tag = Date.now().toString(36);
+
+async function copiesOf(id) {
+  const out = {};
+  for (const node of getRecordPlacement(id).nodes) {
+    const [rows] = await poolManager.execute(
+      node,
+      'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ?',
+      [id]
+    );
+    out[node] = rows[0] ? { ...rows[0] } : null;
+  }
+  return out;
+}
+
+async function cleanup() {
+  for (const node of ['central', 'odd', 'even']) {
+    await poolManager.execute(node, 'DELETE FROM Orders WHERE orderNumber LIKE ?', [`${PREFIX}%`]);
+  }
+}
+
+test.before(async () => {
+  config = loadConfig();
+  if (config.env === 'production') throw new Error('Refusing to run with NODE_ENV=production');
+  for (const [node, port] of Object.entries(LOCAL_PORTS)) {
+    const db = config.databases[node];
+    if (!isLoopbackHost(db.host) || db.port !== port) {
+      throw new Error(`Replication integration tests run only against local Compose (${node})`);
+    }
+  }
+  poolManager = createPoolManager(config);
+  replication = createReplicationManager({ config, poolManager });
+  coordinator = createTransactionCoordinator({ config, poolManager, replicationManager: replication });
+  reads = createReadRouter({ config, poolManager });
+  await cleanup();
+});
+
+test.after(async () => {
+  if (poolManager) {
+    await cleanup();
+    await poolManager.close();
+  }
+});
+
+test('both directions: insert central->fragment, update fragment->central, update central->fragment, delete', async () => {
+  const created = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-a`,
+    userId: 1,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const { id } = created.order;
+  const { fragmentNode } = getRecordPlacement(id);
+  assert.equal(created.meta.writeNode, 'central');
+  assert.deepEqual(created.replication, { status: 'applied', targetNode: fragmentNode, action: 'inserted' });
+  let copies = await copiesOf(id);
+  assert.deepEqual(copies.central, copies[fragmentNode]);
+
+  // Served by the fragment that holds the row: commits there, replicates to central.
+  const fromFragment = await coordinator.updateOrder(id, { deliveryRiderId: 222 }, { servingNode: fragmentNode });
+  assert.equal(fromFragment.meta.writeNode, fragmentNode);
+  assert.deepEqual(fromFragment.replication, { status: 'applied', targetNode: 'central', action: 'updated' });
+  copies = await copiesOf(id);
+  assert.equal(copies.central.deliveryRiderId, 222);
+  assert.deepEqual(copies.central, copies[fragmentNode]);
+
+  // Served by central: commits there, replicates to the fragment.
+  const fromCentral = await coordinator.updateOrder(id, { userId: 7 }, { servingNode: 'central' });
+  assert.equal(fromCentral.meta.writeNode, 'central');
+  assert.equal(fromCentral.replication.targetNode, fragmentNode);
+  copies = await copiesOf(id);
+  assert.equal(copies[fragmentNode].userId, 7);
+  assert.deepEqual(copies.central, copies[fragmentNode]);
+
+  // Transparent read from any serving node returns the same row.
+  const read = await reads.getOrder(id);
+  assert.equal(read.source, 'central');
+  assert.deepEqual({ ...read.order }, { ...copies.central });
+
+  // Delete served by the other fragment (does not hold the row) -> central -> fragment.
+  const other = fragmentNode === 'odd' ? 'even' : 'odd';
+  const deleted = await coordinator.deleteOrder(id, { servingNode: other });
+  assert.equal(deleted.meta.writeNode, 'central');
+  assert.deepEqual(deleted.replication, { status: 'applied', targetNode: fragmentNode, action: 'deleted' });
+  assert.deepEqual(await copiesOf(id), { central: null, [fragmentNode]: null });
+});
+
+test('a redelivered mutation is a no-op and a stale source cannot roll back newer columns', async () => {
+  const { order } = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-b`,
+    userId: 1,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const { fragmentNode } = getRecordPlacement(order.id);
+
+  const updated = await coordinator.updateOrder(order.id, { deliveryRiderId: 150 }, { servingNode: fragmentNode });
+  const redelivered = await replication.replicateMutation({
+    op: 'update',
+    id: order.id,
+    before: updated.before,
+    after: updated.order,
+    sourceNode: fragmentNode,
+  });
+  assert.equal(redelivered.action, 'already-applied');
+
+  // Simulate a fragment that missed a central write (userId 99) and then replays
+  // its own older change: central keeps userId 99.
+  await poolManager.execute('central', 'UPDATE Orders SET userId = 99 WHERE id = ?', [order.id]);
+  const stale = await replication.replicateMutation({
+    op: 'update',
+    id: order.id,
+    before: { ...updated.order },
+    after: { ...updated.order, deliveryRiderId: 175 },
+    sourceNode: fragmentNode,
+  });
+  assert.deepEqual([...stale.columns], ['deliveryRiderId']);
+  assert.deepEqual([...stale.divergedColumns], ['userId']);
+  const copies = await copiesOf(order.id);
+  assert.equal(copies.central.userId, 99);
+  assert.equal(copies.central.deliveryRiderId, 175);
+});
+
+test('transparent search: central result equals the merged fragments result', async () => {
+  // Same query with central forced unreachable.
+  const centralDown = {
+    ...poolManager,
+    acquireConnection: (node, opts) => {
+      if (node === 'central') {
+        const err = new Error('central down (simulated)');
+        err.code = 'ECONNREFUSED';
+        return Promise.reject(err);
+      }
+      return poolManager.acquireConnection(node, opts);
+    },
+  };
+  const fallback = createReadRouter({ config, poolManager: centralDown });
+  for (const sortBy of ['id', 'orderNumber', 'userId', 'deliveryDate', 'deliveryRiderId']) {
+    for (const sortDir of ['ASC', 'DESC']) {
+      const query = { page: 40, limit: 25, sortBy, sortDir };
+      const fromCentral = await reads.listOrders(query);
+      const fromFragments = await fallback.listOrders(query);
+      assert.equal(fromCentral.source, 'central');
+      assert.equal(fromFragments.source, 'fragments');
+      assert.deepEqual(fromFragments.missing, []);
+      assert.deepEqual(
+        fromFragments.orders.map((r) => r.id),
+        fromCentral.orders.map((r) => r.id),
+        `${sortBy} ${sortDir}`
+      );
+    }
+  }
+  const filtered = { page: 1, limit: 100, sortBy: 'id', sortDir: 'ASC', dateFrom: '2020-01-01', dateTo: '2020-12-31' };
+  assert.deepEqual(
+    (await fallback.listOrders(filtered)).orders.map((r) => r.id),
+    (await reads.listOrders(filtered)).orders.map((r) => r.id)
+  );
+});

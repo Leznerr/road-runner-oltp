@@ -259,12 +259,8 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
     assert.ok(runtime.address.port > 0);
     const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
 
-    // 1. The three Role A read/report placeholders retain their 501 contracts.
-    const provisionalRoutes = [
-      ['GET', '/api/orders'],
-      ['GET', '/api/orders/1'],
-      ['GET', '/api/reports'],
-    ];
+    // 1. The report placeholder keeps its 501 contract.
+    const provisionalRoutes = [['GET', '/api/reports']];
 
     for (const [method, routePath, body] of provisionalRoutes) {
       const res = await fetch(`${baseUrl}${routePath}`, {
@@ -295,9 +291,6 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
       assert.equal('node' in parsed, false);
       assert.equal(parsed.page, 1000);
       assert.equal(parsed.limit, 25);
-
-      const res = await fetch(`${baseUrl}/api/orders?node=odd&page=1000`);
-      assert.equal(res.status, 501);
     }
 
     // 1c. Writes validate request bodies before touching any database.
@@ -456,6 +449,31 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
     ]);
     assert.equal(JSON.stringify(health).includes('http-unit-secret'), false);
     assert.equal(poolManager.getDbCallCount(), 4);
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
+test('order reads: routed to a reachable copy, 503 DB_UNAVAILABLE when every copy is down', async () => {
+  const poolManager = createTrackingPoolManager();
+  const runtime = await startServer({ config: makeTestConfig({ NODE_ID: 'odd' }), poolManager, port: 0 });
+  try {
+    const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
+    // A ?node= selector is not part of the contract and is ignored.
+    for (const [routePath, attempts] of [
+      ['/api/orders', 3],
+      ['/api/orders?node=odd&page=1000', 3],
+      ['/api/orders/1', 2],
+    ]) {
+      const before = poolManager.getDbCallCount();
+      const res = await fetch(`${baseUrl}${routePath}`);
+      assert.equal(res.status, 503, `GET ${routePath} expected 503`);
+      const payload = await res.json();
+      assert.equal(payload.error.code, 'DB_UNAVAILABLE');
+      assert.equal(JSON.stringify(payload).includes('http-unit-secret'), false);
+      // One attempt per copy: central, then the fragment(s).
+      assert.equal(poolManager.getDbCallCount() - before, attempts);
+    }
   } finally {
     await runtime.shutdown();
   }

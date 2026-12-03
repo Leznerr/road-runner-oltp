@@ -52,6 +52,7 @@ const ORDER_COLUMNS = Object.freeze([
 const MUTABLE_COLUMNS = Object.freeze(ORDER_COLUMNS.filter((c) => c !== 'id'));
 const SELECT_COLUMNS = ORDER_COLUMNS.map((c) => `\`${c}\``).join(', ');
 const SAFE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
+const REPLICATION_ACTIONS = new Set(['inserted', 'updated', 'deleted', 'already-applied']);
 
 /**
  * Chooses the node whose copy is written first (docs §3.2).
@@ -463,7 +464,13 @@ function createTransactionCoordinator({
       const outcome = await replicationManager.replicateMutation(mutation);
       const targetNode =
         outcome && VALID_NODE_IDS.includes(outcome.targetNode) ? outcome.targetNode : undefined;
-      return Object.freeze(targetNode ? { status: 'applied', targetNode } : { status: 'applied' });
+      const action =
+        outcome && REPLICATION_ACTIONS.has(outcome.action) ? outcome.action : undefined;
+      return Object.freeze({
+        status: 'applied',
+        ...(targetNode ? { targetNode } : {}),
+        ...(action ? { action } : {}),
+      });
     } catch (err) {
       const code =
         err && typeof err.code === 'string' && SAFE_CODE_PATTERN.test(err.code)
