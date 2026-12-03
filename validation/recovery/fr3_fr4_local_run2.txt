@@ -1,0 +1,58 @@
+# Recovery test FR-3 / FR-4 — Run 2 of 3 (LOCAL, Docker Compose; not cloud evidence)
+# Date: 2026-12-03 ~03:56 (UTC+8) | MySQL 8.0.46 x3 | app instance: even (127.0.0.1:3003)
+# Case: Node 3 (even fragment) offline; update order 4 (even) -> fails over to Node 1, missed write logged (seq 2);
+#       Node 3 returns -> manual replay applies the missed write.
+# Expected: failover=true, recovery.logged=true; 1 pending while down; after replay Node 3 = Node 1 (rider 999); entry applied.
+# Result: PASS. Manual replay applied seq 2 (applied=1). Status shows 2 applied entries total (run 1 + run 2).
+# Window 2 shows no new recovery line for this run (its only line is from run 1's periodic catch-up).
+
+== Window 1 (commands) ==
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>docker compose exec node1-central sh -c "mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" roadrunner_central -e \"SELECT * FROM Orders WHERE id=4\""
+mysql: [Warning] Using a password on the command line interface can be insecure.
++----+-------------+--------+--------------+-----------------+
+| id | orderNumber | userId | deliveryDate | deliveryRiderId |
++----+-------------+--------+--------------+-----------------+
+|  4 | vLMpMuoRgt  |  82184 | 2025-06-22   |              70 |
++----+-------------+--------+--------------+-----------------+
+
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>docker compose exec node3-even sh -c "mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" roadrunner_shard_even -e \"SELECT * FROM Orders WHERE id=4\""
+mysql: [Warning] Using a password on the command line interface can be insecure.
++----+-------------+--------+--------------+-----------------+
+| id | orderNumber | userId | deliveryDate | deliveryRiderId |
++----+-------------+--------+--------------+-----------------+
+|  4 | vLMpMuoRgt  |  82184 | 2025-06-22   |              70 |
++----+-------------+--------+--------------+-----------------+
+
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>docker compose stop node3-even
+[+] stop 1/1
+ ✔ Container roadrunner-node3-even-1 Stopped                                                                        3.5s
+
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>curl -s -X PATCH http://localhost:3003/api/orders/4 -H "Content-Type: application/json" -d "{\"deliveryRiderId\":999}"
+{"order":{"id":4,"orderNumber":"vLMpMuoRgt","userId":82184,"deliveryDate":"2025-06-22","deliveryRiderId":999},"before":{"id":4,"orderNumber":"vLMpMuoRgt","userId":82184,"deliveryDate":"2025-06-22","deliveryRiderId":70},"placement":{"orderId":4,"parity":"even","centralNode":"central","fragmentNode":"even","nodes":["central","even"]},"meta":{"writeNode":"central","failover":true,"isolationLevel":"READ COMMITTED","attempts":1,"lockWaitMs":1.78,"txMs":28.66},"replication":{"status":"pending"},"recovery":{"logged":true,"logNode":"central","seq":2,"targetNode":"even"}}
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>curl -s http://localhost:3003/api/recovery/status
+{"servedBy":"even","logs":[{"logNode":"central","reachable":true,"counts":[{"targetNode":"even","status":"pending","count":1},{"targetNode":"even","status":"applied","count":1}]},{"logNode":"odd","reachable":true,"counts":[]},{"logNode":"even","reachable":false,"counts":[]}]}
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>docker compose start node3-even
+[+] start 1/1
+ ✔ Container roadrunner-node3-even-1 Started                                                                        0.2s
+
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>curl -s -X POST "http://localhost:3003/api/recovery/replay?target=even"
+{"startedBy":"even","results":[{"targetNode":"even","status":"completed","applied":1,"alreadyApplied":0,"skippedStale":0,"failed":0,"remaining":0,"unreachableLogs":[],"details":[{"logNode":"central","seq":2,"op":"update","id":4,"outcome":"applied"}]}]}
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>docker compose exec node1-central sh -c "mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" roadrunner_central -e \"SELECT * FROM Orders WHERE id=4\""
+mysql: [Warning] Using a password on the command line interface can be insecure.
++----+-------------+--------+--------------+-----------------+
+| id | orderNumber | userId | deliveryDate | deliveryRiderId |
++----+-------------+--------+--------------+-----------------+
+|  4 | vLMpMuoRgt  |  82184 | 2025-06-22   |             999 |
++----+-------------+--------+--------------+-----------------+
+
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>docker compose exec node3-even sh -c "mysql -uroot -p\"$MYSQL_ROOT_PASSWORD\" roadrunner_shard_even -e \"SELECT * FROM Orders WHERE id=4\""
+mysql: [Warning] Using a password on the command line interface can be insecure.
++----+-------------+--------+--------------+-----------------+
+| id | orderNumber | userId | deliveryDate | deliveryRiderId |
++----+-------------+--------+--------------+-----------------+
+|  4 | vLMpMuoRgt  |  82184 | 2025-06-22   |             999 |
++----+-------------+--------+--------------+-----------------+
+
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>curl -s http://localhost:3003/api/recovery/status
+{"servedBy":"even","logs":[{"logNode":"central","reachable":true,"counts":[{"targetNode":"even","status":"applied","count":2}]},{"logNode":"odd","reachable":true,"counts":[]},{"logNode":"even","reachable":true,"counts":[]}]}
+C:\Users\Jose\Documents\STADVDB\road-runner-oltp>

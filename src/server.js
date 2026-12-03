@@ -83,6 +83,14 @@ async function startServer(options = {}) {
     throw startupErr;
   }
 
+  // Role D: replay missed writes on startup and periodically catch up recovered nodes.
+  const recovery = app.locals && app.locals.recoveryManager;
+  // Skipped under NODE_ENV=test so startup stays free of database calls there.
+  const startRecovery = options.startRecovery ?? config.env !== 'test';
+  if (recovery && typeof recovery.start === 'function' && startRecovery) {
+    recovery.start();
+  }
+
   let shutdownPromise = null;
 
   function closeHttpServer() {
@@ -113,6 +121,9 @@ async function startServer(options = {}) {
       let timedOut = false;
 
       const work = (async () => {
+        if (recovery && typeof recovery.stop === 'function') {
+          recovery.stop();
+        }
         await closeHttpServer();
         await closeOwnedPools();
       })();
