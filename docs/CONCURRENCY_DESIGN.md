@@ -77,7 +77,7 @@ Why this design:
 - **Afterwards:** replication or recovery (C/D) brings the fragment up to date.
 - **What never triggers it:** a failure *after* `BEGIN`, or an uncertain commit. In those cases something may already have run on the fragment.
 
-**When Node 1 is down**, writes still fail with 503 (see §8 Q2). D can override `resolveWriteNode` for that case.
+**When Node 1 is down**, updates and deletes of an existing order are written on its fragment under the fragment's lock (degraded mode). Creates and `orderNumber` changes return **503 `CENTRAL_UNAVAILABLE`**. See §3.8.
 
 ### 3.3 Lock names and ordering
 
@@ -88,7 +88,7 @@ Why this design:
 | Order-number lock | `rr:on:<sha1(orderNumber)>` | `POST`, and `PATCH` that changes `orderNumber` |
 
 - Order numbers are hashed because MySQL lock names are limited to 64 characters, and `orderNumber` can be 50.
-- All locks are taken on **Node 1**, on one dedicated pinned connection per operation.
+- All locks are taken on **Node 1**, on one dedicated pinned connection per operation. The per-order lock `rr:order:<id>` is **also** taken on the order's fragment, on a second pinned connection, after the Node 1 locks (§3.8). The fixed order (Node 1 first, then the fragment) keeps the lock set deadlock-free.
 - When an operation needs several locks, it acquires them in **lexicographic order** of name. This fixed global order prevents deadlock between writers.
 - MySQL 8 also detects deadlocks among user-level locks (`ER_USER_LOCK_DEADLOCK`) as a safety net.
 - `GET_LOCK` results:
@@ -233,10 +233,79 @@ Without the first two mechanisms, 16 concurrent writers against a pool of 10 dea
 | Duplicate `orderNumber` | Nothing written | 409 `CONFLICT` |
 | Row missing | Nothing written | 404 |
 | Fragment (write node) unreachable before `BEGIN` | Written on Node 1 instead, under the same global lock (`meta.failover: true`). The fragment is caught up later by replication/recovery. | 200 / 201 |
-| Node 1 unreachable | Nothing written (Node 1 is the lock manager and ID allocator) | 503 |
+| Node 1 unreachable before locking: update/delete of an existing order | Written on the order's fragment under the fragment lock (degraded mode, `meta.coordination.mode = 'degraded'`). Propagation to Node 1 is attempted, fails, and is logged for replay (§3.8) | 200 |
+| Node 1 unreachable before locking: create, or `orderNumber` change | Nothing written (Node 1 is the ID allocator and `orderNumber` authority) | 503 `CENTRAL_UNAVAILABLE` |
+| Node 1 and the order's fragment both unreachable | Nothing written | 503 `DB_UNAVAILABLE` |
+| The copy to be written still has pending missed writes for this order | Written on the other, up-to-date copy (`meta.reroutedFrom`). If the write must use Node 1 (`orderNumber` change), or neither copy is known to be current, nothing is written | 200, or 503 `ORDER_CATCHING_UP` |
+| Node 1 lock session lost during a fragment write | The fragment lock still covers the write. It commits, propagation is reported honestly (`applied`, or `failed` + logged) | 200 |
+| The lock session that runs the transaction is lost | Outcome reported as `UNCERTAIN_COMMIT` or rolled back; **never** retried on another node; nothing propagated or logged | 500 / 503 |
 | Every pooled connection busy past `DB_ACQUIRE_TIMEOUT_MS`, or past the remaining lock budget for the lock connection | Nothing written. Any connection that arrives later goes back to the pool unused. | 503 `DB_UNAVAILABLE` ("busy") |
 | Commit acknowledgement lost | `UNCERTAIN_COMMIT`; **not retried**; the UI tells the operator to verify | 500 `UNCERTAIN_COMMIT` + `outcome` |
 | Local commit OK, replication failed | Write stands; response carries `replication.status = 'failed'`; D's recovery replays it | 200 / 201 |
+
+### 3.8 Central outage: the lock set, degraded mode and catch-up
+
+**Why.** With Node 1 as the only lock manager, every write had to reach Node 1 first. If Node 1 was down, even an update of a row the fragment holds could not start. That made FR-1 (a fragment write whose propagation to Node 1 fails) and FR-2 (Node 1 catches up) impossible to exercise.
+
+**Rule: lock every reachable copy of the order.** An existing order X has two copies: Node 1 and `fragment(X)`. A write of X takes `rr:order:X` on **every reachable node that holds a copy**, Node 1 first and then the fragment, and needs at least one of them:
+
+| Node 1 | Fragment of X | Locks held | Write goes to | Mode |
+|---|---|---|---|---|
+| up | up | Node 1 + fragment | the planned copy (§3.2), unless it is behind (below) | normal |
+| **down** | up | fragment only | the fragment | **degraded** |
+| up | **down** | Node 1 only | Node 1 (`meta.failover`) | normal |
+| down | down | none | — (503 `DB_UNAVAILABLE`) | — |
+
+Two writers of the same order always share at least one lock node as long as at most one node is down. So they are serialized even when they run in **different app instances that see different health** (one normal, one degraded). This is the lock-side half of *write-all-available* replica control (Bernstein, Hadzilacos and Goodman 1987, ch. 8).
+
+```mermaid
+flowchart TD
+    A[Write of order X] --> B{Node 1 reachable?}
+    B -- yes --> C[GET_LOCK on Node 1]
+    B -- "no (connection error, nothing ran)" --> D{create or orderNumber change?}
+    D -- yes --> E[503 CENTRAL_UNAVAILABLE]
+    D -- no --> F[degraded mode]
+    C --> G{fragment reachable?}
+    F --> H{fragment reachable?}
+    G -- yes --> I[GET_LOCK on fragment]
+    G -- no --> J[Node 1 only: failover write]
+    H -- yes --> K[GET_LOCK on fragment]
+    H -- no --> L[503 DB_UNAVAILABLE]
+    I --> M{planned copy behind?}
+    M -- no --> N[write planned copy]
+    M -- yes --> O[write the up-to-date copy, or 503 ORDER_CATCHING_UP]
+    K --> P[write the fragment]
+    N --> Q[propagate, or log behind backlog]
+    O --> Q
+    P --> Q
+    J --> Q
+    Q --> R[RELEASE_LOCK: fragment, then Node 1]
+```
+
+**Details that make it safe:**
+
+- **One connection is both the lock and the transaction.** On each node, the `GET_LOCK` and that node's InnoDB transaction run on the same pinned connection. If the connection dies, its lock and its uncommitted transaction die together. So **a copy is never committed by a writer that lost its lock on that copy**, and the connection count per write is unchanged. Lock sessions are capped at half of each node's pool (§3.6).
+- **Only a real outage switches modes.** Degraded mode starts only on a connection-class error before anything ran. A busy pool (`POOL_ACQUIRE_TIMEOUT`) or a held lock (`GET_LOCK` → 0) never bypasses Node 1; those still return 503/409.
+- **Losing the Node 1 session mid-write.** The fragment lock still covers a fragment write, so it commits. Its propagation is reported honestly: `applied` if Node 1 is actually up, otherwise `failed` and logged. A second writer that now gets Node 1's lock still waits on the fragment lock.
+- **Losing the session that runs the transaction.** The result is `UNCERTAIN_COMMIT` or a rollback. It is **never** retried on another node, and is neither propagated nor logged as committed.
+- **Propagation in degraded mode.** It is attempted, so the failed write into Node 1 is real (FR-1). Then it is logged on the fragment's outbox (`reason: central_unreachable_degraded`).
+- **Queue behind.** If the target copy still has pending missed writes for this order, a new write is logged behind them (`replication: { status: 'pending', code: 'QUEUED_BEHIND_PENDING' }`) instead of being replicated past them. Replay applies them in log order.
+- **Write the up-to-date copy.** With both copies locked, a planned copy that is still behind (pending entries target it) is not written. Writing it would make replay skip the older entries as stale and leave the copies diverged. The write goes to the other copy (`meta.reroutedFrom`). An `orderNumber` change, which must use Node 1, waits instead: 503 `ORDER_CATCHING_UP`, retryable within one recovery interval. The same rule covers a fragment catching up after FR-3/FR-4.
+- **Replay** (Role D) takes the same lock set with `requireCentral`, so it serializes with degraded writers and never runs while Node 1 is down.
+
+**Supported limits** (disclosed, not waived):
+
+1. **At most one node down at a time, and a consistent view of it.** A network partition in which two app instances each see a *different* node down could let them hold disjoint locks. Not supported.
+2. **No creates and no `orderNumber` changes while Node 1 is down.** Both need Node 1's ID allocator and uniqueness check. FR-1/FR-2 are exercised with updates (and a delete), which the case wording ("insert / update") allows.
+3. **Degraded mode cannot check whether the fragment was itself behind** (pending entries for it live in Node 1's outbox). That needs two failures in a row: a Node 1 → fragment propagation failed, and then Node 1 went down before replay. Replay would then flag the older entry as `skipped_stale` rather than hide it.
+4. **Detection time.** A dead Node 1 host is detected when its connection attempt fails. On the cloud, keep `DB_CONNECT_TIMEOUT_MS` below `LOCK_TIMEOUT_S`, so a write can still switch to degraded mode within its lock budget.
+5. **Cost.** Normal-mode updates and deletes take one extra `GET_LOCK` round trip on the fragment, and one indexed `RecoveryLog` read per copy. Re-measure the throughput benchmark (§6.5) on the cloud.
+
+**Evidence:**
+- `tests/transactions.unit.test.js` ("central outage", "lock loss", "queue behind", "catch-up routing")
+- `tests/recovery.unit.test.js` (`hasPendingFor`, reason)
+- `tests/db.integration.test.js` ("integration (central outage)", "integration (lock loss)": live, with real `KILL` of lock sessions)
+- `validation/recovery/fr1_fr2_local_run{1,2,3}.txt`: real `docker compose stop node1-central`, three runs, `npm run test:recovery:central`
 
 ---
 
@@ -252,7 +321,9 @@ createTransactionCoordinator({ config, poolManager, replicationManager }) → {
   readOrder(id, { nodeKey, isolationLevel })   // used by the test harness
 }
 // exported helpers: resolveWriteNode, withGlobalLocks, lockNamesFor
-// meta = { writeNode, isolationLevel, attempts, lockWaitMs, txMs }
+// meta = { writeNode, failover, isolationLevel, attempts, lockWaitMs, txMs,
+//          coordination: { mode: 'normal' | 'degraded', lockNodes: [...] }, reroutedFrom? }
+// withGlobalLocks(names, fn, { requireCentral? }) — fn gets { lockWaitMs, lockSession, fragmentSession, coordination }
 // opts.hooks.afterWrite — test-only pause before COMMIT; ignored when NODE_ENV=production
 ```
 
@@ -282,8 +353,11 @@ replicationManager.replicateMutation({
 
 ### 4.3 Hooks for Role D (recovery)
 
-- `resolveWriteNode` can be replaced or extended for failover writes when Node 1 is down. This also needs a fallback for the lock manager; see §8.
 - Every failed replication returns the full `{ op, id, before, after, sourceNode }` payload, ready for D's missed-write log.
+- **Agreed interface for the central outage (§3.8):**
+  1. `recoveryManager.recordIfMissed({ mutation, failover, replication, reason? })`: an explicit `reason` (`central_unreachable_degraded`, `queued_behind_pending`) forces the entry to be logged.
+  2. `recoveryManager.hasPendingFor(targetNode, orderId) → boolean`: is that copy still behind for the order? It reads only the outboxes that can hold such an entry, and throws if one is unreadable.
+  3. Replay calls `withGlobalLocks([rr:order:<id>], fn, { requireCentral: true })`. It takes the same lock set as a live write, so it serializes with degraded writers, and it never runs in degraded mode. It applies on the target's lock session.
 
 ### 4.4 HTTP additions — `src/http/errors.js`
 
@@ -460,7 +534,7 @@ The Orders page follows `DESIGN.md`:
    - **(a)** Reject creates and writes that change `orderNumber`, but allow updates and deletes on fragments using a fallback lock on the fragment.
    - **(b)** Reject all writes until Node 1 recovers.
 
-   Which one fits your recovery strategy?
+   **Resolved: (a), implemented as the lock set in §3.8.** Option (b) would make FR-1/FR-2 impossible to exercise.
 3. **A:** Will your read and search paths use `TX_ISOLATION_LEVEL` and `withTransactionOnManager`, so the isolation comparison covers the real read code? **Resolved: yes, the read router (`src/access`) does both.**
 4. **All:** Is the pool size sufficient? This is resolved in code. Each write holds one Node 1 connection, plus a second one briefly while replicating a fragment write. Waiting writers queue in memory, and lock sessions are capped at `DB_POOL_LIMIT / 2`, so writers can no longer exhaust the pool. A larger `DB_POOL_LIMIT` now raises the ceiling on concurrent writes rather than preventing deadlock (§3.6).
 

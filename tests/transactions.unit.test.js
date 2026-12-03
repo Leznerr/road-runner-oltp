@@ -37,6 +37,7 @@ function createFakeCluster({ rows = [], inject = {}, allocatorNextId } = {}) {
   };
   const events = [];
   const heldLocks = new Set();
+  const fragmentLocks = { odd: new Set(), even: new Set() };
   const openConnections = { central: 0, odd: 0, even: 0 };
   const maxOpenConnections = { central: 0, odd: 0, even: 0 };
   let connSeq = 0;
@@ -69,16 +70,26 @@ function createFakeCluster({ rows = [], inject = {}, allocatorNextId } = {}) {
     }
 
     function handle(sql, params = []) {
+      // `inject.statement` simulates a node dying mid-write: any statement on it fails.
+      const down = inject.statement ? inject.statement({ node, sql, params }) : null;
+      if (down) {
+        throw down;
+      }
+      // Central locks keep the bare `lock:`/`unlock:` events and `heldLocks`;
+      // fragment locks are node-prefixed (`odd:lock:...`) and tracked per node.
       if (sql.startsWith('SELECT GET_LOCK')) {
-        events.push(`lock:${params[0]}`);
+        const central = node === 'central';
+        events.push(central ? `lock:${params[0]}` : `${node}:lock:${params[0]}`);
         fail('getLock', sql, params);
-        const granted = inject.lockResult ? inject.lockResult(params[0]) : 1;
-        if (granted === 1) heldLocks.add(params[0]);
+        const result = central ? inject.lockResult : inject.fragmentLockResult;
+        const granted = result ? result(params[0]) : 1;
+        if (granted === 1) (central ? heldLocks : fragmentLocks[node]).add(params[0]);
         return [[{ granted }]];
       }
       if (sql.startsWith('SELECT RELEASE_LOCK')) {
-        events.push(`unlock:${params[0]}`);
-        heldLocks.delete(params[0]);
+        const central = node === 'central';
+        events.push(central ? `unlock:${params[0]}` : `${node}:unlock:${params[0]}`);
+        (central ? heldLocks : fragmentLocks[node]).delete(params[0]);
         return [[{ released: 1 }]];
       }
       if (sql.startsWith('SET TRANSACTION ISOLATION LEVEL')) {
@@ -180,6 +191,7 @@ function createFakeCluster({ rows = [], inject = {}, allocatorNextId } = {}) {
         events.push(`${node}:destroy`);
         close();
         if (node === 'central') heldLocks.clear();
+        else fragmentLocks[node].clear();
       },
     };
   }
@@ -196,7 +208,7 @@ function createFakeCluster({ rows = [], inject = {}, allocatorNextId } = {}) {
     secrets: () => ['unit-secret-pw'],
   };
 
-  return { poolManager, data, allocator, events, heldLocks, openConnections, maxOpenConnections };
+  return { poolManager, data, allocator, events, heldLocks, fragmentLocks, openConnections, maxOpenConnections };
 }
 
 function makeConfig(overrides = {}) {
@@ -295,7 +307,7 @@ test('lockNamesFor: sorted global order, <= 64 chars, case-insensitive orderNumb
   assert.throws(() => lockNamesFor('update', 0, {}), /Invalid orderId/);
 });
 
-test('updateOrder: strict 2PL ordering — lock, local tx on the fragment, commit, replicate under lock, unlock', async () => {
+test('updateOrder: strict 2PL over the lock set — central then fragment lock, tx on the fragment lock session, replicate under both, unlock in reverse', async () => {
   const cluster = createFakeCluster({ rows: [ROW_7] });
   const replication = makeReplication(cluster);
   const coordinator = createTransactionCoordinator({
@@ -308,17 +320,21 @@ test('updateOrder: strict 2PL ordering — lock, local tx on the fragment, commi
 
   assert.deepEqual(cluster.events, [
     'lock:rr:order:7',
+    'odd:lock:rr:order:7',
     'odd:iso:READ COMMITTED',
     'odd:begin',
     'odd:select:forUpdate',
     'odd:update:7',
     'odd:select',
     'odd:commit',
-    'odd:release',
     'replicate:update:7:odd',
+    'odd:unlock:rr:order:7',
+    'odd:release',
     'unlock:rr:order:7',
     'central:release',
   ]);
+  assert.equal(cluster.maxOpenConnections.odd, 1, 'fragment lock and transaction share one fragment session');
+  assert.deepEqual(result.meta.coordination, { mode: 'normal', lockNodes: ['central', 'odd'] });
   assert.equal(result.order.deliveryRiderId, 99);
   assert.equal(result.before.deliveryRiderId, 70);
   assert.equal(result.meta.writeNode, 'odd');
@@ -380,7 +396,7 @@ test('global lock: timeout -> 409 LOCK_TIMEOUT and NULL -> 503, without starting
   }
 });
 
-test('global lock: unreachable lock manager maps to 503 without leaking secrets', async () => {
+test('global lock: every lock node unreachable maps to 503 without leaking secrets', async () => {
   const cluster = createFakeCluster({
     rows: [ROW_7],
     inject: { acquire: () => dbError('ECONNREFUSED', 'connect failed') },
@@ -820,19 +836,22 @@ test('connection economy: a central write runs its transaction on the lock sessi
   assert.equal(cluster.maxOpenConnections.central, 1, 'lock and transaction must share one Node 1 session');
   assert.deepEqual(cluster.events, [
     'lock:rr:order:8',
+    'even:lock:rr:order:8',
     'central:iso:READ COMMITTED',
     'central:begin',
     'central:select:forUpdate',
     'central:update:8',
     'central:select',
     'central:commit',
+    'even:unlock:rr:order:8',
+    'even:release',
     'unlock:rr:order:8',
     'central:release',
   ]);
   assert.equal(cluster.openConnections.central, 0);
 });
 
-test('connection economy: a fragment write still uses a separate pooled fragment connection', async () => {
+test('connection economy: a fragment write uses one central lock session and one fragment session (lock + tx)', async () => {
   const cluster = createFakeCluster({ rows: [ROW_7] });
   await createTransactionCoordinator({
     config: makeConfig({ nodeId: 'odd' }),
@@ -1088,4 +1107,337 @@ test('fragment failover: never used when something may already have run on the f
   }).updateOrder(7, { userId: 1 });
   assert.equal(ok.meta.writeNode, 'odd');
   assert.equal(ok.meta.failover, false);
+});
+
+// ---------------------------------------------------------------------------
+// Central outage (docs/CONCURRENCY_DESIGN.md §3.8): lock set, degraded mode,
+// lock-session loss and queue-behind.
+// ---------------------------------------------------------------------------
+
+function refusedOn(...nodes) {
+  const { sanitizeDatabaseError } = require('../src/db');
+  return (node) =>
+    nodes.includes(node) ? sanitizeDatabaseError(dbError('ECONNREFUSED', 'connect refused'), node) : null;
+}
+
+/** Recovery stand-in that records what the coordinator asks it to log. */
+function makeRecovery({ pending = false } = {}) {
+  const logged = [];
+  const pendingChecks = [];
+  return {
+    logged,
+    pendingChecks,
+    async hasPendingFor(targetNode, orderId) {
+      pendingChecks.push({ targetNode, orderId });
+      if (pending instanceof Error) throw pending;
+      return typeof pending === 'function' ? pending(targetNode, orderId) : pending;
+    },
+    async recordIfMissed({ mutation, failover, replication, reason }) {
+      const failed = replication && replication.status === 'failed';
+      if (!failover && !failed && !reason) return null;
+      const targetNode = mutation.sourceNode === 'central' ? (mutation.id % 2 ? 'odd' : 'even') : 'central';
+      const entry = { op: mutation.op, id: mutation.id, sourceNode: mutation.sourceNode, targetNode, reason: reason || (failover ? 'fragment_unreachable_failover' : 'replication_failed') };
+      logged.push(entry);
+      return { logged: true, logNode: mutation.sourceNode, seq: logged.length, targetNode };
+    },
+  };
+}
+
+/** Replication stand-in that fails into central while `isCentralDown()` is true. */
+function makeCentralAwareReplication(cluster, isCentralDown) {
+  const calls = [];
+  return {
+    calls,
+    status: 'active',
+    async replicateMutation(mutation) {
+      calls.push(mutation);
+      cluster.events.push(`replicate:${mutation.op}:${mutation.id}:${mutation.sourceNode}`);
+      const target = mutation.sourceNode === 'central' ? (mutation.id % 2 ? 'odd' : 'even') : 'central';
+      if (target === 'central' && isCentralDown()) {
+        throw Object.assign(new Error('central down'), { code: 'ECONNREFUSED' });
+      }
+      return { targetNode: target, action: 'updated' };
+    },
+  };
+}
+
+test('central outage: an update degrades to the fragment lock alone, commits on the fragment and is logged for central', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7], inject: { acquire: refusedOn('central') } });
+  const replication = makeCentralAwareReplication(cluster, () => true);
+  const recovery = makeRecovery();
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'central' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+    recoveryManager: recovery,
+  });
+
+  const result = await coordinator.updateOrder(7, { deliveryRiderId: 555 });
+
+  assert.deepEqual(result.meta.coordination, { mode: 'degraded', lockNodes: ['odd'] });
+  assert.equal(result.meta.writeNode, 'odd', 'degraded writes go to the fragment even when served by central');
+  assert.equal(result.meta.failover, false);
+  assert.equal(cluster.data.odd.get(7).deliveryRiderId, 555);
+  assert.equal(cluster.data.central.get(7).deliveryRiderId, 70, 'central missed the write');
+  assert.equal(result.replication.status, 'failed', 'propagation to central was attempted and failed');
+  assert.deepEqual(recovery.logged, [
+    { op: 'update', id: 7, sourceNode: 'odd', targetNode: 'central', reason: 'central_unreachable_degraded' },
+  ]);
+  assert.equal(result.recovery.logged, true);
+  assert.equal(cluster.events.some((e) => e.startsWith('lock:')), false, 'no central lock was held');
+  assert.ok(cluster.events.includes('odd:lock:rr:order:7'));
+  assert.equal(cluster.fragmentLocks.odd.size, 0, 'the fragment lock is released');
+  assert.equal(cluster.openConnections.odd, 0);
+});
+
+test('central outage: a delete also degrades and is logged; the fragment row is gone, central keeps it until replay', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_8], inject: { acquire: refusedOn('central') } });
+  const recovery = makeRecovery();
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'even' }),
+    poolManager: cluster.poolManager,
+    replicationManager: makeCentralAwareReplication(cluster, () => true),
+    recoveryManager: recovery,
+  });
+
+  const result = await coordinator.deleteOrder(8);
+  assert.equal(result.meta.coordination.mode, 'degraded');
+  assert.equal(cluster.data.even.has(8), false);
+  assert.equal(cluster.data.central.has(8), true);
+  assert.equal(recovery.logged[0].op, 'delete');
+  assert.equal(recovery.logged[0].reason, 'central_unreachable_degraded');
+});
+
+test('central outage: creates and orderNumber changes get 503 CENTRAL_UNAVAILABLE and touch no node', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7], inject: { acquire: refusedOn('central') } });
+  const coordinator = createTransactionCoordinator({ config: makeConfig({ nodeId: 'odd' }), poolManager: cluster.poolManager });
+
+  for (const attempt of [
+    () => coordinator.createOrder({ orderNumber: 'DOWN-1', userId: 1, deliveryDate: '2026-01-01', deliveryRiderId: 1 }),
+    () => coordinator.updateOrder(7, { orderNumber: 'RENAMED' }),
+  ]) {
+    const err = await attempt().catch((e) => e);
+    const mapped = mapToHttpError(err);
+    assert.equal(mapped.status, 503);
+    assert.equal(mapped.code, 'CENTRAL_UNAVAILABLE');
+    assert.equal(JSON.stringify(mapped.toResponseBody()).includes('unit-secret-pw'), false);
+  }
+  assert.equal(cluster.events.some((e) => e.includes(':lock:') || e.includes(':begin')), false);
+  assert.equal(cluster.data.odd.get(7).orderNumber, 'ORD-7');
+});
+
+test('central outage: only an unreachable central degrades; a busy pool or a lock timeout does not', async () => {
+  const { DatabaseError } = require('../src/db');
+  const busy = createFakeCluster({
+    rows: [ROW_7],
+    inject: {
+      acquire: (node) =>
+        node === 'central'
+          ? new DatabaseError('pool busy', { nodeKey: 'central', code: 'POOL_ACQUIRE_TIMEOUT', isTimeout: true, isTransient: true })
+          : null,
+    },
+  });
+  const busyErr = await createTransactionCoordinator({ config: makeConfig({ nodeId: 'odd' }), poolManager: busy.poolManager })
+    .updateOrder(7, { userId: 1 })
+    .catch((e) => e);
+  assert.equal(mapToHttpError(busyErr).status, 503);
+  assert.equal(busy.events.some((e) => e.startsWith('odd:')), false, 'a busy central must not switch to degraded mode');
+
+  const locked = createFakeCluster({ rows: [ROW_7], inject: { lockResult: () => 0 } });
+  const lockedErr = await createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd', transactions: { isolationLevel: 'READ COMMITTED', lockTimeoutS: 1 } }),
+    poolManager: locked.poolManager,
+  })
+    .updateOrder(7, { userId: 1 })
+    .catch((e) => e);
+  assert.equal(lockedErr.code, 'LOCK_TIMEOUT');
+  assert.equal(locked.events.some((e) => e.startsWith('odd:')), false, 'a held central lock must not be bypassed');
+});
+
+test('lock set: a fragment lock timeout is a 409 too, and no transaction starts', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7], inject: { fragmentLockResult: () => 0 } });
+  const err = await createTransactionCoordinator({ config: makeConfig({ nodeId: 'odd' }), poolManager: cluster.poolManager })
+    .updateOrder(7, { userId: 1 })
+    .catch((e) => e);
+  assert.equal(err.code, 'LOCK_TIMEOUT');
+  assert.equal(cluster.events.some((e) => e.endsWith(':begin')), false);
+  assert.equal(cluster.heldLocks.size, 0);
+  assert.equal(cluster.openConnections.central + cluster.openConnections.odd, 0);
+});
+
+test('lock loss: central dies mid fragment write -> the fragment lock still covers the commit, and the response reports the failed propagation', async () => {
+  let centralDown = false;
+  const cluster = createFakeCluster({
+    rows: [ROW_7],
+    inject: {
+      statement: ({ node }) => (centralDown && node === 'central' ? dbError('PROTOCOL_CONNECTION_LOST', 'gone') : null),
+      acquire: (node) => (centralDown && node === 'central' ? refusedOn('central')('central') : null),
+    },
+  });
+  const recovery = makeRecovery();
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: cluster.poolManager,
+    replicationManager: makeCentralAwareReplication(cluster, () => centralDown),
+    recoveryManager: recovery,
+  });
+
+  const result = await coordinator.updateOrder(7, { userId: 77 }, {
+    hooks: {
+      afterWrite: async () => {
+        centralDown = true; // after both locks are held, before the fragment COMMIT
+      },
+    },
+  });
+
+  assert.equal(cluster.data.odd.get(7).userId, 77, 'the fragment commit stands under its own lock');
+  assert.equal(result.meta.coordination.mode, 'normal');
+  assert.equal(result.replication.status, 'failed', 'no false "applied"');
+  assert.equal(recovery.logged.length, 1);
+  assert.equal(recovery.logged[0].targetNode, 'central');
+  assert.ok(cluster.events.includes('central:destroy'), 'the broken central session is destroyed, not reused');
+  assert.equal(cluster.fragmentLocks.odd.size, 0);
+  assert.equal(cluster.openConnections.central + cluster.openConnections.odd, 0);
+});
+
+test('lock loss: the session that holds the lock and runs the tx dies -> error, no retry elsewhere, nothing propagated or logged', async () => {
+  for (const [label, rows, acquire, lostNode] of [
+    ['degraded fragment write', [ROW_7], refusedOn('central'), 'odd'],
+    ['central write', [ROW_8], null, 'central'],
+  ]) {
+    const cluster = createFakeCluster({ rows, inject: acquire ? { acquire } : {} });
+    // The lock-holding session's connection is lost at COMMIT: an uncertain outcome.
+    cluster.poolManager.acquireConnection = ((orig) => async (node, o) => {
+      const conn = await orig(node, o);
+      if (node === lostNode) {
+        const commit = conn.commit;
+        conn.commit = async () => {
+          await commit.call(conn).catch(() => {});
+          throw dbError('PROTOCOL_CONNECTION_LOST', 'lost at commit');
+        };
+      }
+      return conn;
+    })(cluster.poolManager.acquireConnection);
+
+    const replication = makeReplication(cluster);
+    const recovery = makeRecovery();
+    const coordinator = createTransactionCoordinator({
+      config: makeConfig({ nodeId: lostNode === 'odd' ? 'odd' : 'central' }),
+      poolManager: cluster.poolManager,
+      replicationManager: replication,
+      recoveryManager: recovery,
+    });
+    const id = rows[0].id;
+    const err = await coordinator.updateOrder(id, { userId: 5 }).catch((e) => e);
+    assert.equal(err.outcome, 'UNCERTAIN_COMMIT', `${label}: uncertain outcome is reported`);
+    assert.equal(cluster.events.filter((e) => e.endsWith(':begin')).length, 1, `${label}: never retried on another node`);
+    assert.equal(replication.calls.length, 0, `${label}: an uncertain write is not propagated`);
+    assert.equal(recovery.logged.length, 0, `${label}: nor logged as committed`);
+    assert.ok(cluster.events.includes(`${lostNode}:destroy`), `${label}: the lost session is destroyed`);
+  }
+});
+
+test('queue behind: with older missed writes pending for the order, a new write is logged behind them, not replicated past them', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7] });
+  const replication = makeReplication(cluster);
+  const recovery = makeRecovery({ pending: (target, id) => target === 'central' && id === 7 });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+    recoveryManager: recovery,
+  });
+
+  const result = await coordinator.updateOrder(7, { userId: 21 });
+  assert.deepEqual(result.replication, { status: 'pending', code: 'QUEUED_BEHIND_PENDING' });
+  assert.equal(replication.calls.length, 0);
+  assert.deepEqual(recovery.pendingChecks, [
+    { targetNode: 'odd', orderId: 7 }, // routing: is the copy we write up to date?
+    { targetNode: 'central', orderId: 7 }, // propagation: is the other copy behind?
+  ]);
+  assert.equal(result.meta.writeNode, 'odd');
+  assert.equal(recovery.logged[0].reason, 'queued_behind_pending');
+  assert.equal(result.recovery.logged, true);
+
+  // If the log cannot be read, neither copy is known to be current: a retryable
+  // 503, never a write that might skip past a backlog.
+  const unsure = makeRecovery({ pending: new Error('outbox unreachable') });
+  const err = await createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+    recoveryManager: unsure,
+  }).updateOrder(7, { userId: 22 }).catch((e) => e);
+  assert.equal(err.status, 503);
+  assert.equal(err.code, 'ORDER_CATCHING_UP');
+  assert.equal(replication.calls.length, 0);
+  assert.equal(cluster.data.odd.get(7).userId, 21, 'nothing written');
+});
+
+test('catch-up routing: a write planned for a copy that is behind goes to the up-to-date copy', async () => {
+  // Central is behind for order 7 (FR-1 entries not replayed yet); the app is served by central.
+  const cluster = createFakeCluster({ rows: [ROW_7] });
+  const replication = makeReplication(cluster);
+  const recovery = makeRecovery({ pending: (target) => target === 'central' });
+  const coordinator = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'central' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+    recoveryManager: recovery,
+  });
+  const result = await coordinator.updateOrder(7, { userId: 31 });
+  assert.equal(result.meta.writeNode, 'odd', 'written on the current copy, not on central');
+  assert.equal(result.meta.reroutedFrom, 'central');
+  assert.equal(cluster.data.central.get(7).userId, 10, 'central untouched until replay');
+  assert.equal(result.replication.code, 'QUEUED_BEHIND_PENDING');
+
+  // An orderNumber change must use central, so it waits for catch-up instead.
+  const err = await coordinator.updateOrder(7, { orderNumber: 'ORD-7B' }).catch((e) => e);
+  assert.equal(err.code, 'ORDER_CATCHING_UP');
+  assert.equal(cluster.data.central.get(7).orderNumber, 'ORD-7');
+
+  // The reverse: a fragment that is behind (FR-3/FR-4) is not written; central is.
+  const c2 = createFakeCluster({ rows: [ROW_7] });
+  const r2 = await createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: c2.poolManager,
+    replicationManager: makeReplication(c2),
+    recoveryManager: makeRecovery({ pending: (target) => target === 'odd' }),
+  }).updateOrder(7, { userId: 32 });
+  assert.equal(r2.meta.writeNode, 'central');
+  assert.equal(r2.meta.reroutedFrom, 'odd');
+  assert.equal(r2.meta.failover, false);
+  assert.equal(c2.data.odd.get(7).userId, 10);
+});
+
+test('queue behind: with nothing pending, writes replicate as before and nothing is logged', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7] });
+  const replication = makeReplication(cluster);
+  const recovery = makeRecovery();
+  const result = await createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+    recoveryManager: recovery,
+  }).updateOrder(7, { userId: 23 });
+  assert.equal(result.replication.status, 'applied');
+  assert.equal(recovery.logged.length, 0);
+  assert.equal(result.recovery, undefined);
+});
+
+test('withGlobalLocks: requireCentral (recovery replay) never runs in degraded mode', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7], inject: { acquire: refusedOn('central') } });
+  const coordinator = createTransactionCoordinator({ config: makeConfig(), poolManager: cluster.poolManager });
+  let ran = false;
+  const err = await coordinator
+    .withGlobalLocks(['rr:order:7'], async () => {
+      ran = true;
+    }, { requireCentral: true })
+    .catch((e) => e);
+  assert.equal(err.code, 'CENTRAL_UNAVAILABLE');
+  assert.equal(ran, false);
+
+  // Without requireCentral the same lock degrades to the fragment.
+  const seen = await coordinator.withGlobalLocks(['rr:order:7'], async (ctx) => ctx.coordination);
+  assert.deepEqual(seen, { mode: 'degraded', lockNodes: ['odd'] });
 });

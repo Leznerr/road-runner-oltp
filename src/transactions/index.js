@@ -19,13 +19,20 @@ const { badRequest, conflict, notFound, serviceUnavailable } = require('../http/
 /**
  * Role B — distributed transactions and concurrency control.
  *
- * Algorithm (see docs/CONCURRENCY_DESIGN.md §3): strict two-phase locking with
- * Node 1 (`central`) as the global lock manager.
+ * Algorithm (see docs/CONCURRENCY_DESIGN.md §3): strict two-phase locking over a
+ * lock set (§3.8).
  *   1. Growing phase: acquire MySQL user-level locks (GET_LOCK) on Node 1 in
- *      lexicographic name order on one pinned connection.
- *   2. Run a local InnoDB transaction on the write node (SELECT ... FOR UPDATE,
- *      then INSERT/UPDATE/DELETE, then COMMIT).
- *   3. Propagate through Role C's `replicateMutation` while still holding the lock.
+ *      lexicographic name order on one pinned connection, then the per-order lock
+ *      on the order's fragment on another pinned connection. If Node 1 is
+ *      unreachable, updates/deletes of an existing order continue with the
+ *      fragment lock alone (degraded mode); creates and orderNumber changes get
+ *      503 CENTRAL_UNAVAILABLE. If the fragment is unreachable, Node 1's lock alone
+ *      covers a failover write to Node 1.
+ *   2. Run a local InnoDB transaction on the write node, on that node's lock
+ *      session (SELECT ... FOR UPDATE, then INSERT/UPDATE/DELETE, then COMMIT).
+ *   3. Propagate through Role C's `replicateMutation` while still holding the
+ *      locks, or log the write for Role D's replay when it cannot be propagated
+ *      or older missed writes for the order are still pending.
  *   4. Shrinking phase: RELEASE_LOCK in reverse order.
  *
  * Contract for Role C (`replicationManager.replicateMutation(mutation)`):
@@ -59,6 +66,7 @@ const ORDER_COLUMNS = Object.freeze([
 const MUTABLE_COLUMNS = Object.freeze(ORDER_COLUMNS.filter((c) => c !== 'id'));
 const SELECT_COLUMNS = ORDER_COLUMNS.map((c) => `\`${c}\``).join(', ');
 const SAFE_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
+const ORDER_LOCK_PREFIX = 'rr:order:';
 const ID_ALLOCATOR_TABLE = 'OrderIdAllocator';
 const ID_ALLOCATOR_NAME = 'Orders';
 const REPLICATION_ACTIONS = new Set(['inserted', 'updated', 'deleted', 'already-applied']);
@@ -108,7 +116,7 @@ function lockNamesFor(op, id, fields = {}) {
   if (op === 'create') {
     names.add('rr:alloc');
   } else {
-    names.add(`rr:order:${validateOrderId(id)}`);
+    names.add(`${ORDER_LOCK_PREFIX}${validateOrderId(id)}`);
   }
   if ((op === 'create' || op === 'update') && fields && Object.hasOwn(fields, 'orderNumber')) {
     names.add(orderNumberLockName(fields.orderNumber));
@@ -296,18 +304,31 @@ function createTransactionCoordinator({
 
   const lockTimeoutMs = lockTimeoutS * 1000;
   const localLockQueues = new Map();
-  // A write holds one Node 1 lock session and may briefly need a second Node 1
-  // connection (replication of a fragment write back to central). Capping lock
-  // sessions at half the central pool guarantees that second connection exists,
-  // so lock holders can never starve each other of connections.
-  const centralPoolLimit = (config.pool && config.pool.connectionLimit) || 10;
-  const lockSessionGate = createAdmissionGate(Math.max(1, Math.floor(centralPoolLimit / 2)));
+  // A write holds one lock session per lock node and may briefly need a second
+  // connection on a node (replication into that copy, or recovery replay).
+  // Capping lock sessions at half of each node's pool guarantees that second
+  // connection exists, so lock holders can never starve each other of connections.
+  const poolLimit = (config.pool && config.pool.connectionLimit) || 10;
+  const lockSessionGates = Object.freeze(
+    Object.fromEntries(
+      VALID_NODE_IDS.map((nodeKey) => [nodeKey, createAdmissionGate(Math.max(1, Math.floor(poolLimit / 2)))])
+    )
+  );
 
-  function lockTimeoutError() {
+  function lockTimeoutError(nodeKey = LOCK_NODE) {
     return conflict(
       'The order is locked by a concurrent transaction; try again',
-      { module: 'transactions', nodeKey: LOCK_NODE },
+      { module: 'transactions', nodeKey },
       'LOCK_TIMEOUT'
+    );
+  }
+
+  function centralUnavailableError() {
+    return serviceUnavailable(
+      'Node 1 (central) is unavailable. Creating orders and changing order numbers need Node 1; ' +
+        'updates and deletes of existing orders still work. Try again when Node 1 recovers.',
+      { module: 'transactions', nodeKey: LOCK_NODE },
+      'CENTRAL_UNAVAILABLE'
     );
   }
 
@@ -346,104 +367,186 @@ function createTransactionCoordinator({
     return leave;
   }
 
+  async function releaseLockSession(session) {
+    const conn = session.connection;
+    if (!session.destroyed) {
+      for (const name of [...session.held].reverse()) {
+        try {
+          await conn.query('SELECT RELEASE_LOCK(?) AS released', [name]);
+        } catch {
+          // Destroying the session makes the server drop every remaining lock.
+          session.markUnusable();
+          break;
+        }
+      }
+    }
+    if (session.destroyed || isConnectionTainted(conn)) {
+      if (typeof conn.destroy === 'function') {
+        conn.destroy();
+      }
+    } else if (typeof conn.release === 'function') {
+      conn.release();
+    }
+    session.leaveGate();
+  }
+
   /**
-   * Growing/shrinking phases of strict 2PL on the Node 1 lock manager.
-   * Locks are user-level (GET_LOCK) and belong to the session, so they survive
-   * COMMIT/ROLLBACK: `fn` receives the same pinned session (`lockSession`) to run a
-   * central transaction on, instead of taking a second central connection. Role C
-   * can still write Node 1 rows while the locks are held. A destroyed session
-   * releases its locks server-side.
+   * Opens a lock session on one node: a pinned connection holding GET_LOCK on
+   * every name, in order. User-level locks belong to the session and survive
+   * COMMIT/ROLLBACK, so the same connection later runs that node's transaction.
+   * If the connection dies, its locks and any open transaction die with it, so a
+   * copy can never be committed by a writer that lost its lock on that copy.
    */
-  async function withGlobalLocks(names, fn) {
-    const startedAt = performance.now();
-    const deadline = startedAt + lockTimeoutMs;
-    const localSlots = [];
-    let leaveGate = null;
+  async function acquireLockSession(nodeKey, names, deadline) {
+    const leaveGate = await lockSessionGates[nodeKey].enter(deadline, () => lockTimeoutError(nodeKey));
     let conn;
-    const held = [];
-    let destroy = false;
+    try {
+      // Waiting for a pooled connection spends the same per-write lock budget.
+      conn = await poolManager.acquireConnection(nodeKey, {
+        timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())),
+      });
+    } catch (err) {
+      leaveGate();
+      throw sanitizeDatabaseError(err, nodeKey, {}, secrets);
+    }
+
+    let destroyed = false;
+    const session = {
+      nodeKey,
+      connection: conn,
+      held: [],
+      leaveGate,
+      get destroyed() {
+        return destroyed;
+      },
+      get usable() {
+        return !destroyed;
+      },
+      markUnusable() {
+        destroyed = true;
+      },
+    };
 
     try {
-      for (const name of names) {
-        localSlots.push(await enterLocalQueue(name, deadline));
-      }
-      leaveGate = await lockSessionGate.enter(deadline, lockTimeoutError);
-
-      try {
-        // Waiting for a pooled connection spends the same per-write lock budget.
-        conn = await poolManager.acquireConnection(LOCK_NODE, {
-          timeoutMs: Math.max(1, Math.ceil(deadline - performance.now())),
-        });
-      } catch (err) {
-        throw sanitizeDatabaseError(err, LOCK_NODE, {}, secrets);
-      }
-
       for (const name of names) {
         const remainingS = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
         let rows;
         try {
           [rows] = await conn.query('SELECT GET_LOCK(?, ?) AS granted', [name, remainingS]);
         } catch (err) {
-          destroy = true;
-          throw sanitizeDatabaseError(err, LOCK_NODE, {}, secrets);
+          session.markUnusable();
+          throw sanitizeDatabaseError(err, nodeKey, {}, secrets);
         }
         // GET_LOCK returns 1 (granted), 0 (timed out) or NULL (error). Number(null)
         // is 0, so NULL must be checked before coercion.
         const raw = rows && rows[0] ? rows[0].granted : null;
         const granted = raw === null || raw === undefined ? NaN : Number(raw);
         if (granted === 1) {
-          held.push(name);
+          session.held.push(name);
           continue;
         }
         if (granted === 0) {
-          throw lockTimeoutError();
+          throw lockTimeoutError(nodeKey);
         }
-        destroy = true;
+        session.markUnusable();
         throw serviceUnavailable(
           'The global lock manager could not grant the lock',
-          { module: 'transactions', nodeKey: LOCK_NODE },
+          { module: 'transactions', nodeKey },
           'DB_UNAVAILABLE'
         );
       }
+    } catch (err) {
+      await releaseLockSession(session);
+      throw err;
+    }
+    return session;
+  }
 
-      const lockSession = {
-        connection: conn,
-        get usable() {
-          return !destroy;
-        },
-        markUnusable() {
-          destroy = true;
-        },
-      };
-      return await fn({ lockWaitMs: elapsedMs(startedAt), lockSession });
+  /**
+   * Growing/shrinking phases of strict 2PL over a *lock set*: the per-order lock
+   * is taken on every reachable node that holds a copy of the order (central,
+   * then the order's fragment; a fixed order prevents deadlock). See
+   * docs/CONCURRENCY_DESIGN.md §3.8.
+   *
+   *   - Both reachable: normal mode, both locks.
+   *   - Central unreachable before locking: degraded mode, fragment lock only.
+   *     Allowed only for writes of an existing order (`rr:order:<id>` alone).
+   *     Creates and orderNumber changes (`rr:alloc`, `rr:on:*`) and callers that
+   *     pass `requireCentral` get 503 CENTRAL_UNAVAILABLE instead.
+   *   - Fragment unreachable: central lock only (failover to Node 1).
+   *
+   * Under the single-node-failure model any two writers of one order share at
+   * least one lock node, so they are serialized even across app instances.
+   * "Unreachable" means a connection error before anything ran; a busy pool or a
+   * lock timeout never switches modes.
+   *
+   * `fn` receives `{ lockWaitMs, lockSession, fragmentSession, coordination }`.
+   * `lockSession` (central) or `fragmentSession` may be null.
+   */
+  async function withGlobalLocks(names, fn, opts = {}) {
+    const startedAt = performance.now();
+    const deadline = startedAt + lockTimeoutMs;
+    const orderLock = names.find((n) => n.startsWith(ORDER_LOCK_PREFIX));
+    const fragmentNode = orderLock
+      ? getRecordPlacement(Number(orderLock.slice(ORDER_LOCK_PREFIX.length))).fragmentNode
+      : null;
+    const centralRequired =
+      Boolean(opts.requireCentral) || !fragmentNode || names.some((n) => n !== orderLock);
+    const localSlots = [];
+    let central = null;
+    let fragment = null;
+
+    try {
+      for (const name of names) {
+        localSlots.push(await enterLocalQueue(name, deadline));
+      }
+
+      try {
+        central = await acquireLockSession(LOCK_NODE, names, deadline);
+      } catch (err) {
+        if (!isUnreachableBeforeBegin(err)) throw err;
+        if (centralRequired) throw centralUnavailableError();
+      }
+
+      if (fragmentNode) {
+        try {
+          fragment = await acquireLockSession(fragmentNode, [orderLock], deadline);
+        } catch (err) {
+          if (!isUnreachableBeforeBegin(err)) throw err;
+          if (!central) {
+            throw serviceUnavailable(
+              'Neither Node 1 nor the order\'s fragment is reachable',
+              { module: 'transactions', nodeKey: fragmentNode },
+              'DB_UNAVAILABLE'
+            );
+          }
+        }
+      }
+
+      const coordination = Object.freeze({
+        mode: central ? 'normal' : 'degraded',
+        lockNodes: Object.freeze([central && LOCK_NODE, fragment && fragmentNode].filter(Boolean)),
+      });
+      return await fn({
+        lockWaitMs: elapsedMs(startedAt),
+        lockSession: central,
+        fragmentSession: fragment,
+        coordination,
+      });
     } finally {
-      if (conn) {
-        if (!destroy) {
-          for (const name of held.reverse()) {
-            try {
-              await conn.query('SELECT RELEASE_LOCK(?) AS released', [name]);
-            } catch {
-              // Destroying the session makes the server drop every remaining lock.
-              destroy = true;
-              break;
-            }
-          }
-        }
-        if (destroy || isConnectionTainted(conn)) {
-          if (typeof conn.destroy === 'function') {
-            conn.destroy();
-          }
-        } else if (typeof conn.release === 'function') {
-          conn.release();
-        }
-      }
-      if (leaveGate) {
-        leaveGate();
-      }
+      if (fragment) await releaseLockSession(fragment);
+      if (central) await releaseLockSession(central);
       for (const leave of localSlots.reverse()) {
         leave();
       }
     }
+  }
+
+  function sessionFor(nodeKey, sessions) {
+    if (!sessions) return null;
+    if (sessions.lockSession && sessions.lockSession.nodeKey === nodeKey) return sessions.lockSession;
+    if (sessions.fragmentSession && sessions.fragmentSession.nodeKey === nodeKey) return sessions.fragmentSession;
+    return null;
   }
 
   /**
@@ -451,30 +554,30 @@ function createTransactionCoordinator({
    * a deadlock or lock-wait timeout was followed by a confirmed rollback; never
    * after UNCERTAIN_COMMIT or ROLLBACK_FAILED.
    *
-   * Central transactions run on the lock session (one Node 1 connection per write);
-   * fragment transactions take a pooled fragment connection.
+   * The transaction runs on that node's lock session when the write holds one
+   * (one connection per node per write); otherwise on a pooled connection.
    *
    * `work` must signal not-found/conflict by return value, not by throwing:
    * the transaction helpers wrap every thrown error as a DatabaseError.
    */
-  async function runLocalTx(nodeKey, isolationLevel, work, lockSession) {
+  async function runLocalTx(nodeKey, isolationLevel, work, sessions) {
     const startedAt = performance.now();
-    const onLockSession = nodeKey === LOCK_NODE && lockSession;
+    const session = sessionFor(nodeKey, sessions);
     const body = async (conn) => {
       await conn.query('SET SESSION innodb_lock_wait_timeout = ?', [lockTimeoutS]);
       return work(conn);
     };
     for (let attempt = 1; ; attempt += 1) {
       try {
-        const value = onLockSession
-          ? await withTransactionOnConnection(lockSession.connection, nodeKey, isolationLevel, body, {
+        const value = session
+          ? await withTransactionOnConnection(session.connection, nodeKey, isolationLevel, body, {
               secrets,
-              onConnectionUnusable: lockSession.markUnusable,
+              onConnectionUnusable: session.markUnusable,
             })
           : await withTransactionOnManager(poolManager, nodeKey, isolationLevel, body);
         return { value, attempts: attempt, txMs: elapsedMs(startedAt) };
       } catch (err) {
-        const sessionStillUsable = !onLockSession || lockSession.usable;
+        const sessionStillUsable = !session || session.usable;
         if (attempt < MAX_ATTEMPTS && sessionStillUsable && isRetryableLockConflict(err)) {
           await sleep(retryDelayMs(attempt));
           continue;
@@ -485,21 +588,84 @@ function createTransactionCoordinator({
   }
 
   /**
-   * Runs the local transaction on the chosen write node. If that node is a
+   * Picks the copy to write from the planned write node and the locks held:
+   * degraded mode (no central lock) writes the fragment; a fragment that could
+   * not be locked because it is unreachable sends the write to Node 1.
+   */
+  function effectiveWriteNode(plannedNode, placement, sessions) {
+    if (!sessions.lockSession) {
+      return placement.fragmentNode;
+    }
+    if (plannedNode !== LOCK_NODE && !sessions.fragmentSession && placement) {
+      return LOCK_NODE;
+    }
+    return plannedNode;
+  }
+
+  function catchingUpError(nodeKey) {
+    return serviceUnavailable(
+      'This order is still catching up after a node outage; try again in a few seconds',
+      { module: 'transactions', nodeKey },
+      'ORDER_CATCHING_UP'
+    );
+  }
+
+  /** true / false, or null when the recovery log cannot be read. */
+  async function isCopyBehind(nodeKey, orderId) {
+    if (!recoveryManager || typeof recoveryManager.hasPendingFor !== 'function') {
+      return false;
+    }
+    try {
+      return Boolean(await recoveryManager.hasPendingFor(nodeKey, orderId));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Chooses the copy to write. With both copies locked, a copy that still has
+   * pending missed writes for this order is "behind": writing it would make
+   * replay skip those older entries as stale and leave the copies diverged. So
+   * the write goes to the up-to-date copy instead, or fails with a retryable 503
+   * when it must use Node 1 (orderNumber changes) or neither copy is known to be
+   * current. With only one copy lockable (degraded or failover), that copy is
+   * written; see the supported limits in docs/CONCURRENCY_DESIGN.md §3.8.
+   */
+  async function routeWrite(plannedNode, placement, sessions, { centralOnly = false } = {}) {
+    const writeNode = effectiveWriteNode(plannedNode, placement, sessions);
+    const failover = writeNode === LOCK_NODE && plannedNode !== LOCK_NODE;
+    if (!placement || !sessions.lockSession || !sessions.fragmentSession) {
+      return { writeNode, failover };
+    }
+    if ((await isCopyBehind(writeNode, placement.orderId)) === false) {
+      return { writeNode, failover };
+    }
+    const other = writeNode === LOCK_NODE ? placement.fragmentNode : LOCK_NODE;
+    if (centralOnly || (await isCopyBehind(other, placement.orderId)) !== false) {
+      throw catchingUpError(writeNode);
+    }
+    return { writeNode: other, failover: false, reroutedFrom: writeNode };
+  }
+
+  /**
+   * Runs the local transaction on the routed write node. If that node is a
    * fragment that cannot be reached at all (a connection error before BEGIN, so
    * nothing was written there), the write fails over to Node 1, which holds every
-   * row, while the global lock is still held. Replication/recovery later bring
-   * the fragment up to date. Any other failure is rethrown unchanged.
+   * row, while the central lock is still held. Without the central lock
+   * (degraded mode) there is nowhere safe to fail over to, so the error stands.
+   * Any other failure is rethrown unchanged: nothing is retried elsewhere once
+   * something may have run.
    */
-  async function runOnWriteNode(writeNode, isolationLevel, work, lockSession) {
+  async function runOnWriteNode(route, isolationLevel, work, sessions) {
+    const { writeNode, failover } = route;
     try {
-      const tx = await runLocalTx(writeNode, isolationLevel, work, lockSession);
-      return { ...tx, writeNode, failover: false };
+      const tx = await runLocalTx(writeNode, isolationLevel, work, sessions);
+      return { ...tx, writeNode, failover, ...(route.reroutedFrom ? { reroutedFrom: route.reroutedFrom } : {}) };
     } catch (err) {
-      if (writeNode === LOCK_NODE || !isUnreachableBeforeBegin(err)) {
+      if (writeNode === LOCK_NODE || !sessions.lockSession || !isUnreachableBeforeBegin(err)) {
         throw err;
       }
-      const tx = await runLocalTx(LOCK_NODE, isolationLevel, work, lockSession);
+      const tx = await runLocalTx(LOCK_NODE, isolationLevel, work, sessions);
       return { ...tx, writeNode: LOCK_NODE, failover: true };
     }
   }
@@ -534,16 +700,57 @@ function createTransactionCoordinator({
 
   /**
    * Role D hook: while the global locks are still held, log any copy this write
-   * left behind (fragment failover, or failed replication) for later replay.
+   * left behind (fragment failover, degraded mode, failed replication, or a write
+   * queued behind older missed writes) for later replay.
    */
-  async function recordMissedWrite(mutation, tx, replication) {
+  async function recordMissedWrite(mutation, tx, replication, reason) {
     if (!recoveryManager || typeof recoveryManager.recordIfMissed !== 'function') {
       return null;
     }
-    return recoveryManager.recordIfMissed({ mutation, failover: tx.failover, replication });
+    return recoveryManager.recordIfMissed({
+      mutation,
+      failover: tx.failover,
+      replication,
+      ...(reason ? { reason } : {}),
+    });
   }
 
-  function buildMeta(isolationLevel, lockWaitMs, tx) {
+  /**
+   * True when the target copy still has older missed writes for this order.
+   * Replicating straight past them would let replay later skip the older entry as
+   * stale and leave the copies diverged, so the new write is logged behind them.
+   * If the log cannot be read, assume there is a backlog (the safe choice).
+   */
+  async function mustQueueBehind(targetNode, orderId) {
+    if (!recoveryManager || typeof recoveryManager.hasPendingFor !== 'function') {
+      return false;
+    }
+    try {
+      return Boolean(await recoveryManager.hasPendingFor(targetNode, orderId));
+    } catch {
+      return true;
+    }
+  }
+
+  /** Propagates a committed write to its other copy, or logs it for replay. */
+  async function propagate(mutation, tx, coordination) {
+    const targetNode =
+      mutation.sourceNode === LOCK_NODE ? getRecordPlacement(mutation.id).fragmentNode : LOCK_NODE;
+    if (await mustQueueBehind(targetNode, mutation.id)) {
+      const replication = Object.freeze({ status: 'pending', code: 'QUEUED_BEHIND_PENDING' });
+      const recovery = await recordMissedWrite(mutation, tx, replication, 'queued_behind_pending');
+      return { replication, recovery };
+    }
+    const replication = await replicate(mutation);
+    const reason =
+      coordination.mode === 'degraded' && replication.status === 'failed'
+        ? 'central_unreachable_degraded'
+        : undefined;
+    const recovery = await recordMissedWrite(mutation, tx, replication, reason);
+    return { replication, recovery };
+  }
+
+  function buildMeta(isolationLevel, lockWaitMs, tx, coordination) {
     return Object.freeze({
       writeNode: tx.writeNode,
       failover: tx.failover,
@@ -551,6 +758,8 @@ function createTransactionCoordinator({
       attempts: tx.attempts,
       lockWaitMs,
       txMs: tx.txMs,
+      coordination,
+      ...(tx.reroutedFrom ? { reroutedFrom: tx.reroutedFrom } : {}),
     });
   }
 
@@ -562,8 +771,10 @@ function createTransactionCoordinator({
     const isolationLevel = resolveIsolationLevel(opts);
     const writeNode = resolveWriteNode(servingNodeFor(opts), null, 'create', fields);
 
-    return withGlobalLocks(lockNamesFor('create', null, fields), async ({ lockWaitMs, lockSession }) => {
-      const tx = await runOnWriteNode(writeNode, isolationLevel, async (conn) => {
+    return withGlobalLocks(lockNamesFor('create', null, fields), async ({ lockWaitMs, lockSession, fragmentSession, coordination }) => {
+      const sessions = { lockSession, fragmentSession };
+      const route = await routeWrite(writeNode, null, sessions);
+      const tx = await runOnWriteNode(route, isolationLevel, async (conn) => {
         const [dupRows] = await conn.execute(
           'SELECT id FROM Orders WHERE orderNumber = ? LIMIT 1',
           [fields.orderNumber]
@@ -581,9 +792,9 @@ function createTransactionCoordinator({
           [id, fields.orderNumber, fields.userId, fields.deliveryDate, fields.deliveryRiderId]
         );
         const after = await selectOrder(conn, id);
-        await runHook(opts, 'afterWrite', { op: 'create', id, writeNode, after });
+        await runHook(opts, 'afterWrite', { op: 'create', id, writeNode: route.writeNode, after });
         return { after };
-      }, lockSession);
+      }, sessions);
 
       if (tx.value.conflict) {
         throw conflict('An order with this orderNumber already exists', {
@@ -615,13 +826,12 @@ function createTransactionCoordinator({
         sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
       };
-      const replication = await replicate(mutation);
-      const recovery = await recordMissedWrite(mutation, tx, replication);
+      const { replication, recovery } = await propagate(mutation, tx, coordination);
 
       return Object.freeze({
         order: after,
         placement: getRecordPlacement(after.id),
-        meta: buildMeta(isolationLevel, lockWaitMs, tx),
+        meta: buildMeta(isolationLevel, lockWaitMs, tx, coordination),
         replication,
         ...(recovery && { recovery }),
       });
@@ -638,8 +848,10 @@ function createTransactionCoordinator({
     const placement = getRecordPlacement(id);
     const writeNode = resolveWriteNode(servingNodeFor(opts), placement, 'update', patch);
 
-    return withGlobalLocks(lockNamesFor('update', id, patch), async ({ lockWaitMs, lockSession }) => {
-      const tx = await runOnWriteNode(writeNode, isolationLevel, async (conn) => {
+    return withGlobalLocks(lockNamesFor('update', id, patch), async ({ lockWaitMs, lockSession, fragmentSession, coordination }) => {
+      const sessions = { lockSession, fragmentSession };
+      const route = await routeWrite(writeNode, placement, sessions, { centralOnly: columns.includes('orderNumber') });
+      const tx = await runOnWriteNode(route, isolationLevel, async (conn) => {
         const before = await selectOrder(conn, id, { forUpdate: true });
         if (!before) {
           return { notFound: true };
@@ -659,9 +871,9 @@ function createTransactionCoordinator({
           id,
         ]);
         const after = await selectOrder(conn, id);
-        await runHook(opts, 'afterWrite', { op: 'update', id, writeNode, before, after });
+        await runHook(opts, 'afterWrite', { op: 'update', id, writeNode: route.writeNode, before, after });
         return { before, after };
-      }, lockSession);
+      }, sessions);
 
       if (tx.value.notFound) {
         throw notFound('Order was not found');
@@ -682,14 +894,13 @@ function createTransactionCoordinator({
         sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
       };
-      const replication = await replicate(mutation);
-      const recovery = await recordMissedWrite(mutation, tx, replication);
+      const { replication, recovery } = await propagate(mutation, tx, coordination);
 
       return Object.freeze({
         order: after,
         before,
         placement,
-        meta: buildMeta(isolationLevel, lockWaitMs, tx),
+        meta: buildMeta(isolationLevel, lockWaitMs, tx, coordination),
         replication,
         ...(recovery && { recovery }),
       });
@@ -702,16 +913,18 @@ function createTransactionCoordinator({
     const placement = getRecordPlacement(id);
     const writeNode = resolveWriteNode(servingNodeFor(opts), placement, 'delete');
 
-    return withGlobalLocks(lockNamesFor('delete', id), async ({ lockWaitMs, lockSession }) => {
-      const tx = await runOnWriteNode(writeNode, isolationLevel, async (conn) => {
+    return withGlobalLocks(lockNamesFor('delete', id), async ({ lockWaitMs, lockSession, fragmentSession, coordination }) => {
+      const sessions = { lockSession, fragmentSession };
+      const route = await routeWrite(writeNode, placement, sessions);
+      const tx = await runOnWriteNode(route, isolationLevel, async (conn) => {
         const before = await selectOrder(conn, id, { forUpdate: true });
         if (!before) {
           return { notFound: true };
         }
         await conn.execute('DELETE FROM Orders WHERE id = ?', [id]);
-        await runHook(opts, 'afterWrite', { op: 'delete', id, writeNode, before });
+        await runHook(opts, 'afterWrite', { op: 'delete', id, writeNode: route.writeNode, before });
         return { before };
-      }, lockSession);
+      }, sessions);
 
       if (tx.value.notFound) {
         throw notFound('Order was not found');
@@ -726,13 +939,12 @@ function createTransactionCoordinator({
         sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
       };
-      const replication = await replicate(mutation);
-      const recovery = await recordMissedWrite(mutation, tx, replication);
+      const { replication, recovery } = await propagate(mutation, tx, coordination);
 
       return Object.freeze({
         deleted: before,
         placement,
-        meta: buildMeta(isolationLevel, lockWaitMs, tx),
+        meta: buildMeta(isolationLevel, lockWaitMs, tx, coordination),
         replication,
         ...(recovery && { recovery }),
       });

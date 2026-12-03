@@ -315,15 +315,30 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
     }
     assert.equal(poolManager.getDbCallCount(), 0, 'invalid writes must not reach the database');
 
-    // 1d. A valid write against an unreachable lock manager -> 503 without leaking secrets.
+    // 1d. Valid writes with every node unreachable -> 503 without leaking secrets.
+    //     A delete tries Node 1, then (degraded mode) the order's fragment; both are down.
     {
       const res = await fetch(`${baseUrl}/api/orders/2`, { method: 'DELETE' });
       assert.equal(res.status, 503);
       const payload = await res.json();
       assert.equal(payload.error.code, 'DB_UNAVAILABLE');
+      assert.equal(payload.error.details.nodeKey, 'even');
+      assert.equal(JSON.stringify(payload).includes('http-unit-secret'), false);
+      assert.equal(poolManager.getDbCallCount(), 2);
+    }
+    //     A create needs Node 1 (ID allocator) and never degrades.
+    {
+      const res = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderNumber: 'HTTP-DOWN', userId: 1, deliveryDate: '2026-01-01', deliveryRiderId: 1 }),
+      });
+      assert.equal(res.status, 503);
+      const payload = await res.json();
+      assert.equal(payload.error.code, 'CENTRAL_UNAVAILABLE');
       assert.equal(payload.error.details.nodeKey, 'central');
       assert.equal(JSON.stringify(payload).includes('http-unit-secret'), false);
-      assert.equal(poolManager.getDbCallCount(), 1);
+      assert.equal(poolManager.getDbCallCount(), 3);
     }
 
     // 2. Invalid parameters, pagination bounds & repeated/nested query params -> 400 BAD_REQUEST
@@ -432,8 +447,8 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
       assert.ok(css.includes('tailwindcss'));
     }
 
-    // Only the valid DELETE above may have reached the database.
-    assert.equal(poolManager.getDbCallCount(), 1);
+    // Only the valid DELETE (central + fragment) and POST (central) above may have reached the database.
+    assert.equal(poolManager.getDbCallCount(), 3);
 
     const res = await fetch(baseUrl + '/health');
     assert.equal(res.status, 503);
@@ -448,7 +463,7 @@ test('HTTP server & API contracts: routes, 501 responses, validation 400, 404, 4
       ['even', 'unavailable', 'CONNECTION_FAILED'],
     ]);
     assert.equal(JSON.stringify(health).includes('http-unit-secret'), false);
-    assert.equal(poolManager.getDbCallCount(), 4);
+    assert.equal(poolManager.getDbCallCount(), 6);
   } finally {
     await runtime.shutdown();
   }

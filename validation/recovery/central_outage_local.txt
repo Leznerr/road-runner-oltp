@@ -1,0 +1,139 @@
+Central outage: coordinated fragment writes, lock-session loss, FR-1/FR-2 (LOCAL evidence)
+=========================================================================================
+Ticket: fragment writes when Node 1 is down (owner: Max). Rubric: R02, R04, R05, R10.
+Code: commit 44e6890 on feat/central-outage-writes. Design: docs/CONCURRENCY_DESIGN.md §3.8.
+Environment: local Docker Compose, MySQL 8.0.46 x3, Node v24.21.0. Run 2026-12-03 (UTC).
+Redaction: no credentials; only loopback addresses; API paths shown without host.
+Scope: LOCAL development evidence. Cloud runs (#23, Jose) use docs/CLOUD_RUNS.md §5.
+
+Summary of required checks
+--------------------------
+| Requirement (ticket)                                    | Evidence                                   | Result |
+|---------------------------------------------------------|--------------------------------------------|--------|
+| Central unavailable before lock acquisition             | E1 (3 real outages), E2, E3 step 3, unit   | PASS   |
+| Loss of the lock session during a write                 | E3 lock-loss (real KILL of sessions), unit | PASS   |
+| Central propagation failing after a fragment commit     | E1, E2, E3                                 | PASS   |
+| Writes coordinated across separate app instances        | E1 (2 instances), E3 (normal + degraded)   | PASS   |
+| No conflicting writes / unsafe retries / false success  | E3 lock-loss, unit "lock loss"             | PASS   |
+| Actual fragment-originated update with failed central   | E1, E2 (HTTP)                              | PASS   |
+|   propagation, handed off to recovery (#16)             |                                            |        |
+| Access to healthy data + accurate user-facing responses | E1 reads, E2 HTTP responses                | PASS   |
+| FR-2 catch-up, independently reconciled                 | E1 (direct reads + log counts), E2         | PASS   |
+
+E1. Real outage runs: npm run test:recovery:central -- --runs 3
+---------------------------------------------------------------
+Each run stops node1-central with `docker compose stop` and starts it again (a real failure).
+Per-run expected-vs-actual files: validation/recovery/fr1_fr2_local_run{1,2,3}.txt
+  == Run 1 PASS (10/10 checks) finished 2026-12-03T07:37:49.403Z ==
+  == Run 2 PASS (10/10 checks) finished 2026-12-03T07:37:54.082Z ==
+  == Run 3 PASS (10/10 checks) finished 2026-12-03T07:37:58.678Z ==
+  Checks per run (all PASS in each run): fragment commit while central is down (degraded); propagation to
+  central fails and is reported, never "applied"; every missed write logged for central; two app instances'
+  concurrent updates serialized on the fragment lock; create refused 503 CENTRAL_UNAVAILABLE; healthy data
+  readable from the fragments; 3 pending entries durably on the fragment outboxes; central still old before
+  catch-up; after replay central == fragment by direct read; 0 pending, all entries applied (none skipped).
+
+E2. User-facing HTTP responses from the running app (central app instance), real Node 1 stop/start
+---------------------------------------------------------------------------------------------------
+  ### 1. Create a fixture order while Node 1 is up
+  $ curl -X POST /api/orders {"orderNumber":"MCO2-FR12-HTTP",...}
+  {"order":{"id":20082,"orderNumber":"MCO2-FR12-HTTP","userId":7,"deliveryDate":"2026-12-12","deliveryRiderId":70},"placement":{"orderId":20082,"parity":"even","centralNode":"central","fragmentNode":"even","nodes":["central","even"]},"meta":{"writeNode":"central","failover":false,"isolationLevel":"READ COMMITTED","attempts":1,"lockWaitMs":1.67,"txMs":9.57,"coordination":{"mode":"normal","lockNodes":["central"]}},"replication":{"status":"applied","targetNode":"even","action":"inserted"}}
+  
+  ### 2. Stop Node 1 (real outage)
+  $ docker compose stop node1-central
+   Container roadrunner-node1-central-1 Stopped 
+  
+  ### 3. PATCH order 20082 while Node 1 is down (served by the central app instance)
+  $ curl -X PATCH /api/orders/20082 {"deliveryRiderId":999}
+  {"order":{"id":20082,"orderNumber":"MCO2-FR12-HTTP","userId":7,"deliveryDate":"2026-12-12","deliveryRiderId":999},"before":{"id":20082,"orderNumber":"MCO2-FR12-HTTP","userId":7,"deliveryDate":"2026-12-12","deliveryRiderId":70},"placement":{"orderId":20082,"parity":"even","centralNode":"central","fragmentNode":"even","nodes":["central","even"]},"meta":{"writeNode":"even","failover":false,"isolationLevel":"READ COMMITTED","attempts":1,"lockWaitMs":1.27,"txMs":3.89,"coordination":{"mode":"degraded","lockNodes":["even"]}},"replication":{"status":"failed","code":"ECONNREFUSED"},"recovery":{"logged":true,"logNode":"even","seq":18,"targetNode":"central"}}
+  
+  ### 4. Create while Node 1 is down
+  $ curl -X POST /api/orders {"orderNumber":"MCO2-FR12-HTTP2",...}
+  {"error":{"code":"CENTRAL_UNAVAILABLE","message":"Node 1 (central) is unavailable. Creating orders and changing order numbers need Node 1; updates and deletes of existing orders still work. Try again when Node 1 recovers.","details":{"module":"transactions","nodeKey":"central"}}}  [HTTP 503]
+  
+  ### 5. Read the order while Node 1 is down
+  $ curl /api/orders/20082
+  {"id":20082,"orderNumber":"MCO2-FR12-HTTP","userId":7,"deliveryDate":"2026-12-12","deliveryRiderId":999}
+  
+  ### 6. Recovery status while Node 1 is down
+  {"servedBy":"central","logs":[{"logNode":"central","reachable":false,"counts":[]},{"logNode":"odd","reachable":true,"counts":[]},{"logNode":"even","reachable":true,"counts":[{"targetNode":"central","status":"pending","count":1}]}]}
+  
+  ### 7. Start Node 1; the app's recovery loop (15 s) catches it up
+  $ docker compose start node1-central
+   Container roadrunner-node1-central-1 Started 
+  Node 1 row after catch-up (direct read):
+  id	orderNumber	userId	deliveryDate	deliveryRiderId
+  20082	MCO2-FR12-HTTP	7	2026-12-12	999
+  Fragment row (node3-even, direct read):
+  id	orderNumber	userId	deliveryDate	deliveryRiderId
+  20082	MCO2-FR12-HTTP	7	2026-12-12	999
+  
+  Recovery status after catch-up:
+  {"servedBy":"central","logs":[{"logNode":"central","reachable":true,"counts":[]},{"logNode":"odd","reachable":true,"counts":[]},{"logNode":"even","reachable":true,"counts":[{"targetNode":"central","status":"applied","count":1}]}]}
+  
+  ### 8. Cleanup
+  DELETE /api/orders/20082 -> HTTP 200
+
+E3. Live integration tests: npm run test:integration (real replication + recovery modules)
+------------------------------------------------------------------------------------------
+"Central down" for an app instance = its Node 1 pool points at a closed local port (real ECONNREFUSED);
+lock-session loss = a real `KILL <connection id>` of the session holding the user lock.
+  [identity evidence] mark before: 20070 | concurrent ids: 20070,20071,20072,20073,20074,20075,20076,20077 | 
+      duplicate orderNumber: 409 CONFLICT, mark unchanged | deleted highest 20077; next create got 20078 | stale delete for 
+      20077 replayed on both copies; order 20078 intact | forced rollback: mark stayed 20079, no row written | retry after 
+      rollback got 20079; mark now 20080
+  [outage evidence] fixture 20080 on central+even | create + orderNumber change while central down: 503 
+      CENTRAL_UNAVAILABLE, nothing written | FR-1: degraded A(rider 111, replication failed) then B(user 222, 
+      QUEUED_BEHIND_PENDING) on even; B waited 418.4 ms; central unchanged; 2 pending log entries | mixed healthy+degraded 
+      on 20080: serialized (degraded waited 414.35 ms); healthy write rerouted central->even, QUEUED_BEHIND_PENDING | read 
+      of the order while central down: served from the fragment copy | FR-2: replay applied=4 stale=0; central == even 
+      (rider 333, user 444) | degraded delete: logged, then replayed; gone from both copies
+  [lock-loss evidence] central session killed mid-write: commit kept under fragment lock; second writer waited 423.22 
+      ms; replication=applied | fragment lock session killed mid-tx: error DB_ERROR/UNCERTAIN_COMMIT; copies unchanged; no 
+      log entry | create with central session killed mid-tx: error DB_ERROR; no row; ID mark unchanged (20082)
+  ℹ tests 16
+  ℹ pass 16
+  ℹ fail 0
+
+E4. Unit tests: npm test
+------------------------
+New: central outage (degraded update/delete, 503 for create/orderNumber, busy pool and lock timeout do NOT
+degrade, fragment lock timeout), lock loss (central session lost mid fragment write; lock-holding tx session
+lost -> UNCERTAIN_COMMIT, no retry, nothing propagated or logged), queue behind, catch-up routing,
+requireCentral; recovery: hasPendingFor, reason override.
+  ℹ tests 117
+  ℹ pass 117
+  ℹ fail 0
+
+E5. Regression
+--------------
+  npm run test:concurrency -- --case 3 --level RC: P1-P5 all serialized, 0 lost updates, copies correct
+    (regenerated reports discarded to keep the committed full runs).
+  npm run verify:nodes: ALL_THREE_NODES_VERIFIED
+
+Hand-off to Jose (#16 recovery, #23 cloud runs)
+-----------------------------------------------
+- Degraded writes are logged on the fragment outbox with reason `central_unreachable_degraded`; writes made
+  while a copy is behind are logged with `queued_behind_pending`. Replay order = log order, as before.
+- Interface added in src/recovery/index.js (please review): hasPendingFor(targetNode, orderId); recordIfMissed
+  accepts `reason`; replayEntry calls withGlobalLocks(..., { requireCentral: true }) and applies on the
+  target's lock session.
+- Cloud: run docs/CLOUD_RUNS.md §5 (`--target cloud --allow-remote --outage manual`, 3 runs), with
+  DB_CONNECT_TIMEOUT_MS below LOCK_TIMEOUT_S x 1000.
+
+Supported limits (disclosed, not waivers) - details in docs/CONCURRENCY_DESIGN.md §3.8
+-------------------------------------------------------------------------------------
+1. At most one node down, seen consistently by all app instances; network partitions are not supported.
+2. No creates or orderNumber changes while Node 1 is down (ID allocator / uniqueness live there).
+   FR-1/FR-2 are therefore shown with updates (and a delete); the case wording allows "insert / update".
+3. In degraded mode the fragment cannot check whether it was itself behind (needs two failures in a row);
+   replay would then report `skipped_stale` rather than hide it.
+4. Dead-host detection depends on DB_CONNECT_TIMEOUT_MS < lock timeout.
+5. Normal-mode updates/deletes pay one extra GET_LOCK round trip and indexed RecoveryLog reads;
+   throughput must be re-measured on cloud.
+
+Review
+------
+Owner checks verified by: Max (owner)
+Evidence reviewed by:     ______ (another member)
+Interface reviewed by:    ______ (Jose, #16)

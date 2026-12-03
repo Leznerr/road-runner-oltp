@@ -667,3 +667,279 @@ test('integration: graceful pool shutdown rejects subsequent operations', async 
     (err) => err instanceof DatabaseError && err.code === 'POOL_CLOSED'
   );
 });
+
+// ---------------------------------------------------------------------------
+// Central outage and lock-session loss (docs/CONCURRENCY_DESIGN.md §3.8).
+// "Central down" for an app instance = its Node 1 pool points at a closed local
+// port, so it gets a real ECONNREFUSED while the other instances (and this test's
+// own `manager`) still see the real Node 1. Each instance is wired like the app:
+// real replication + real recovery manager attached to its coordinator.
+// ---------------------------------------------------------------------------
+
+const CLOSED_PORT = 3399;
+const OUTAGE_PREFIX = `${ITEST_PREFIX}OUT-`;
+const quiet = { log() {}, error() {} };
+
+function createAppInstance({ centralDown = false } = {}) {
+  const { createReplicationManager } = require('../src/replication');
+  const { createRecoveryManager } = require('../src/recovery');
+  const cfg = centralDown
+    ? { ...config, databases: { ...config.databases, central: { ...config.databases.central, port: CLOSED_PORT } } }
+    : config;
+  const poolManager = createPoolManager(cfg);
+  const replicationManager = createReplicationManager({ config: cfg, poolManager });
+  const recovery = createRecoveryManager({ config: cfg, poolManager, logger: quiet });
+  const coordinator = createTransactionCoordinator({ config: cfg, poolManager, replicationManager, recoveryManager: recovery });
+  recovery.attachCoordinator(coordinator);
+  return { coordinator, recovery, poolManager, close: () => poolManager.close() };
+}
+
+async function readCopies(id) {
+  const fragment = id % 2 === 1 ? 'odd' : 'even';
+  return { central: await readCopy('central', id), fragment: await readCopy(fragment, id), fragmentNode: fragment };
+}
+
+async function pendingLog(id) {
+  const out = [];
+  for (const nodeKey of ['central', 'odd', 'even']) {
+    try {
+      const [rows] = await manager.execute(
+        nodeKey,
+        "SELECT seq, op, target_node, reason, status FROM RecoveryLog WHERE order_id = ? ORDER BY seq",
+        [id]
+      );
+      for (const r of rows) out.push({ logNode: nodeKey, ...r, seq: Number(r.seq) });
+    } catch (err) {
+      if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
+    }
+  }
+  return out;
+}
+
+async function removeOutageFixtures(ids) {
+  for (const nodeKey of ['central', 'odd', 'even']) {
+    if (ids.length) {
+      await manager
+        .query(nodeKey, `DELETE FROM RecoveryLog WHERE order_id IN (${ids.map(Number).join(',')})`)
+        .catch((err) => {
+          if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
+        });
+    }
+    await manager.execute(nodeKey, 'DELETE FROM Orders WHERE orderNumber LIKE ?', [`${OUTAGE_PREFIX}%`]);
+  }
+}
+
+/** Connection id holding a user lock on a node (NULL when free). */
+async function lockHolder(nodeKey, name) {
+  const [rows] = await manager.execute(nodeKey, 'SELECT IS_USED_LOCK(?) AS holder', [name]);
+  return rows[0].holder === null ? null : Number(rows[0].holder);
+}
+
+async function killConnection(nodeKey, connectionId) {
+  assert.ok(Number.isSafeInteger(connectionId) && connectionId > 0);
+  await manager.query(nodeKey, `KILL ${connectionId}`);
+}
+
+test('integration (central outage): degraded writers serialize on the fragment lock across app instances; FR-1 logs, FR-2 replay reconciles', async () => {
+  const healthy = createAppInstance();
+  const downA = createAppInstance({ centralDown: true });
+  const downB = createAppInstance({ centralDown: true });
+  const evidence = [];
+  const ids = [];
+  try {
+    const seed = await healthy.coordinator.createOrder({
+      orderNumber: `${OUTAGE_PREFIX}${process.pid}-A`, userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 1,
+    });
+    const { id } = seed.order;
+    ids.push(id);
+    const fragmentNode = seed.placement.fragmentNode;
+    assert.equal(seed.replication.status, 'applied');
+    evidence.push(`fixture ${id} on central+${fragmentNode}`);
+
+    // 1. Creates and orderNumber changes need central -> 503, nothing written.
+    for (const attempt of [
+      () => downA.coordinator.createOrder({ orderNumber: `${OUTAGE_PREFIX}${process.pid}-NEW`, userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 1 }),
+      () => downA.coordinator.updateOrder(id, { orderNumber: `${OUTAGE_PREFIX}${process.pid}-REN` }),
+    ]) {
+      await assert.rejects(attempt(), (err) => err.status === 503 && err.code === 'CENTRAL_UNAVAILABLE');
+    }
+    assert.equal((await readCopies(id)).fragment.orderNumber, `${OUTAGE_PREFIX}${process.pid}-A`);
+    evidence.push('create + orderNumber change while central down: 503 CENTRAL_UNAVAILABLE, nothing written');
+
+    // 2. FR-1: two degraded instances update the same order; B must wait for A's fragment lock.
+    const HOLD_MS = 400;
+    let aWritten;
+    const aHasWritten = new Promise((resolve) => { aWritten = resolve; });
+    const a = downA.coordinator.updateOrder(id, { deliveryRiderId: 111 }, {
+      hooks: { afterWrite: async () => { aWritten(); await delay(HOLD_MS); } },
+    });
+    await aHasWritten;
+    const b = downB.coordinator.updateOrder(id, { userId: 222 });
+    const [ra, rb] = await Promise.all([a, b]);
+
+    for (const r of [ra, rb]) {
+      assert.deepEqual(r.meta.coordination, { mode: 'degraded', lockNodes: [fragmentNode] });
+      assert.equal(r.meta.writeNode, fragmentNode);
+      assert.equal(r.recovery.logged, true);
+      assert.equal(r.recovery.targetNode, 'central');
+    }
+    // A really attempted the write into central and it failed (FR-1).
+    assert.equal(ra.replication.status, 'failed', 'propagation to central fails while it is down');
+    // B found A's entry still pending for central, so it was queued behind it.
+    assert.deepEqual(rb.replication, { status: 'pending', code: 'QUEUED_BEHIND_PENDING' });
+    assert.equal(rb.before.deliveryRiderId, 111, 'B saw A\'s committed write: no lost update');
+    assert.ok(rb.meta.lockWaitMs >= HOLD_MS * 0.75, `B waited on the fragment lock (${rb.meta.lockWaitMs} ms)`);
+    let copies = await readCopies(id);
+    assert.equal(copies.fragment.deliveryRiderId, 111);
+    assert.equal(copies.fragment.userId, 222);
+    assert.equal(copies.central.deliveryRiderId, 1, 'central missed both writes');
+    assert.equal(copies.central.userId, 1);
+    let log = await pendingLog(id);
+    assert.deepEqual(log.map((e) => [e.logNode, e.op, e.target_node, e.reason, e.status]), [
+      [fragmentNode, 'update', 'central', 'central_unreachable_degraded', 'pending'],
+      [fragmentNode, 'update', 'central', 'queued_behind_pending', 'pending'],
+    ]);
+    evidence.push(`FR-1: degraded A(rider 111, replication ${ra.replication.status}) then B(user 222, ${rb.replication.code}) on ${fragmentNode}; B waited ${rb.meta.lockWaitMs} ms; central unchanged; 2 pending log entries`);
+
+    // 3. A healthy instance and a degraded one write the same order: still serialized
+    //    (they share the fragment lock). The healthy write queues behind the backlog.
+    let hWritten;
+    const hHasWritten = new Promise((resolve) => { hWritten = resolve; });
+    const h = healthy.coordinator.updateOrder(id, { deliveryRiderId: 333 }, {
+      hooks: { afterWrite: async () => { hWritten(); await delay(HOLD_MS); } },
+    });
+    await hHasWritten;
+    const d = downA.coordinator.updateOrder(id, { userId: 444 });
+    const [rh, rd] = await Promise.all([h, d]);
+    assert.deepEqual(rh.meta.coordination, { mode: 'normal', lockNodes: ['central', fragmentNode] });
+    assert.equal(rh.meta.writeNode, fragmentNode, 'central is behind, so the healthy write goes to the current copy');
+    assert.equal(rh.meta.reroutedFrom, 'central');
+    assert.deepEqual(rh.replication, { status: 'pending', code: 'QUEUED_BEHIND_PENDING' }, 'not replicated past the backlog');
+    assert.equal(rd.before.deliveryRiderId, 333, 'the degraded writer saw the healthy write');
+    assert.ok(rd.meta.lockWaitMs >= HOLD_MS * 0.75, `degraded writer waited on the shared fragment lock (${rd.meta.lockWaitMs} ms)`);
+    evidence.push(`mixed healthy+degraded on ${id}: serialized (degraded waited ${rd.meta.lockWaitMs} ms); healthy write rerouted central->${rh.meta.writeNode}, QUEUED_BEHIND_PENDING`);
+
+    // 4. Reads of the order still work from the degraded instance (healthy copy).
+    const { createReadRouter } = require('../src/access');
+    const downConfig = { ...config, databases: { ...config.databases, central: { ...config.databases.central, port: CLOSED_PORT } } };
+    const reader = createReadRouter({ config: downConfig, poolManager: downA.poolManager });
+    const read = await reader.getOrder(id);
+    assert.equal(JSON.stringify(read).includes('444'), true, 'degraded instance reads the current fragment copy');
+    evidence.push('read of the order while central down: served from the fragment copy');
+
+    // 5. FR-2: central is reachable for the healthy instance; replay catches it up in log order.
+    log = await pendingLog(id);
+    assert.equal(log.filter((e) => e.status === 'pending').length, 4);
+    const replay = await healthy.recovery.replayPendingOperations({ targetNode: 'central' });
+    const summary = replay.results[0];
+    assert.equal(summary.status, 'completed');
+    assert.equal(summary.applied, 4, 'every missed write is applied in log order');
+    assert.equal(summary.skippedStale, 0, 'none is skipped as stale (no copy was written while behind)');
+    copies = await readCopies(id);
+    assert.deepEqual(copies.central, copies.fragment, 'independent check: central equals the fragment after replay');
+    assert.equal(copies.central.deliveryRiderId, 333);
+    assert.equal(copies.central.userId, 444);
+    assert.equal(await healthy.recovery.hasPendingFor('central', id), false);
+    evidence.push(`FR-2: replay applied=${summary.applied} stale=${summary.skippedStale}; central == ${fragmentNode} (rider 333, user 444)`);
+
+    // 6. A degraded delete is logged and replayed too.
+    const del = await downB.coordinator.deleteOrder(id);
+    assert.equal(del.meta.coordination.mode, 'degraded');
+    assert.equal((await readCopies(id)).fragment, null);
+    assert.notEqual((await readCopies(id)).central, null);
+    await healthy.recovery.replayPendingOperations({ targetNode: 'central' });
+    copies = await readCopies(id);
+    assert.equal(copies.central, null);
+    assert.equal(copies.fragment, null);
+    evidence.push('degraded delete: logged, then replayed; gone from both copies');
+  } finally {
+    await removeOutageFixtures(ids);
+    await Promise.all([healthy.close(), downA.close(), downB.close()]);
+    console.log(`[outage evidence] ${evidence.join(' | ')}`);
+  }
+});
+
+test('integration (lock loss): killed lock sessions never yield a false success or an unsafe retry', async () => {
+  const app = createAppInstance();
+  const other = createAppInstance();
+  const evidence = [];
+  const ids = [];
+  try {
+    const seed = await app.coordinator.createOrder({
+      orderNumber: `${OUTAGE_PREFIX}${process.pid}-K`, userId: 1, deliveryDate: '2026-12-02', deliveryRiderId: 1,
+    });
+    const { id } = seed.order;
+    ids.push(id);
+    const fragmentNode = seed.placement.fragmentNode;
+    const lockName = `rr:order:${id}`;
+
+    // 1. Central lock session killed mid fragment write: the fragment lock still
+    //    covers the write, and a second writer is still serialized behind it.
+    const HOLD_MS = 400;
+    let written;
+    const hasWritten = new Promise((resolve) => { written = resolve; });
+    const first = app.coordinator.updateOrder(id, { deliveryRiderId: 501 }, {
+      servingNode: fragmentNode,
+      hooks: {
+        afterWrite: async () => {
+          const centralHolder = await lockHolder('central', lockName);
+          await killConnection('central', centralHolder);
+          written();
+          await delay(HOLD_MS);
+        },
+      },
+    });
+    await hasWritten;
+    assert.equal(await lockHolder('central', lockName), null, 'the central lock is gone');
+    const second = other.coordinator.updateOrder(id, { userId: 502 }, { servingNode: fragmentNode });
+    const [r1, r2] = await Promise.all([first, second]);
+    assert.equal(r1.order.deliveryRiderId, 501);
+    assert.equal(r2.before.deliveryRiderId, 501, 'second writer saw the first: still serialized');
+    assert.ok(r2.meta.lockWaitMs >= HOLD_MS * 0.5, `second writer waited on the fragment lock (${r2.meta.lockWaitMs} ms)`);
+    assert.ok(['applied', 'failed'].includes(r1.replication.status));
+    if (r1.replication.status === 'failed') assert.equal(r1.recovery.logged, true, 'a failed propagation is logged, never reported applied');
+    evidence.push(`central session killed mid-write: commit kept under fragment lock; second writer waited ${r2.meta.lockWaitMs} ms; replication=${r1.replication.status}`);
+
+    // 2. The fragment session (which holds the lock AND runs the tx) killed mid-tx:
+    //    the write fails, nothing commits, nothing is propagated, logged or retried.
+    const beforeKill = await readCopies(id);
+    const logBefore = (await pendingLog(id)).length;
+    const err = await app.coordinator.updateOrder(id, { deliveryRiderId: 777 }, {
+      servingNode: fragmentNode,
+      hooks: {
+        afterWrite: async () => {
+          await killConnection(fragmentNode, await lockHolder(fragmentNode, lockName));
+        },
+      },
+    }).catch((e) => e);
+    assert.ok(err instanceof Error, 'the write must fail');
+    const afterKill = await readCopies(id);
+    assert.deepEqual(afterKill, beforeKill, 'neither copy changed');
+    assert.equal((await pendingLog(id)).length, logBefore, 'nothing logged as committed');
+    evidence.push(`fragment lock session killed mid-tx: error ${err.code || err.name}${err.outcome ? '/' + err.outcome : ''}; copies unchanged; no log entry`);
+
+    // 3. A create whose central session is killed mid-tx: error, no row, no ID consumed.
+    const [markRows] = await manager.execute('central', "SELECT nextId FROM OrderIdAllocator WHERE name = 'Orders'");
+    const markBefore = Number(markRows[0].nextId);
+    const createErr = await app.coordinator.createOrder({
+      orderNumber: `${OUTAGE_PREFIX}${process.pid}-KC`, userId: 1, deliveryDate: '2026-12-02', deliveryRiderId: 1,
+    }, {
+      hooks: { afterWrite: async () => killConnection('central', await lockHolder('central', 'rr:alloc')) },
+    }).catch((e) => e);
+    assert.ok(createErr instanceof Error);
+    const [created] = await manager.execute('central', 'SELECT COUNT(*) AS n FROM Orders WHERE orderNumber = ?', [`${OUTAGE_PREFIX}${process.pid}-KC`]);
+    assert.equal(Number(created[0].n), 0);
+    const [markAfter] = await manager.execute('central', "SELECT nextId FROM OrderIdAllocator WHERE name = 'Orders'");
+    assert.equal(Number(markAfter[0].nextId), markBefore, 'the killed transaction rolled back the ID mark');
+    evidence.push(`create with central session killed mid-tx: error ${createErr.code || createErr.name}; no row; ID mark unchanged (${markBefore})`);
+
+    // Every lock is free afterwards.
+    assert.equal(await lockHolder('central', lockName), null);
+    assert.equal(await lockHolder(fragmentNode, lockName), null);
+    assert.equal(await lockHolder('central', 'rr:alloc'), null);
+  } finally {
+    await removeOutageFixtures(ids);
+    await Promise.all([app.close(), other.close()]);
+    console.log(`[lock-loss evidence] ${evidence.join(' | ')}`);
+  }
+});

@@ -202,9 +202,11 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
    * Coordinator hook: decides whether a committed write left a copy behind and,
    * if so, logs it. Never throws; the write already committed.
    */
-  async function recordIfMissed({ mutation, failover, replication }) {
+  async function recordIfMissed({ mutation, failover, replication, reason }) {
     const failed = replication && replication.status === 'failed';
-    if (!failover && !failed) {
+    // An explicit reason means the coordinator decided the write must be logged
+    // (degraded mode, or queued behind older missed writes for the same order).
+    if (!failover && !failed && !reason) {
       return null;
     }
     const targetNode = otherCopy(mutation.sourceNode, mutation.id);
@@ -212,12 +214,40 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
       return await logMissedWrite({
         ...mutation,
         targetNode,
-        reason: failover ? 'fragment_unreachable_failover' : 'replication_failed',
+        reason: reason || (failover ? 'fragment_unreachable_failover' : 'replication_failed'),
       });
     } catch (err) {
       logger.error(`[recovery] could not log missed ${mutation.op} for order ${mutation.id}`);
       return Object.freeze({ logged: false, targetNode, code: err.code || 'RECOVERY_LOG_FAILED' });
     }
+  }
+
+  /**
+   * True if `targetNode` still has a pending missed write for `orderId`. Only the
+   * outboxes that can hold such an entry are read: the order's other copy (its
+   * source) and Node 1 (the fallback outbox). Throws if one of them cannot be
+   * read, so the caller can choose the safe answer.
+   */
+  async function hasPendingFor(targetNode, orderId) {
+    if (!VALID_NODE_IDS.includes(targetNode)) {
+      throw new TypeError('hasPendingFor: invalid target node');
+    }
+    validateOrderId(orderId);
+    const outboxes = [...new Set([otherCopy(targetNode, orderId), 'central'])].filter(
+      (n) => n !== targetNode
+    );
+    for (const logNode of outboxes) {
+      await ensureTable(logNode);
+      const [rows] = await poolManager.execute(
+        logNode,
+        `SELECT seq FROM ${TABLE}
+          WHERE order_id = ? AND target_node = ? AND status = 'pending'
+          LIMIT 1`,
+        [orderId, targetNode]
+      );
+      if (rows.length > 0) return true;
+    }
+    return false;
   }
 
   async function readPending(targetNode, limit) {
@@ -301,15 +331,24 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
   async function replayEntry(targetNode, entry) {
     const isolation = 'READ COMMITTED';
     const work = (conn) => applyOne(conn, entry);
-    return coordinator.withGlobalLocks([`rr:order:${entry.id}`], async ({ lockSession }) => {
-      if (targetNode === 'central') {
-        // Reuse the lock session so replay holds one Node 1 connection, like a live write.
-        return withTransactionOnConnection(lockSession.connection, targetNode, isolation, work, {
-          onConnectionUnusable: lockSession.markUnusable,
-        });
-      }
-      return withTransactionOnManager(poolManager, targetNode, isolation, work);
-    });
+    // Replay takes the same lock set as a live write of the order (Node 1, then the
+    // order's fragment), so it serializes with normal and degraded-mode writers.
+    // It still requires Node 1: replay never runs in degraded mode.
+    return coordinator.withGlobalLocks(
+      [`rr:order:${entry.id}`],
+      async ({ lockSession, fragmentSession }) => {
+        // Reuse the target's lock session, like a live write, so replay holds one
+        // connection per node and applies on the connection that holds the lock.
+        const session = targetNode === 'central' ? lockSession : fragmentSession;
+        if (session) {
+          return withTransactionOnConnection(session.connection, targetNode, isolation, work, {
+            onConnectionUnusable: session.markUnusable,
+          });
+        }
+        return withTransactionOnManager(poolManager, targetNode, isolation, work);
+      },
+      { requireCentral: true }
+    );
   }
 
   async function replayTarget(targetNode, limit) {
@@ -438,6 +477,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     attachCoordinator,
     logMissedWrite,
     recordIfMissed,
+    hasPendingFor,
     replayPendingOperations,
     getStatus,
     start,
