@@ -16,6 +16,7 @@ const {
   TEST_RECORD_HEADER,
 } = require('../scripts/concurrency/report');
 const { expectedCase3, checkCopies } = require('../scripts/concurrency/cases');
+const { removeFixtures } = require('../scripts/concurrency/fixtures');
 const { summarizeLevel } = require('../scripts/concurrency/summary');
 
 const RC = 'READ COMMITTED';
@@ -224,4 +225,30 @@ test('Case 3 test records follow the prescribed format and explain failures', ()
   assert.equal(bad[8], 'Fail');
   assert.match(bad[9], /lost update, final copies wrong/);
   assert.match(bad[7], /final central=absent, even=100/);
+});
+
+test('removeFixtures scopes cleanup to the current runTag without touching other members fixtures', async () => {
+  const queries = [];
+  const fakePoolManager = {
+    async execute(nodeKey, sql, params) {
+      queries.push({ nodeKey, sql, params });
+      return [{ affectedRows: 1 }];
+    },
+  };
+
+  const count = await removeFixtures(fakePoolManager, 'run42');
+  assert.equal(count, 3);
+  assert.deepEqual(
+    queries.map((q) => q.nodeKey),
+    ['central', 'odd', 'even']
+  );
+  for (const q of queries) {
+    assert.deepEqual(q.params, ['MCO2-TEST-run42-%']);
+  }
+
+  queries.length = 0;
+  await removeFixtures(fakePoolManager);
+  for (const q of queries) {
+    assert.deepEqual(q.params, ['MCO2-TEST-%']);
+  }
 });

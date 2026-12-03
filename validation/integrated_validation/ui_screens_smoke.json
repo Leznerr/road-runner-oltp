@@ -1,0 +1,24 @@
+{
+  "status": "PASS",
+  "testedAt": "2026-12-03T16:18:48.227Z",
+  "ordersSummary": {
+    "rowCount": 25,
+    "firstId": "1",
+    "statusTitle": "25 orders on this page"
+  },
+  "reportStatus": {
+    "title": "Report generated",
+    "hasTotal20k": true
+  },
+  "concurrencyHeading": "Concurrency",
+  "replicationDom": {
+    "statusTitle": "6 recent propagations",
+    "rowCount": 6
+  },
+  "recoveryDom": {
+    "text": "Crash recovery is not implemented"
+  },
+  "consoleErrors": 0,
+  "pageExceptions": 0,
+  "httpFailures": 0
+}

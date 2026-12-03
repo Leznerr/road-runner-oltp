@@ -29,6 +29,7 @@ const { execFileSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
 const { isLoopbackHost, loadConfig } = require('../../src/config');
 const { createPoolManager } = require('../../src/db');
+const { createRecoveryManager } = require('../../src/recovery');
 const { createReplicationManager } = require('../../src/replication');
 const { createTransactionCoordinator } = require('../../src/transactions');
 const { LEVELS, PLACEMENTS, CASE_RUNNERS, runUncoordinatedWritesCase } = require('./cases');
@@ -118,7 +119,19 @@ function assertAuthorizedTarget(config, options) {
   }
 }
 
-async function describeEnvironment(poolManager, config, replicationLabel) {
+function countUnsettledRecoveryEntries(status) {
+  let total = 0;
+  for (const log of (status && status.logs) || []) {
+    for (const c of log.counts || []) {
+      if (c.status === 'pending' || c.status === 'failed') {
+        total += Number(c.count) || 0;
+      }
+    }
+  }
+  return total;
+}
+
+async function describeEnvironment(poolManager, config, replicationLabel, recoveryLabel) {
   const versions = [];
   for (const nodeKey of ['central', 'odd', 'even']) {
     const [rows] = await poolManager.execute(nodeKey, 'SELECT VERSION() AS version');
@@ -137,6 +150,7 @@ async function describeEnvironment(poolManager, config, replicationLabel) {
     mysqlVersions: versions,
     lockTimeoutS: config.transactions.lockTimeoutS,
     replication: replicationLabel,
+    recovery: recoveryLabel,
   };
 }
 
@@ -146,19 +160,35 @@ async function runHarness(options) {
   const poolManager = createPoolManager(config);
 
   const roleC = createReplicationManager({ config, poolManager });
+  const recoveryManager = createRecoveryManager({
+    config,
+    poolManager,
+    logger: { log: () => {}, error: console.error },
+  });
   const useStandIn = roleC.status === 'provisional';
   const inner = useStandIn
     ? createStandInReplicator({ poolManager, lockTimeoutS: config.transactions.lockTimeoutS })
     : roleC;
   const signals = createSignalingReplicator(inner);
-  const coordinator = createTransactionCoordinator({ config, poolManager, replicationManager: signals });
+  const coordinator = createTransactionCoordinator({
+    config,
+    poolManager,
+    replicationManager: signals,
+    recoveryManager,
+  });
+  if (
+    typeof recoveryManager.attachCoordinator === 'function' &&
+    typeof coordinator.withGlobalLocks === 'function'
+  ) {
+    recoveryManager.attachCoordinator(coordinator);
+  }
 
   let sequence = 0;
   const ctx = {
     poolManager,
     coordinator,
     signals,
-    runTag: Date.now().toString(36),
+    runTag: `${Date.now().toString(36)}-${process.pid.toString(36)}`,
     next: () => {
       sequence += 1;
       return sequence;
@@ -169,12 +199,16 @@ async function runHarness(options) {
   const baselineRuns = [];
   const benchmarks = [];
   try {
-    const removedBefore = await removeFixtures(poolManager);
-    if (removedBefore) console.log(`Removed ${removedBefore} leftover fixture rows from an earlier run.`);
+    const preRecoveryStatus = await recoveryManager.getStatus();
+    const preUnsettled = countUnsettledRecoveryEntries(preRecoveryStatus);
+    if (preUnsettled > 0) {
+      console.log(`Warning: ${preUnsettled} unsettled RecoveryLog entry(ies) existed before this run.`);
+    }
     const environment = await describeEnvironment(
       poolManager,
       config,
-      useStandIn ? 'test stand-in (Role C replication not yet integrated)' : 'Role C replication module'
+      useStandIn ? 'test stand-in (Role C replication not yet integrated)' : 'Role C replication module',
+      recoveryManager.status === 'active' ? 'Role D recovery manager (wired)' : 'provisional recovery manager'
     );
 
     const runner = CASE_RUNNERS[options.caseNumber];
@@ -219,8 +253,14 @@ async function runHarness(options) {
     if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
     if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
   } finally {
-    const removed = await removeFixtures(poolManager);
-    console.log(`Cleaned up ${removed} fixture rows.`);
+    const removed = await removeFixtures(poolManager, ctx.runTag);
+    console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+    const postRecoveryStatus = await recoveryManager.getStatus().catch(() => null);
+    if (postRecoveryStatus) {
+      const postUnsettled = countUnsettledRecoveryEntries(postRecoveryStatus);
+      console.log(`Post-run unsettled RecoveryLog entries: ${postUnsettled}`);
+    }
+    recoveryManager.stop();
     await poolManager.close();
   }
 }

@@ -1,7 +1,7 @@
 # Case 2 — one writer with concurrent readers of the same order (local)
 
-Generated 2026-12-01T07:23:17.203Z from commit `f08ffdf` on MySQL central 8.0.46, odd 8.0.46, even 8.0.46.
-Replication during this run: **test stand-in (Role C replication not yet integrated)**. Lock timeout 5 s. Each placement × level was run **5** time(s); rates show how many trials showed the effect, timings are mean ± sd.
+Generated 2026-12-03T15:53:50.063Z from commit `48c1932` on MySQL central 8.0.46, odd 8.0.46, even 8.0.46.
+Replication during this run: **Role C replication module**. Lock timeout 5 s. Each placement × level was run **5** time(s); rates show how many trials showed the effect, timings are mean ± sd.
 
 ## Runs (with the transaction coordinator)
 
@@ -19,10 +19,10 @@ Replication during this run: **test stand-in (Role C replication not yet integra
 | REPEATABLE READ | P2 | other copy | 5 | 0/5 | 0/5 | 0/5 | 0/5 | — | 0 ± 0 | 5/5 |
 | REPEATABLE READ | P3 | writer's copy | 5 | 0/5 | 0/5 | 0/5 | 0/5 | — | 0 ± 0 | 5/5 |
 | REPEATABLE READ | P3 | other copy | 5 | 0/5 | 0/5 | 0/5 | 0/5 | — | 0 ± 0 | 5/5 |
-| SERIALIZABLE | P1 | other copy | 5 | 0/5 | 0/5 | 0/5 | 0/5 | — | 1007 ± 2 | 5/5 |
-| SERIALIZABLE | P2 | other copy | 5 | 0/5 | 0/5 | 0/5 | 0/5 | — | 1010 ± 1 | 5/5 |
-| SERIALIZABLE | P3 | writer's copy | 5 | 0/5 | 0/5 | 5/5 | 5/5 | 307.6 ± 2.1 | 1011 ± 2 | 5/5 |
-| SERIALIZABLE | P3 | other copy | 5 | 0/5 | 0/5 | 0/5 | 0/5 | — | 1011 ± 2 | 5/5 |
+| SERIALIZABLE | P1 | other copy | 5 | 0/5 | 0/5 | 0/5 | 0/5 | — | 1019 ± 8 | 5/5 |
+| SERIALIZABLE | P2 | other copy | 5 | 0/5 | 0/5 | 0/5 | 0/5 | — | 1028 ± 10 | 5/5 |
+| SERIALIZABLE | P3 | writer's copy | 5 | 0/5 | 0/5 | 5/5 | 5/5 | 320.6 ± 11.5 | 1021 ± 4 | 5/5 |
+| SERIALIZABLE | P3 | other copy | 5 | 0/5 | 0/5 | 0/5 | 0/5 | — | 1021 ± 4 | 5/5 |
 
 ## Throughput by isolation level
 
@@ -30,9 +30,9 @@ Replication during this run: **test stand-in (Role C replication not yet integra
 
 | Level | tx/s (mean ± sd) | p95 (ms) | Write p95 (ms) | Retries | Errors | Divergent rows | Blocking per run (ms) | Consistent |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| READ UNCOMMITTED | 1880.3 ± 100.9 | 13.10 ± 0.88 | 17.22 ± 1.27 | 0 | none | 0 | 0 | no (dirty read observed) |
-| READ COMMITTED | 1895.9 ± 40.4 | 12.90 ± 0.30 | 16.87 ± 0.29 | 0 | none | 0 | 0 | yes |
-| REPEATABLE READ | 1851.6 ± 36.9 | 13.22 ± 0.34 | 17.29 ± 0.47 | 0 | none | 0 | 0 | yes |
-| SERIALIZABLE | 1837.8 ± 31.4 | 13.27 ± 0.43 | 17.33 ± 0.55 | 0 | none | 0 | 1112 | yes |
+| READ UNCOMMITTED | 199.1 ± 144.0 | 282.28 ± 173.99 | 386.29 ± 237.42 | 0 | none | 0 | 0 | no (dirty read observed) |
+| READ COMMITTED | 69.0 ± 15.5 | 509.79 ± 105.36 | 666.78 ± 116.96 | 0 | none | 0 | 0 | yes |
+| REPEATABLE READ | 116.4 ± 30.7 | 295.11 ± 25.55 | 408.27 ± 62.92 | 0 | none | 0 | 0 | yes |
+| SERIALIZABLE | 370.7 ± 94.2 | 122.38 ± 38.25 | 149.07 ± 42.72 | 0 | none | 0 | 1130 | yes |
 
-**Selected level:** READ COMMITTED. READ COMMITTED, REPEATABLE READ, SERIALIZABLE are statistically tied on throughput (within one combined standard deviation of READ COMMITTED), so the one that blocks readers and replication the least is chosen. Mean blocking per run: READ COMMITTED 0 ms, REPEATABLE READ 0 ms, SERIALIZABLE 1112 ms.
+**Selected level:** SERIALIZABLE. It has the highest mean throughput of the consistent levels, and no other level is within one standard deviation.

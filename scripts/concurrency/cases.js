@@ -68,17 +68,28 @@ function resolveNode(role, placement) {
   return placement.fragmentNode === 'odd' ? 'even' : 'odd';
 }
 
-/** Opens a pinned connection with an explicit transaction at `level`. */
+/** Opens a pinned connection with an explicit isolation level and confirms DB session state. */
 async function openReader(poolManager, nodeKey, level) {
   const conn = await poolManager.acquireConnection(nodeKey);
-  await conn.query(`SET TRANSACTION ISOLATION LEVEL ${level}`);
-  await conn.beginTransaction();
-  return { nodeKey, conn };
+  try {
+    await conn.query(`SET SESSION TRANSACTION ISOLATION LEVEL ${level}`);
+    await conn.beginTransaction();
+    const [[isoRow]] = await conn.query('SELECT @@transaction_isolation AS level');
+    const confirmedLevel = String(isoRow && isoRow.level ? isoRow.level : '').replace(/-/g, ' ');
+    if (confirmedLevel !== level) {
+      throw new Error(`Expected session isolation ${level} on ${nodeKey}, got ${confirmedLevel}`);
+    }
+    return { nodeKey, conn, confirmedLevel };
+  } catch (err) {
+    conn.destroy();
+    throw err;
+  }
 }
 
 async function closeReader(reader) {
   try {
     await reader.conn.commit();
+    await reader.conn.query('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     reader.conn.release();
   } catch {
     reader.conn.destroy();
@@ -117,8 +128,14 @@ async function runConcurrentReadsCase(ctx, level, placementSpec) {
       level,
       placement: placementSpec.id,
       placementLabel: placementSpec.label,
+      crossNode: new Set(readers.map((r) => r.nodeKey)).size > 1,
       orderId: row.id,
-      readers: readers.map((r, i) => ({ node: r.nodeKey, value: values[i], readMs: reads[i].ms })),
+      readers: readers.map((r, i) => ({
+        node: r.nodeKey,
+        confirmedIsolation: r.confirmedLevel,
+        value: values[i],
+        readMs: reads[i].ms,
+      })),
       consistent: values.every((v) => v === row.deliveryRiderId),
       converged: copiesConverged(await readCopies(ctx.poolManager, placement)),
       totalMs: elapsedMs(startedAt),
@@ -197,6 +214,7 @@ async function runReadsDuringWriteCase(ctx, level, placementSpec) {
     level,
     placement: placementSpec.id,
     placementLabel: placementSpec.label,
+    crossNode: readers.some((r) => r.nodeKey !== meta.writeNode),
     orderId: row.id,
     writer: {
       node: meta.writeNode,
@@ -212,6 +230,7 @@ async function runReadsDuringWriteCase(ctx, level, placementSpec) {
       const blocked = observations.blocked[i];
       return {
         node: r.nodeKey,
+        confirmedIsolation: r.confirmedLevel,
         sameCopyAsWriter: r.nodeKey === meta.writeNode,
         read1: read1.value,
         read2: read2.value,
@@ -297,6 +316,7 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
   const written = deferred();
   const commitOrder = [];
 
+  const w1StartedMs = elapsedMs(startedAt);
   const first = settle(
     writeCall(ctx, ops[0], row.id, values[0], {
       servingNode: resolveNode(placementSpec.writers[0], placement),
@@ -311,9 +331,10 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
   ).then((r) => {
     written.resolve();
     commitOrder.push('W1');
-    return r;
+    return { ...r, startedMs: w1StartedMs, endedMs: elapsedMs(startedAt) };
   });
   await written.promise;
+  const w2StartedMs = elapsedMs(startedAt);
   const second = settle(
     writeCall(ctx, ops[1], row.id, values[1], {
       servingNode: resolveNode(placementSpec.writers[1], placement),
@@ -321,12 +342,20 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
     })
   ).then((r) => {
     commitOrder.push('W2');
-    return r;
+    return { ...r, startedMs: w2StartedMs, endedMs: elapsedMs(startedAt) };
   });
 
   const settled = await Promise.all([first, second]);
-  const writers = settled.map((r, i) => describeWriter(placementSpec.writers[i], r, ops[i], values[i], placement));
+  const writers = settled.map((r, i) => ({
+    ...describeWriter(placementSpec.writers[i], r, ops[i], values[i], placement),
+    startedMs: r.startedMs,
+    endedMs: r.endedMs,
+  }));
+  const overlapped = writers[0].startedMs < writers[1].endedMs && writers[1].startedMs < writers[0].endedMs;
   const copies = await readCopies(ctx.poolManager, placement);
+  const otherFragment = placement.fragmentNode === 'odd' ? 'even' : 'odd';
+  const [otherRows] = await ctx.poolManager.execute(otherFragment, 'SELECT id FROM Orders WHERE id = ?', [row.id]);
+  const placedCorrectly = otherRows.length === 0;
   const expected = expectedCase3(ops, row, values);
   const finalCopies = Object.fromEntries(
     Object.entries(copies).map(([node, r]) => [node, r ? Number(r.deliveryRiderId) : null])
@@ -349,6 +378,9 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
     level,
     placement: placementSpec.id,
     placementLabel: placementSpec.label,
+    crossNode: new Set(writers.map((w) => w.servedBy)).size > 1,
+    overlapped,
+    placedCorrectly,
     orderId: row.id,
     ops,
     initial: {
@@ -367,7 +399,7 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
     converged: correctCopies,
     outcomesAsExpected,
     replicationApplied,
-    pass: serialized && !lostUpdate && correctCopies && outcomesAsExpected && replicationApplied,
+    pass: serialized && !lostUpdate && correctCopies && placedCorrectly && outcomesAsExpected && replicationApplied,
     totalMs: elapsedMs(startedAt),
   };
 }
@@ -431,7 +463,17 @@ async function runUncoordinatedWritesCase(ctx, level, placementSpec) {
       code: r.ok ? null : r.code,
     }));
   } finally {
-    for (const writer of writers) writer.conn.release();
+    await Promise.all(
+      writers.map(async (writer) => {
+        try {
+          await writer.conn.rollback();
+          await writer.conn.query('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+          writer.conn.release();
+        } catch {
+          writer.conn.destroy();
+        }
+      })
+    );
   }
 
   const copies = await readCopies(ctx.poolManager, placement);

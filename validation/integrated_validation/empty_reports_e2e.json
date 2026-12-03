@@ -1,0 +1,48 @@
+{
+  "status": "PASS",
+  "testedAt": "2026-12-03T16:18:44.127Z",
+  "results": {
+    "central": {
+      "summary": {
+        "status": 200,
+        "matchedZero": true
+      },
+      "integrity": {
+        "status": 200,
+        "matchedZero": true
+      },
+      "delivery": {
+        "status": 200,
+        "matchedZero": true
+      }
+    },
+    "odd": {
+      "summary": {
+        "status": 200,
+        "matchedZero": true
+      },
+      "integrity": {
+        "status": 200,
+        "matchedZero": true
+      },
+      "delivery": {
+        "status": 200,
+        "matchedZero": true
+      }
+    },
+    "even": {
+      "summary": {
+        "status": 200,
+        "matchedZero": true
+      },
+      "integrity": {
+        "status": 200,
+        "matchedZero": true
+      },
+      "delivery": {
+        "status": 200,
+        "matchedZero": true
+      }
+    }
+  }
+}

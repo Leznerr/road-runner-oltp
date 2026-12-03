@@ -15,9 +15,9 @@ Each cell is "trials showing the effect / trials". Case 2 columns describe the r
 
 | Level | tx/s (mean ± sd) | Blocking per run (ms) | Consistent |
 | --- | --- | --- | --- |
-| READ UNCOMMITTED | 1880.3 ± 100.9 | 0 | no (dirty read observed) |
-| READ COMMITTED | 1895.9 ± 40.4 | 0 | yes |
-| REPEATABLE READ | 1851.6 ± 36.9 | 0 | yes |
-| SERIALIZABLE | 1837.8 ± 31.4 | 1112 | yes |
+| READ UNCOMMITTED | 199.1 ± 144.0 | 0 | no (dirty read observed) |
+| READ COMMITTED | 69.0 ± 15.5 | 0 | yes |
+| REPEATABLE READ | 116.4 ± 30.7 | 0 | yes |
+| SERIALIZABLE | 370.7 ± 94.2 | 1130 | yes |
 
-**Selected level:** READ COMMITTED. READ COMMITTED, REPEATABLE READ, SERIALIZABLE are statistically tied on throughput (within one combined standard deviation of READ COMMITTED), so the one that blocks readers and replication the least is chosen. Mean blocking per run: READ COMMITTED 0 ms, REPEATABLE READ 0 ms, SERIALIZABLE 1112 ms.
+**Selected level:** SERIALIZABLE. It has the highest mean throughput of the consistent levels, and no other level is within one standard deviation.
