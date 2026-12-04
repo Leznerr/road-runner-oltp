@@ -2,8 +2,8 @@
   "caseNumber": 1,
   "mode": "deployed_app_http",
   "target": "local",
-  "commit": "184af97",
-  "generatedAt": "2026-12-04T12:43:20.305Z",
+  "commit": "1040d0e",
+  "generatedAt": "2026-12-04T13:08:09.203Z",
   "repeat": 3,
   "health": {
     "central": {
@@ -39,7 +39,7 @@
         "deliveryRiderId": 28
       },
       "overlapped": true,
-      "overlapWindowMs": 14.6,
+      "overlapWindowMs": 9.41,
       "allMatch": true,
       "requests": [
         {
@@ -47,9 +47,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:19.999Z",
-          "endedWall": "2026-12-04T12:43:20.014Z",
-          "durationMs": 14.92,
+          "startedWall": "2026-12-04T13:08:08.926Z",
+          "endedWall": "2026-12-04T13:08:08.936Z",
+          "durationMs": 9.76,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -63,9 +63,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.000Z",
-          "endedWall": "2026-12-04T12:43:20.024Z",
-          "durationMs": 24.31,
+          "startedWall": "2026-12-04T13:08:08.926Z",
+          "endedWall": "2026-12-04T13:08:08.947Z",
+          "durationMs": 20.73,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -89,7 +89,7 @@
         "deliveryRiderId": 28
       },
       "overlapped": true,
-      "overlapWindowMs": 7.75,
+      "overlapWindowMs": 8.2,
       "allMatch": true,
       "requests": [
         {
@@ -97,9 +97,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.031Z",
-          "endedWall": "2026-12-04T12:43:20.039Z",
-          "durationMs": 8.02,
+          "startedWall": "2026-12-04T13:08:08.955Z",
+          "endedWall": "2026-12-04T13:08:08.967Z",
+          "durationMs": 11.93,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -113,9 +113,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.031Z",
-          "endedWall": "2026-12-04T12:43:20.040Z",
-          "durationMs": 8.38,
+          "startedWall": "2026-12-04T13:08:08.955Z",
+          "endedWall": "2026-12-04T13:08:08.964Z",
+          "durationMs": 8.21,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -139,7 +139,7 @@
         "deliveryRiderId": 28
       },
       "overlapped": true,
-      "overlapWindowMs": 7.43,
+      "overlapWindowMs": 7.88,
       "allMatch": true,
       "requests": [
         {
@@ -147,9 +147,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.049Z",
-          "endedWall": "2026-12-04T12:43:20.057Z",
-          "durationMs": 7.65,
+          "startedWall": "2026-12-04T13:08:08.975Z",
+          "endedWall": "2026-12-04T13:08:08.983Z",
+          "durationMs": 8.14,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -163,9 +163,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.049Z",
-          "endedWall": "2026-12-04T12:43:20.057Z",
-          "durationMs": 7.96,
+          "startedWall": "2026-12-04T13:08:08.975Z",
+          "endedWall": "2026-12-04T13:08:08.984Z",
+          "durationMs": 8.4,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -189,7 +189,7 @@
         "deliveryRiderId": 5
       },
       "overlapped": true,
-      "overlapWindowMs": 8.09,
+      "overlapWindowMs": 7.53,
       "allMatch": true,
       "requests": [
         {
@@ -197,9 +197,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.068Z",
-          "endedWall": "2026-12-04T12:43:20.076Z",
-          "durationMs": 8.31,
+          "startedWall": "2026-12-04T13:08:08.991Z",
+          "endedWall": "2026-12-04T13:08:08.998Z",
+          "durationMs": 7.71,
           "order": {
             "id": 2,
             "orderNumber": "haJZMwssvX",
@@ -213,9 +213,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.068Z",
-          "endedWall": "2026-12-04T12:43:20.089Z",
-          "durationMs": 21.44,
+          "startedWall": "2026-12-04T13:08:08.991Z",
+          "endedWall": "2026-12-04T13:08:09.011Z",
+          "durationMs": 19.96,
           "order": {
             "id": 2,
             "orderNumber": "haJZMwssvX",
@@ -239,7 +239,7 @@
         "deliveryRiderId": 5
       },
       "overlapped": true,
-      "overlapWindowMs": 6.56,
+      "overlapWindowMs": 5.75,
       "allMatch": true,
       "requests": [
         {
@@ -247,9 +247,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.099Z",
-          "endedWall": "2026-12-04T12:43:20.106Z",
-          "durationMs": 6.75,
+          "startedWall": "2026-12-04T13:08:09.018Z",
+          "endedWall": "2026-12-04T13:08:09.024Z",
+          "durationMs": 5.93,
           "order": {
             "id": 2,
             "orderNumber": "haJZMwssvX",
@@ -263,9 +263,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.099Z",
-          "endedWall": "2026-12-04T12:43:20.106Z",
-          "durationMs": 6.98,
+          "startedWall": "2026-12-04T13:08:09.018Z",
+          "endedWall": "2026-12-04T13:08:09.024Z",
+          "durationMs": 6.19,
           "order": {
             "id": 2,
             "orderNumber": "haJZMwssvX",
@@ -289,7 +289,7 @@
         "deliveryRiderId": 5
       },
       "overlapped": true,
-      "overlapWindowMs": 8.17,
+      "overlapWindowMs": 6.44,
       "allMatch": true,
       "requests": [
         {
@@ -297,9 +297,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.112Z",
-          "endedWall": "2026-12-04T12:43:20.121Z",
-          "durationMs": 8.78,
+          "startedWall": "2026-12-04T13:08:09.031Z",
+          "endedWall": "2026-12-04T13:08:09.038Z",
+          "durationMs": 6.6,
           "order": {
             "id": 2,
             "orderNumber": "haJZMwssvX",
@@ -313,9 +313,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.112Z",
-          "endedWall": "2026-12-04T12:43:20.120Z",
-          "durationMs": 8.17,
+          "startedWall": "2026-12-04T13:08:09.032Z",
+          "endedWall": "2026-12-04T13:08:09.038Z",
+          "durationMs": 6.9,
           "order": {
             "id": 2,
             "orderNumber": "haJZMwssvX",
@@ -339,7 +339,7 @@
         "deliveryRiderId": 28
       },
       "overlapped": true,
-      "overlapWindowMs": 14.42,
+      "overlapWindowMs": 5.9,
       "allMatch": true,
       "requests": [
         {
@@ -347,9 +347,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.129Z",
-          "endedWall": "2026-12-04T12:43:20.143Z",
-          "durationMs": 14.62,
+          "startedWall": "2026-12-04T13:08:09.048Z",
+          "endedWall": "2026-12-04T13:08:09.054Z",
+          "durationMs": 6.51,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -363,9 +363,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.129Z",
-          "endedWall": "2026-12-04T12:43:20.144Z",
-          "durationMs": 14.9,
+          "startedWall": "2026-12-04T13:08:09.048Z",
+          "endedWall": "2026-12-04T13:08:09.054Z",
+          "durationMs": 5.9,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -389,7 +389,7 @@
         "deliveryRiderId": 28
       },
       "overlapped": true,
-      "overlapWindowMs": 15.77,
+      "overlapWindowMs": 7.4,
       "allMatch": true,
       "requests": [
         {
@@ -397,9 +397,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.155Z",
-          "endedWall": "2026-12-04T12:43:20.171Z",
-          "durationMs": 16.01,
+          "startedWall": "2026-12-04T13:08:09.061Z",
+          "endedWall": "2026-12-04T13:08:09.068Z",
+          "durationMs": 7.63,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -413,142 +413,8 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.155Z",
-          "endedWall": "2026-12-04T12:43:20.172Z",
-          "durationMs": 16.25,
-          "order": {
-            "id": 1,
-            "orderNumber": "uCjIujlhtS",
-            "userId": 20874,
-            "deliveryDate": "2025-05-24",
-            "deliveryRiderId": 28
-          }
-        }
-      ]
-    },
-    {
-      "trial": 3,
-      "label": "odd + even apps reading odd order",
-      "crossNodeApp": true,
-      "orderId": 1,
-      "expected": {
-        "id": 1,
-        "orderNumber": "uCjIujlhtS",
-        "userId": 20874,
-        "deliveryDate": "2025-05-24",
-        "deliveryRiderId": 28
-      },
-      "overlapped": true,
-      "overlapWindowMs": 9.8,
-      "allMatch": true,
-      "requests": [
-        {
-          "appNode": "odd",
-          "status": 200,
-          "sourceHeader": "central",
-          "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.186Z",
-          "endedWall": "2026-12-04T12:43:20.196Z",
-          "durationMs": 10.58,
-          "order": {
-            "id": 1,
-            "orderNumber": "uCjIujlhtS",
-            "userId": 20874,
-            "deliveryDate": "2025-05-24",
-            "deliveryRiderId": 28
-          }
-        },
-        {
-          "appNode": "even",
-          "status": 200,
-          "sourceHeader": "central",
-          "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.186Z",
-          "endedWall": "2026-12-04T12:43:20.196Z",
-          "durationMs": 9.8,
-          "order": {
-            "id": 1,
-            "orderNumber": "uCjIujlhtS",
-            "userId": 20874,
-            "deliveryDate": "2025-05-24",
-            "deliveryRiderId": 28
-          }
-        }
-      ]
-    },
-    {
-      "trial": 1,
-      "label": "same-app control (central + central)",
-      "crossNodeApp": false,
-      "orderId": 1,
-      "expected": {
-        "id": 1,
-        "orderNumber": "uCjIujlhtS",
-        "userId": 20874,
-        "deliveryDate": "2025-05-24",
-        "deliveryRiderId": 28
-      },
-      "overlapped": true,
-      "overlapWindowMs": 6.57,
-      "allMatch": true,
-      "requests": [
-        {
-          "appNode": "central",
-          "status": 200,
-          "sourceHeader": "central",
-          "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.204Z",
-          "endedWall": "2026-12-04T12:43:20.211Z",
-          "durationMs": 6.74,
-          "order": {
-            "id": 1,
-            "orderNumber": "uCjIujlhtS",
-            "userId": 20874,
-            "deliveryDate": "2025-05-24",
-            "deliveryRiderId": 28
-          }
-        },
-        {
-          "appNode": "central",
-          "status": 200,
-          "sourceHeader": "central",
-          "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.204Z",
-          "endedWall": "2026-12-04T12:43:20.220Z",
-          "durationMs": 15.96,
-          "order": {
-            "id": 1,
-            "orderNumber": "uCjIujlhtS",
-            "userId": 20874,
-            "deliveryDate": "2025-05-24",
-            "deliveryRiderId": 28
-          }
-        }
-      ]
-    },
-    {
-      "trial": 2,
-      "label": "same-app control (central + central)",
-      "crossNodeApp": false,
-      "orderId": 1,
-      "expected": {
-        "id": 1,
-        "orderNumber": "uCjIujlhtS",
-        "userId": 20874,
-        "deliveryDate": "2025-05-24",
-        "deliveryRiderId": 28
-      },
-      "overlapped": true,
-      "overlapWindowMs": 7.64,
-      "allMatch": true,
-      "requests": [
-        {
-          "appNode": "central",
-          "status": 200,
-          "sourceHeader": "central",
-          "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.226Z",
-          "endedWall": "2026-12-04T12:43:20.234Z",
+          "startedWall": "2026-12-04T13:08:09.061Z",
+          "endedWall": "2026-12-04T13:08:09.069Z",
           "durationMs": 7.8,
           "order": {
             "id": 1,
@@ -557,15 +423,149 @@
             "deliveryDate": "2025-05-24",
             "deliveryRiderId": 28
           }
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "label": "odd + even apps reading odd order",
+      "crossNodeApp": true,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 7.53,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:08:09.074Z",
+          "endedWall": "2026-12-04T13:08:09.083Z",
+          "durationMs": 8.64,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:08:09.074Z",
+          "endedWall": "2026-12-04T13:08:09.082Z",
+          "durationMs": 7.54,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "label": "same-app control (central + central)",
+      "crossNodeApp": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 11.92,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:08:09.095Z",
+          "endedWall": "2026-12-04T13:08:09.107Z",
+          "durationMs": 12.41,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
         },
         {
           "appNode": "central",
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.226Z",
-          "endedWall": "2026-12-04T12:43:20.243Z",
-          "durationMs": 16.72,
+          "startedWall": "2026-12-04T13:08:09.095Z",
+          "endedWall": "2026-12-04T13:08:09.116Z",
+          "durationMs": 20.28,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "label": "same-app control (central + central)",
+      "crossNodeApp": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 10.51,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:08:09.123Z",
+          "endedWall": "2026-12-04T13:08:09.133Z",
+          "durationMs": 10.7,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:08:09.123Z",
+          "endedWall": "2026-12-04T13:08:09.140Z",
+          "durationMs": 16.77,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -589,7 +589,7 @@
         "deliveryRiderId": 28
       },
       "overlapped": true,
-      "overlapWindowMs": 7.38,
+      "overlapWindowMs": 12.2,
       "allMatch": true,
       "requests": [
         {
@@ -597,9 +597,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.252Z",
-          "endedWall": "2026-12-04T12:43:20.260Z",
-          "durationMs": 7.62,
+          "startedWall": "2026-12-04T13:08:09.150Z",
+          "endedWall": "2026-12-04T13:08:09.164Z",
+          "durationMs": 13.07,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",
@@ -613,9 +613,9 @@
           "status": 200,
           "sourceHeader": "central",
           "freshnessHeader": "current",
-          "startedWall": "2026-12-04T12:43:20.253Z",
-          "endedWall": "2026-12-04T12:43:20.261Z",
-          "durationMs": 7.84,
+          "startedWall": "2026-12-04T13:08:09.151Z",
+          "endedWall": "2026-12-04T13:08:09.163Z",
+          "durationMs": 12.2,
           "order": {
             "id": 1,
             "orderNumber": "uCjIujlhtS",

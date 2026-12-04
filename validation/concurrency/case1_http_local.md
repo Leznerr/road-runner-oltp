@@ -1,6 +1,6 @@
 # Case 1 HTTP App Verification (local)
 
-- **Generated:** 2026-12-04T12:43:20.305Z | **Commit:** `184af97`
+- **Generated:** 2026-12-04T13:08:09.203Z | **Commit:** `1040d0e`
 - **Mode:** Overlapping live Express app HTTP `GET /api/orders/:id` reads (separate from SQL harness isolation sweeps)
 - **Summary:** 12 pairs (9 cross-app, 12 strictly overlapped in wall-clock window), all matched expected 5-field rows: `true`
 

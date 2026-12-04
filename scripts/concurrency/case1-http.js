@@ -187,6 +187,7 @@ async function main() {
     lines.push(`| ${s.label} (id=${s.orderId}) | ${subset.length} | ${matches}/${subset.length} | ${ov}/${subset.length} | ${hdr} |`);
   }
   fs.writeFileSync(mdPath, lines.join('\n') + '\n');
+  assert.equal(report.summary.allMatched, true, 'Case 1 HTTP reads returned a mismatched row');
   console.log(JSON.stringify({ status: 'PASS', jsonPath, mdPath, summary: report.summary }, null, 2));
 }
 
