@@ -43,6 +43,10 @@ function createFakeCluster() {
       const [orderId, target] = params;
       return [n.log.filter((e) => e.order_id === orderId && e.target_node === target && e.status === 'pending').slice(0, 1)];
     }
+    if (s.startsWith('SELECT status FROM RecoveryLog WHERE seq')) {
+      const [seq, id, target] = params;
+      return [n.log.filter((e) => e.seq === seq && e.order_id === id && e.target_node === target).map((e) => ({ status: e.status }))];
+    }
     if (s.startsWith('SELECT seq, source_node, before_json')) {
       const [orderId, target] = params;
       return [n.log.filter((e) => e.order_id === orderId && e.target_node === target && e.op === 'update')];
@@ -52,18 +56,26 @@ function createFakeCluster() {
       return [n.log.filter((e) => e.target_node === target && e.status === 'pending').slice(0, limit)];
     }
     if (s.startsWith('UPDATE RecoveryLog SET status')) {
-      const [status, seq] = params;
+      const [status, note, seq] = params;
       const e = n.log.find((x) => x.seq === seq && x.status === 'pending');
-      if (e) { e.status = status; e.attempts += 1; }
-      return [{}];
+      if (e) { e.status = status; e.attempts += 1; e.last_error = note; }
+      return [{ affectedRows: e ? 1 : 0 }];
     }
     if (s.startsWith('UPDATE RecoveryLog SET attempts')) {
       const [msg, seq] = params;
-      const e = n.log.find((x) => x.seq === seq);
-      e.attempts += 1; e.last_error = msg;
-      return [{}];
+      const e = n.log.find((x) => x.seq === seq && x.status === 'pending');
+      if (e) { e.attempts += 1; e.last_error = msg; }
+      return [{ affectedRows: e ? 1 : 0 }];
     }
-    if (s.startsWith('SELECT target_node, status, COUNT')) return [[]];
+    if (s.startsWith('SELECT target_node, CASE WHEN status')) {
+      const counts = new Map();
+      for (const e of n.log) {
+        const status = e.status === 'skipped_stale' && e.last_error?.startsWith('PARTIAL_REPLAY:') ? 'partially_applied' : e.status;
+        const key = e.target_node + ':' + status;
+        counts.set(key, { target_node: e.target_node, status, n: (counts.get(key)?.n || 0) + 1 });
+      }
+      return [[...counts.values()]];
+    }
     if (s.startsWith('SELECT id, orderNumber')) {
       const r = n.orders.get(params[0]);
       return [r ? [r] : []];
@@ -512,4 +524,110 @@ test('#15 logged updates keep the fields the user assigned', async () => {
     replication: { status: 'failed' },
   });
   assert.deepEqual(JSON.parse(c.nodes.odd.log[0].after_json).assignedColumns, ['userId']);
+});
+
+test('#38 concurrent stale batch cannot reapply settled entries after another app catches up', async () => {
+  const c = createFakeCluster();
+  const a = makeManager(c);
+  c.nodes.central.orders.set(7, row(7, 1));
+  c.nodes.odd.orders.set(7, row(7, 1));
+  await a.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'central', targetNode: 'odd' });
+  await a.logMissedWrite({ op: 'update', id: 7, before: row(7, 2), after: row(7, 1), sourceNode: 'central', targetNode: 'odd' });
+  let notify, resume;
+  const ready = new Promise((resolve) => { notify = resolve; });
+  const gate = new Promise((resolve) => { resume = resolve; });
+  let calls = 0;
+  const b = makeManager(c);
+  b.attachCoordinator({
+    async withGlobalLocks(names, fn) {
+      calls++;
+      if (calls === 1) { notify(); await gate; }
+      else throw Object.assign(new Error('interrupted'), { code: 'ECONNRESET' });
+      return c.coordinator.withGlobalLocks(names, fn);
+    },
+  });
+  const delayed = b.replayPendingOperations({ targetNode: 'odd' });
+  await ready;
+  let first;
+  try { first = await a.replayPendingOperations({ targetNode: 'odd' }); }
+  finally { resume(); }
+  const second = await delayed;
+  assert.equal(first.results[0].applied, 2);
+  assert.equal(second.results[0].applied, 0);
+  assert.equal(second.results[0].alreadyHandled, 1);
+  assert.equal(second.results[0].status, 'stopped_on_error');
+  assert.deepEqual(c.nodes.odd.orders.get(7), c.nodes.central.orders.get(7));
+  assert.equal(c.nodes.odd.orders.get(7).deliveryRiderId, 1);
+  assert.equal(c.nodes.central.log.filter((e) => e.status === 'pending').length, 0);
+  assert.deepEqual(c.nodes.central.log.map((e) => e.attempts), [1, 1]);
+  assert.equal((await a.replayPendingOperations({ targetNode: 'odd' })).results[0].applied, 0);
+});
+
+test('#38 mixed conflict persists partial outcome instead of claiming full application', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ userId: 20, deliveryRiderId: 2 }));
+  c.nodes.odd.orders.set(7, order7({ deliveryRiderId: 9 }));
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20, deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 9 }), sourceNode: 'odd', targetNode: 'central' });
+  const replay = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(replay.applied, 0);
+  assert.equal(replay.partiallyApplied, 1);
+  assert.equal(replay.details[0].outcome, 'partially_applied');
+  assert.deepEqual(replay.details[0].appliedColumns, ['userId']);
+  assert.deepEqual(replay.details[0].supersededColumns, ['deliveryRiderId']);
+  assert.deepEqual(replay.details[0].unresolvedColumns, []);
+  assert.equal(c.nodes.central.log[0].status, 'skipped_stale');
+  assert.match(c.nodes.central.log[0].last_error, /^PARTIAL_REPLAY:/);
+  const note = JSON.parse(c.nodes.central.log[0].last_error.slice('PARTIAL_REPLAY:'.length));
+  assert.deepEqual(note.superseded, ['deliveryRiderId']);
+  const status = await m.getStatus();
+  assert.ok(status.logs[0].counts.some((e) => e.status === 'partially_applied' && e.count === 1));
+  await m.replayPendingOperations({ targetNode: 'central' });
+  assert.deepEqual(c.nodes.odd.orders.get(7), c.nodes.central.orders.get(7));
+  assert.deepEqual(c.nodes.odd.orders.get(7), order7({ userId: 20, deliveryRiderId: 9 }));
+});
+
+test('#38 partial replay retried after target commit but before settlement stays partial', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.odd.orders.set(7, order7({ userId: 20, deliveryRiderId: 9 }));
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20, deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 9 }), sourceNode: 'odd', targetNode: 'central' });
+  const replay = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(replay.applied, 0);
+  assert.equal(replay.partiallyApplied, 1);
+  assert.deepEqual(replay.details[0].alreadyMatchingColumns, ['userId']);
+  assert.deepEqual(replay.details[0].supersededColumns, ['deliveryRiderId']);
+});
+
+test('#38 failed settlement stops the batch and leaves work pending for retry', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.odd.orders.set(7, row(7, 1));
+  await m.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: row(7, 2), after: row(7, 3), sourceNode: 'central', targetNode: 'odd' });
+  const original = c.poolManager.acquireConnection;
+  let fail = true;
+  c.poolManager.acquireConnection = async (key) => {
+    const conn = await original(key);
+    const execute = conn.execute;
+    conn.execute = async (sql, params) => {
+      if (fail && key === 'central' && sql.startsWith('UPDATE RecoveryLog SET status')) {
+        fail = false;
+        throw Object.assign(new Error('settlement interrupted'), { code: 'ECONNRESET' });
+      }
+      return execute(sql, params);
+    };
+    return conn;
+  };
+  const failed = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(failed.status, 'stopped_on_error');
+  assert.equal(failed.applied, 0);
+  assert.equal(c.nodes.odd.orders.get(7).deliveryRiderId, 2);
+  assert.equal(c.nodes.central.log.filter((e) => e.status === 'pending').length, 2);
+  const retry = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(retry.alreadyApplied, 1);
+  assert.equal(retry.applied, 1);
+  assert.equal(c.nodes.odd.orders.get(7).deliveryRiderId, 3);
 });
