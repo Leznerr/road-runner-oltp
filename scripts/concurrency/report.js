@@ -92,7 +92,11 @@ function aggregateCaseRuns(caseNumber, runs) {
 
   if (caseNumber === 2) {
     const readerRows = runs.flatMap((r) =>
-      r.readers.map((x) => ({ ...x, run: r, key: `${r.level}|${r.placement}|${x.sameCopyAsWriter ? 'same' : 'other'}` }))
+      (Array.isArray(r.readers) ? r.readers : []).map((x) => ({
+        ...x,
+        run: r,
+        key: `${r.level}|${r.placement}|${x.sameCopyAsWriter ? 'same' : 'other'}`,
+      }))
     );
     const groups = groupBy(readerRows, (x) => x.key);
     return {
@@ -123,17 +127,25 @@ function aggregateCaseRuns(caseNumber, runs) {
       'Level', 'Run', 'Writers (op: served by → wrote ⇒ replicated to)', 'Trials', 'Serialized', 'Lost update',
       'Copies correct', 'W2 lock wait (ms)', 'Pass',
     ],
-    rows: sortedGroups(groups).map(([, g]) => [
-      g[0].level,
-      g[0].placement,
-      g[0].writers.map(describeCase3Writer).join(', '),
-      g.length,
-      formatRate(g.map((r) => r.serialized)),
-      formatRate(g.map((r) => r.lostUpdate)),
-      formatRate(g.map((r) => r.converged)),
-      formatMeanSd(g.map((r) => r.writers[1].lockWaitMs).filter((v) => typeof v === 'number')),
-      formatRate(g.map((r) => r.pass !== false)),
-    ]),
+    rows: sortedGroups(groups).map(([, g]) => {
+      const sampleWithWriters = g.find((r) => Array.isArray(r.writers) && r.writers.length > 0);
+      const failureLabel = g.find((r) => r.error)?.error;
+      return [
+        g[0].level,
+        g[0].placement,
+        sampleWithWriters
+          ? sampleWithWriters.writers.map(describeCase3Writer).join(', ')
+          : (failureLabel ? `error: ${failureLabel}` : 'no writers'),
+        g.length,
+        formatRate(g.map((r) => Boolean(r.serialized))),
+        formatRate(g.map((r) => Boolean(r.lostUpdate))),
+        formatRate(g.map((r) => Boolean(r.converged))),
+        formatMeanSd(
+          g.map((r) => (Array.isArray(r.writers) && r.writers[1] ? r.writers[1].lockWaitMs : null)).filter((v) => typeof v === 'number')
+        ),
+        formatRate(g.map((r) => r.pass !== false)),
+      ];
+    }),
   };
 }
 
@@ -166,7 +178,17 @@ function describeOutcome(w) {
 /** Case 3 runs in the prescribed software-testing record format, one record per trial. */
 function buildCase3TestRecords(runs, environment) {
   return runs
-    .filter((r) => r.mode !== 'uncoordinated' && Array.isArray(r.writers) && r.initial)
+    .filter(
+      (r) =>
+        r.mode !== 'uncoordinated' &&
+        Array.isArray(r.writers) &&
+        r.writers.length >= 2 &&
+        r.initial &&
+        r.initial.copies &&
+        r.finalCopies &&
+        Array.isArray(r.commitOrder) &&
+        r.expected
+    )
     .map((r) => {
       const [w1, w2] = r.writers;
       const input = r.writers
@@ -212,17 +234,36 @@ function aggregateBaselineRuns(baselineRuns) {
   return {
     header: ['Level', 'Run', 'Writers', 'Trials', 'Lost update', 'Aborted (code)', 'Copies diverged', 'Final values (expected +11)'],
     rows: sortedGroups(groups).map(([, g]) => {
-      const aborts = g.flatMap((r) => r.aborted);
+      const aborts = g.flatMap((r) => (Array.isArray(r.aborted) ? r.aborted : []));
       const codes = [...new Set(aborts)].join(', ');
+      const sampleWriters = g.find((r) => Array.isArray(r.writers) && r.writers.length > 0);
+      const failureLabel = g.find((r) => r.error)?.error;
+      const finalDeltaText = [
+        ...new Set(
+          g
+            .map((r) => {
+              const writers = Array.isArray(r.writers) ? r.writers : [];
+              if (!writers.length || !r.finalValues || typeof r.original !== 'number') {
+                return r.error ? `error: ${r.error}` : null;
+              }
+              return [...new Set(writers.map((w) => w.node))]
+                .map((node) => `${node} +${r.finalValues[node] - r.original}`)
+                .join(', ');
+            })
+            .filter(Boolean)
+        ),
+      ].join('; ');
       return [
         g[0].level,
         g[0].placement,
-        `${g[0].writers.map((w) => w.node).join(' + ')} (${g[0].sameCopy ? 'same copy' : 'different copies'})`,
+        sampleWriters
+          ? `${sampleWriters.writers.map((w) => w.node).join(' + ')} (${g[0].sameCopy ? 'same copy' : 'different copies'})`
+          : (failureLabel ? `error: ${failureLabel}` : 'no writers'),
         g.length,
-        formatRate(g.map((r) => r.lostUpdate)),
-        `${g.filter((r) => r.aborted.length > 0).length}/${g.length}${codes ? ` (${codes})` : ''}`,
-        g[0].sameCopy ? 'n/a (one copy)' : formatRate(g.map((r) => r.diverged)),
-        [...new Set(g.map((r) => [...new Set(r.writers.map((w) => w.node))].map((node) => `${node} +${r.finalValues[node] - r.original}`).join(', ')))].join('; '),
+        formatRate(g.map((r) => Boolean(r.lostUpdate))),
+        `${g.filter((r) => Array.isArray(r.aborted) && r.aborted.length > 0).length}/${g.length}${codes ? ` (${codes})` : ''}`,
+        g[0].sameCopy ? 'n/a (one copy)' : formatRate(g.map((r) => Boolean(r.diverged))),
+        finalDeltaText || 'n/a',
       ];
     }),
   };

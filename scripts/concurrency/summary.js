@@ -38,7 +38,7 @@ function summarizeLevel(results, level) {
     (results[caseNumber]?.[key] || []).filter((r) => r.level === level);
 
   const case1 = forLevel(1);
-  const case2Readers = forLevel(2).flatMap((r) => r.readers.map((x) => ({ ...x, run: r })));
+  const case2Readers = forLevel(2).flatMap((r) => (Array.isArray(r.readers) ? r.readers : []).map((x) => ({ ...x, run: r })));
   const sameCopy = case2Readers.filter((x) => x.sameCopyAsWriter);
   const case3 = forLevel(3);
   const baseline = forLevel(3, 'baselineRuns');
@@ -48,14 +48,16 @@ function summarizeLevel(results, level) {
   return [
     level,
     case1.length ? formatRate(case1.map(isValidCase1Run)) : '—',
-    sameCopy.length ? formatRate(sameCopy.map((x) => x.dirtyRead)) : '—',
-    sameCopy.length ? formatRate(sameCopy.map((x) => x.nonRepeatableRead)) : '—',
-    sameCopy.length ? formatRate(sameCopy.map((x) => x.blocked)) : '—',
-    case3.length ? `${formatRate(case3.map((r) => r.lostUpdate))} lost, ${formatRate(case3.map((r) => r.serialized))} serialized` : '—',
-    baselineSame.length
-      ? `${formatRate(baselineSame.map((r) => r.lostUpdate))} lost, ${formatRate(baselineSame.map((r) => r.aborted.length > 0))} aborted`
+    sameCopy.length ? formatRate(sameCopy.map((x) => Boolean(x.dirtyRead))) : '—',
+    sameCopy.length ? formatRate(sameCopy.map((x) => Boolean(x.nonRepeatableRead))) : '—',
+    sameCopy.length ? formatRate(sameCopy.map((x) => Boolean(x.blocked))) : '—',
+    case3.length
+      ? `${formatRate(case3.map((r) => Boolean(r.lostUpdate)))} lost, ${formatRate(case3.map((r) => Boolean(r.serialized)))} serialized`
       : '—',
-    baselineCross.length ? `${formatRate(baselineCross.map((r) => r.lostUpdate))} lost` : '—',
+    baselineSame.length
+      ? `${formatRate(baselineSame.map((r) => Boolean(r.lostUpdate)))} lost, ${formatRate(baselineSame.map((r) => Array.isArray(r.aborted) && r.aborted.length > 0))} aborted`
+      : '—',
+    baselineCross.length ? `${formatRate(baselineCross.map((r) => Boolean(r.lostUpdate)))} lost` : '—',
   ];
 }
 
