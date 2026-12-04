@@ -127,7 +127,19 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
 
   async function ensureTable(nodeKey) {
     if (ensured.has(nodeKey)) return;
-    await poolManager.query(nodeKey, CREATE_TABLE_SQL, [], { timeoutMs: PROBE_TIMEOUT_MS * 2 });
+    const probe = () => poolManager.query(
+      nodeKey, `SELECT 1 FROM ${TABLE} LIMIT 1`, [], { timeoutMs: PROBE_TIMEOUT_MS }
+    );
+    try {
+      // A pre-provisioned outbox is usable by a DML-only peer account.
+      await probe();
+    } catch (err) {
+      // Only a confirmed missing table permits the legacy lazy-create path.
+      // Never treat a denied read, timeout, or connection failure as absence.
+      if (err.code !== 'ER_NO_SUCH_TABLE' && err.errno !== 1146) throw err;
+      await poolManager.query(nodeKey, CREATE_TABLE_SQL, [], { timeoutMs: PROBE_TIMEOUT_MS * 2 });
+      await probe();
+    }
     ensured.add(nodeKey);
   }
 
