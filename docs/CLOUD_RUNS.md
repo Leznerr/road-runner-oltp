@@ -23,17 +23,36 @@ export APP_ENV_FILE=.env.app            # PowerShell: $env:APP_ENV_FILE = ".env.
 
 npm run test:concurrency -- --case 1 --level all --repeat 5 --target cloud --allow-remote
 npm run test:concurrency -- --case 2 --level all --repeat 5 --bench --duration 30 --target cloud --allow-remote
-npm run test:concurrency -- --case 3 --level all --repeat 5 --baseline --target cloud --allow-remote
+npm run test:concurrency -- --case 3 --level all --repeat 3 --baseline --keep-fixtures --target cloud --allow-remote
+npm run test:concurrency:verify -- --report validation/concurrency/case3_cloud.json --cleanup --target cloud --allow-remote
 npm run test:concurrency:summary -- --target cloud
 ```
+
+Case 3 details are in §2a.
 
 - **Time:** expect about 25–30 minutes in total. The Case 2 benchmark accounts for most of it: 4 levels × 5 trials × 30 s.
 - **What the harness touches:** it only creates and deletes its own `MCO2-TEST-` orders, removes leftovers from an interrupted run at start-up, and refuses `NODE_ENV=production`.
 - **When to run:** pick a quiet window. Other users' writes during a run add noise to the timings, though they don't affect correctness.
 
+## 2a. Case 3 (write/write): what each command proves
+
+Run Case 3 in its own time slot. Other members' writes during the run don't make results wrong, but they add noise and lock waits.
+
+1. **Harness run** (`--case 3 ... --repeat 3 --baseline --keep-fixtures`). Every placement runs on an odd and an even order, so each level gets 24 cross-node trials covering update/update, update/delete, delete/update and both replication directions. P3 (both writers on one node) is reported in its own "Same-node control" table, and the `--baseline` runs without the coordinator are in the "Control group" table. For each write, the report records which isolation level MySQL accepted, ISO timestamps, the global commit order and raw errors. A trial that throws is listed under "Raw failures". Rerun that level as a retest and keep both reports.
+2. **Independent check** (`test:concurrency:verify --report ... --cleanup`). It opens fresh connections and reads every trial's order on central, odd and even. Central and the home fragment must hold the expected serial result (or neither may have the row), and the wrong fragment must never have it. It writes `case3_cloud_verify.{md,json}`, then deletes the run's fixtures.
+3. **Through the deployed apps** (checkbox "separate deployed app instances"). From a machine that reaches all three apps' HTTP ports:
+
+   ```
+   export APP_URL_CENTRAL=http://<central-vm>:<port> APP_URL_ODD=http://<odd-vm>:<port> APP_URL_EVEN=http://<even-vm>:<port>
+   npm run test:concurrency:http -- --target cloud --allow-remote --rounds 1
+   npm run test:concurrency:verify -- --report validation/concurrency/case3_cloud_http.json --cleanup --target cloud --allow-remote
+   ```
+
+   Each trial sends two conflicting writes to two different app processes at the same moment (12 trials per round: odd/even × two app pairs × three op pairs). The URLs are never printed or saved. Each app writes at its own `TX_ISOLATION_LEVEL`, so this run shows the level the apps are deployed with. To show another level, set it on all three apps, restart them and run again. The verify step needs database access (`APP_ENV_FILE`).
+
 ## 3. After the run
 
-1. Commit `validation/concurrency/case{1,2,3}_cloud.{json,md}` and `summary_cloud.md` through a PR.
+1. Commit `validation/concurrency/case{1,2,3}_cloud.{json,md}`, `case3_cloud_records.{md,csv}`, `case3_cloud_verify.{md,json}`, `case3_cloud_http*.{md,json}` and `summary_cloud.md` through a PR. Check that no hostname or IP appears in them first.
 2. Confirm each report says **"Replication during this run: Role C replication module"**.
 3. Re-check precondition #4. There should be no leftover `MCO2-TEST-` rows on any node.
 4. Use `summary_cloud.md` and the `--duration 30` benchmark for the isolation-level choice in report §3. If the cloud selection differs from the local one (READ COMMITTED), report the cloud result and explain the difference. Network latency between VMs is the likely cause.
