@@ -28,14 +28,15 @@ const { badRequest, serviceUnavailable } = require('../http/errors');
  *   2. Collect pending records for T from every reachable outbox; order them by
  *      created_at, then outbox seq.
  *   3. For each record: take GET_LOCK('rr:order:<id>') on Node 1, read T's row,
- *      classify it (already applied / apply / stale), apply the after-image with an
- *      idempotent upsert or delete, then mark the record applied.
+ *      recheck that the outbox record is pending, classify/apply it, and settle
+ *      it before releasing the shared locks. Partial conflicts are separate
+ *      from full application; settled records are never reapplied.
  *   4. On the first failure, record attempts/last_error and stop processing T so
  *      later records never overtake an earlier one.
  *
- * Apply and mark-applied touch two databases and are not atomic. That is safe
- * because apply is idempotent: a crash between them only re-applies the same
- * after-image on the next run.
+ * Target commit and outbox settlement are not atomic across databases. A
+ * failed settlement leaves pending work. Retry rechecks the row and rival
+ * evidence under the locks; this is not an exactly-once crash-atomic protocol.
  */
 
 const TABLE = 'RecoveryLog';
@@ -108,29 +109,40 @@ function isLater(rival, entry) {
  * was deleted.
  */
 function planUpdate(entry, current, rivals = []) {
-  if (!current) return { verdict: 'stale', columns: [] };
+  const assigned = assignedColumns(entry);
+  const columns = [];
+  const supersededColumns = [];
+  const unresolvedColumns = [];
+  const alreadyMatchingColumns = [];
+  if (!current) {
+    return { verdict: 'stale', columns, supersededColumns, unresolvedColumns: assigned, alreadyMatchingColumns };
+  }
   const before = toRow(entry.before) || {};
   const after = toRow(entry.after);
-  const columns = [];
-  let lost = false;
-  for (const c of assignedColumns(entry)) {
-    if (current[c] === after[c]) continue;
+  for (const c of assigned) {
+    if (current[c] === after[c]) {
+      alreadyMatchingColumns.push(c);
+      continue;
+    }
     const competing = rivals.filter((r) => assignedColumns(r).includes(c));
     if (competing.some((r) => isLater(r, entry))) {
-      lost = true;
+      supersededColumns.push(c);
     } else if (current[c] === before[c] || competing.some((r) => toRow(r.after)[c] === current[c])) {
       columns.push(c);
     } else {
-      lost = true;
+      unresolvedColumns.push(c);
     }
   }
-  if (columns.length > 0) return { verdict: 'apply', columns };
-  return { verdict: lost ? 'stale' : 'already_applied', columns };
+  const lost = supersededColumns.length + unresolvedColumns.length;
+  const verdict = lost
+    ? (columns.length || alreadyMatchingColumns.length ? 'partial' : 'stale')
+    : (columns.length ? 'apply' : 'already_applied');
+  return { verdict, columns, supersededColumns, unresolvedColumns, alreadyMatchingColumns };
 }
 
 /**
  * Decides what replay must do with one record, given the target's current row.
- * Returns 'already_applied' | 'apply' | 'stale'.
+ * Returns 'already_applied' | 'apply' | 'partial' | 'stale'.
  */
 function classifyEntry(entry, current, rivals = []) {
   if (entry.op === 'delete') {
@@ -351,21 +363,23 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     return { entries, unreachable };
   }
 
-  async function markEntry(entry, status, errMessage = null) {
+  // Settle successful replay inside the same shared per-order lock.
+  async function markEntry(entry, status, errMessage = null, execute = poolManager.execute.bind(poolManager, entry.logNode)) {
     if (status === 'failed') {
-      await poolManager.execute(
-        entry.logNode,
-        `UPDATE ${TABLE} SET attempts = attempts + 1, last_error = ? WHERE seq = ?`,
+      await execute(
+        `UPDATE ${TABLE} SET attempts = attempts + 1, last_error = ? WHERE seq = ? AND status = 'pending'`,
         [String(errMessage || 'unknown').slice(0, 255), entry.seq]
       );
       return;
     }
-    await poolManager.execute(
-      entry.logNode,
-      `UPDATE ${TABLE} SET status = ?, attempts = attempts + 1, applied_at = CURRENT_TIMESTAMP(3), last_error = NULL
+    const [result] = await execute(
+      `UPDATE ${TABLE} SET status = ?, attempts = attempts + 1, applied_at = CURRENT_TIMESTAMP(3), last_error = ?
         WHERE seq = ? AND status = 'pending'`,
-      [status, entry.seq]
+      [status, errMessage, entry.seq]
     );
+    if (result.affectedRows !== 1) {
+      throw serviceUnavailable('Recovery entry settlement was not confirmed', { module: 'recovery', nodeKey: entry.logNode }, 'RECOVERY_SETTLEMENT_UNCONFIRMED');
+    }
   }
 
   /** Updates of the same order logged in the opposite direction, in any status. */
@@ -403,13 +417,20 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     const current = toRow(rows[0]);
     if (entry.op === 'update') {
       const plan = planUpdate(entry, current, rivals);
-      if (plan.verdict !== 'apply') return plan.verdict;
-      const a = toRow(entry.after);
-      await conn.execute(
-        `UPDATE Orders SET ${plan.columns.map((c) => `\`${c}\` = ?`).join(', ')} WHERE id = ?`,
-        [...plan.columns.map((c) => a[c]), entry.id]
-      );
-      return 'applied';
+      if (plan.columns.length > 0) {
+        const a = toRow(entry.after);
+        await conn.execute(
+          `UPDATE Orders SET ${plan.columns.map((c) => `\`${c}\` = ?`).join(', ')} WHERE id = ?`,
+          [...plan.columns.map((c) => a[c]), entry.id]
+        );
+      }
+      return {
+        outcome: plan.verdict === 'apply' ? 'applied' : plan.verdict === 'partial' ? 'partially_applied' : plan.verdict,
+        appliedColumns: plan.columns,
+        supersededColumns: plan.supersededColumns,
+        unresolvedColumns: plan.unresolvedColumns,
+        alreadyMatchingColumns: plan.alreadyMatchingColumns,
+      };
     }
     const verdict = classifyEntry(entry, current);
     if (verdict !== 'apply') {
@@ -432,24 +453,52 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
 
   async function replayEntry(targetNode, entry) {
     const isolation = 'READ COMMITTED';
-    let rivals = [];
-    const work = (conn) => applyOne(conn, entry, rivals);
-    // Replay takes the same lock set as a live write of the order (Node 1, then the
-    // order's fragment), so it serializes with normal and degraded-mode writers.
-    // It still requires Node 1: replay never runs in degraded mode.
+    // A fetched batch contains candidates; another app may settle one first.
     return coordinator.withGlobalLocks(
       [`rr:order:${entry.id}`],
-      async ({ lockSession, fragmentSession }) => {
-        if (entry.op === 'update') rivals = await readRivals(entry);
-        // Reuse the target's lock session, like a live write, so replay holds one
-        // connection per node and applies on the connection that holds the lock.
-        const session = targetNode === 'central' ? lockSession : fragmentSession;
-        if (session) {
-          return withTransactionOnConnection(session.connection, targetNode, isolation, work, {
-            onConnectionUnusable: session.markUnusable,
-          });
+      async ({ lockSession, fragmentSession, coordination }) => {
+        if (coordination && (!lockSession || !fragmentSession)) {
+          throw serviceUnavailable('Both order copies must be locked for replay', { module: 'recovery' }, 'RECOVERY_LOCKS_UNAVAILABLE');
         }
-        return withTransactionOnManager(poolManager, targetNode, isolation, work);
+        const logSession = entry.logNode === 'central' ? lockSession : fragmentSession;
+        const executeLog = logSession
+          ? logSession.connection.execute.bind(logSession.connection)
+          : poolManager.execute.bind(poolManager, entry.logNode);
+        const [logRows] = await executeLog(
+          `SELECT status FROM ${TABLE} WHERE seq = ? AND order_id = ? AND target_node = ?`,
+          [entry.seq, entry.id, targetNode]
+        );
+        if (logRows.length !== 1 || !['pending', 'applied', 'skipped_stale'].includes(logRows[0].status)) {
+          throw serviceUnavailable('Recovery entry identity or status could not be verified', { module: 'recovery', nodeKey: entry.logNode }, 'RECOVERY_ENTRY_UNVERIFIED');
+        }
+        if (logRows[0].status !== 'pending') {
+          return { outcome: 'already_handled', settledStatus: logRows[0].status };
+        }
+        const rivals = entry.op === 'update' ? await readRivals(entry) : [];
+        const work = (conn) => applyOne(conn, entry, rivals);
+        const session = targetNode === 'central' ? lockSession : fragmentSession;
+        const result = session
+          ? await withTransactionOnConnection(session.connection, targetNode, isolation, work, {
+              onConnectionUnusable: session.markUnusable,
+            })
+          : await withTransactionOnManager(poolManager, targetNode, isolation, work);
+        const details = typeof result === 'string' ? { outcome: result } : result;
+        // Keep the three-state schema; partial changes are NOT full applies.
+        const partial = details.outcome === 'partially_applied';
+        const stale = details.outcome === 'stale';
+        const status = partial || stale ? 'skipped_stale' : 'applied';
+        const note = partial || stale
+          ? (partial ? 'PARTIAL_REPLAY:' : 'STALE_REPLAY:') + JSON.stringify({
+              applied: details.appliedColumns || [],
+              superseded: details.supersededColumns || [],
+              unresolved: details.unresolvedColumns || [],
+              matching: details.alreadyMatchingColumns || [],
+            })
+          : null;
+        // Target commit and outbox settlement are separate operations; hold
+        // both locks across them and never advance the batch on an error.
+        await markEntry(entry, status, note, executeLog);
+        return details;
       },
       { requireCentral: true }
     );
@@ -461,6 +510,8 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
       status: 'completed',
       applied: 0,
       alreadyApplied: 0,
+      alreadyHandled: 0,
+      partiallyApplied: 0,
       skippedStale: 0,
       failed: 0,
       remaining: 0,
@@ -490,12 +541,12 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         await markEntry(entry, 'failed', err.code || err.message).catch(() => {});
         return summary;
       }
-      const status = outcome === 'stale' ? 'skipped_stale' : 'applied';
-      await markEntry(entry, status);
-      if (outcome === 'applied') summary.applied += 1;
-      else if (outcome === 'already_applied') summary.alreadyApplied += 1;
+      if (outcome.outcome === 'applied') summary.applied += 1;
+      else if (outcome.outcome === 'already_applied') summary.alreadyApplied += 1;
+      else if (outcome.outcome === 'already_handled') summary.alreadyHandled += 1;
+      else if (outcome.outcome === 'partially_applied') summary.partiallyApplied += 1;
       else summary.skippedStale += 1;
-      summary.details.push({ logNode: entry.logNode, seq: entry.seq, op: entry.op, id: entry.id, outcome });
+      summary.details.push({ logNode: entry.logNode, seq: entry.seq, op: entry.op, id: entry.id, ...outcome });
     }
     if (unreachable.length > 0) {
       summary.status = 'partial_logs_unreachable';
@@ -535,7 +586,13 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         await ensureTable(logNode);
         const [rows] = await poolManager.query(
           logNode,
-          `SELECT target_node, status, COUNT(*) AS n FROM ${TABLE} GROUP BY target_node, status`,
+          `SELECT target_node,
+             CASE WHEN status = 'skipped_stale' AND last_error LIKE 'PARTIAL_REPLAY:%'
+                  THEN 'partially_applied' ELSE status END AS status, COUNT(*) AS n
+             FROM ${TABLE}
+             GROUP BY target_node,
+               CASE WHEN status = 'skipped_stale' AND last_error LIKE 'PARTIAL_REPLAY:%'
+                    THEN 'partially_applied' ELSE status END`,
           []
         );
         logs.push({
@@ -557,9 +614,9 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
       replayPendingOperations()
         .then(({ results }) => {
           for (const r of results) {
-            if (r.applied || r.skippedStale || r.failed) {
+            if (r.applied || r.partiallyApplied || r.skippedStale || r.failed) {
               logger.log(
-                `[recovery] ${r.targetNode}: applied=${r.applied} stale=${r.skippedStale} failed=${r.failed} status=${r.status}`
+                `[recovery] ${r.targetNode}: applied=${r.applied} partial=${r.partiallyApplied} stale=${r.skippedStale} failed=${r.failed} status=${r.status}`
               );
             }
           }
