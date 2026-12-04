@@ -1,8 +1,9 @@
 # Case 1 HTTP App Verification (local)
 
-- **Generated:** 2026-12-04T13:08:09.203Z | **Commit:** `1040d0e`
-- **Mode:** Overlapping live Express app HTTP `GET /api/orders/:id` reads (separate from SQL harness isolation sweeps)
-- **Summary:** 12 pairs (9 cross-app, 12 strictly overlapped in wall-clock window), all matched expected 5-field rows: `true`
+- **Generated:** 2026-12-04T13:20:22.483Z | **Commit:** `7b6490f` | **Timeout:** 10000 ms
+- **Evidence Scope:** Verifies concurrent HTTP reads through three separate deployed Express application instances (identified via /health application.nodeId). Under healthy operation, all instances route reads to Node 1 (X-Read-Source: central). Cross-database SQL transaction overlap and @@transaction_isolation checks are measured separately by scripts/concurrency/run.js (--case 1).
+- **Verified App Identities:** `central` (http://127.0.0.1:57338), `odd` (http://127.0.0.1:57339), `even` (http://127.0.0.1:57340)
+- **Summary:** 12 pairs (9 cross-app, 12 overlapped in wall-clock window), all matched expected 5-field rows: `true`
 
 | Scenario | Trials | All Match | Strictly Overlapped | Sample Source/Freshness |
 |---|---:|---:|---:|---|
