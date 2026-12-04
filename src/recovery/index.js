@@ -186,6 +186,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
   const intervalMs = Number.isSafeInteger(settings.intervalMs) ? settings.intervalMs : DEFAULT_INTERVAL_MS;
   const ensured = new Set();
   const running = new Map();
+  const unloggedTargets = new Set();
   let coordinator = null;
   let timer = null;
 
@@ -251,6 +252,67 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     return JSON.stringify(row);
   }
 
+  function outboxParams(entry, defaultReason = 'replication_failed') {
+    return [
+      entry.op,
+      entry.id,
+      entry.before ? JSON.stringify(toRow(entry.before)) : null,
+      afterJson(entry),
+      entry.sourceNode,
+      entry.targetNode,
+      String(entry.reason || defaultReason).slice(0, 64),
+    ];
+  }
+
+  /**
+   * Stages a pending recovery entry inside an active source-node InnoDB transaction
+   * so committed writes survive post-commit replication or logging failures.
+   */
+  async function stagePendingInTx(conn, entry) {
+    validateEntry(entry);
+    const [result] = await conn.execute(
+      `INSERT INTO ${TABLE} (op, order_id, before_json, after_json, source_node, target_node, reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      outboxParams(entry, 'in_flight')
+    );
+    return Object.freeze({
+      logged: true,
+      logNode: entry.sourceNode,
+      seq: Number(result.insertId),
+      targetNode: entry.targetNode,
+    });
+  }
+
+  async function settleStagedPending(staged) {
+    if (!staged || !staged.logNode || !Number.isSafeInteger(staged.seq)) return false;
+    try {
+      const [result] = await poolManager.execute(
+        staged.logNode,
+        `DELETE FROM ${TABLE} WHERE seq = ? AND status = 'pending' AND reason = 'in_flight'`,
+        [staged.seq]
+      );
+      return Number(result.affectedRows) > 0;
+    } catch (err) {
+      logger.error(`[recovery] could not settle staged entry ${staged.logNode}#${staged.seq}: ${err.message}`);
+      return false;
+    }
+  }
+
+  async function updateStagedReason(staged, reason) {
+    if (!staged || !staged.logNode || !Number.isSafeInteger(staged.seq)) return false;
+    try {
+      await poolManager.execute(
+        staged.logNode,
+        `UPDATE ${TABLE} SET reason = ? WHERE seq = ? AND status = 'pending'`,
+        [String(reason || 'replication_failed').slice(0, 64), staged.seq]
+      );
+      return true;
+    } catch (err) {
+      logger.error(`[recovery] could not update staged entry ${staged.logNode}#${staged.seq}: ${err.message}`);
+      return false;
+    }
+  }
+
   /**
    * Durably records one missed write. Stored on the source node's outbox, falling
    * back to Node 1. Throws if neither accepts it, so a missed write is never lost
@@ -261,15 +323,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     const candidates = [...new Set([entry.sourceNode, 'central'])].filter(
       (n) => n !== entry.targetNode
     );
-    const params = [
-      entry.op,
-      entry.id,
-      entry.before ? JSON.stringify(toRow(entry.before)) : null,
-      afterJson(entry),
-      entry.sourceNode,
-      entry.targetNode,
-      String(entry.reason || 'replication_failed').slice(0, 64),
-    ];
+    const params = outboxParams(entry);
     let lastErr = null;
     for (const logNode of candidates) {
       try {
@@ -312,6 +366,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         reason: reason || (failover ? 'fragment_unreachable_failover' : 'replication_failed'),
       });
     } catch (err) {
+      unloggedTargets.add(targetNode);
       logger.error(`[recovery] could not log missed ${mutation.op} for order ${mutation.id}`);
       return Object.freeze({ logged: false, targetNode, code: err.code || 'RECOVERY_LOG_FAILED' });
     }
@@ -323,22 +378,29 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
    * source) and Node 1 (the fallback outbox). Throws if one of them cannot be
    * read, so the caller can choose the safe answer.
    */
-  async function hasPendingFor(targetNode, orderId) {
+  async function hasPendingFor(targetNode, orderId, opts = {}) {
     if (!VALID_NODE_IDS.includes(targetNode)) {
       throw new TypeError('hasPendingFor: invalid target node');
     }
     validateOrderId(orderId);
+    const exclude = opts && opts.exclude;
     const outboxes = [...new Set([otherCopy(targetNode, orderId), 'central'])].filter(
       (n) => n !== targetNode
     );
     for (const logNode of outboxes) {
       await ensureTable(logNode);
+      const excludeSelf =
+        exclude && exclude.logNode === logNode && Number.isSafeInteger(exclude.seq);
       const [rows] = await poolManager.execute(
         logNode,
-        `SELECT seq FROM ${TABLE}
-          WHERE order_id = ? AND target_node = ? AND status = 'pending'
-          LIMIT 1`,
-        [orderId, targetNode]
+        excludeSelf
+          ? `SELECT seq FROM ${TABLE}
+              WHERE order_id = ? AND target_node = ? AND status = 'pending' AND seq <> ?
+              LIMIT 1`
+          : `SELECT seq FROM ${TABLE}
+              WHERE order_id = ? AND target_node = ? AND status = 'pending'
+              LIMIT 1`,
+        excludeSelf ? [orderId, targetNode, exclude.seq] : [orderId, targetNode]
       );
       if (rows.length > 0) return true;
     }
@@ -348,12 +410,12 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
   /**
    * Which of `targets` still have pending missed writes (catchingUp) and which could
    * not be confirmed current because an outbox was skipped, unreadable, or holds
-   * unresolved recovery conflicts (unverified).
+   * unresolved recovery conflicts or failed recovery logging (unverified).
    */
   async function catchUpStatus(targets, { skip = [] } = {}) {
     const verdicts = await Promise.all(
       targets.map(async (targetNode) => {
-        let unknown = false;
+        let unknown = unloggedTargets.has(targetNode);
         const found = await Promise.all(
           VALID_NODE_IDS.map(async (logNode) => {
             const canHoldPending = logNode !== targetNode;
@@ -406,7 +468,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         await ensureTable(logNode);
         const [rows] = await poolManager.query(
           logNode,
-          `SELECT seq, op, order_id, before_json, after_json, source_node, target_node, created_at
+          `SELECT seq, op, order_id, before_json, after_json, source_node, target_node, reason, created_at
              FROM ${TABLE}
             WHERE target_node = ? AND status = 'pending'
             ORDER BY seq
@@ -422,6 +484,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
             before: parseJson(r.before_json),
             after: parseJson(r.after_json),
             sourceNode: r.source_node,
+            reason: r.reason || null,
             createdAt: new Date(r.created_at).getTime(),
           });
         }
@@ -538,6 +601,9 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
           `SELECT status FROM ${TABLE} WHERE seq = ? AND order_id = ? AND target_node = ?`,
           [entry.seq, entry.id, targetNode]
         );
+        if (logRows.length === 0 && entry.reason === 'in_flight') {
+          return { outcome: 'already_handled', settledStatus: 'applied' };
+        }
         if (logRows.length !== 1 || !['pending', 'applied', 'skipped_stale'].includes(logRows[0].status)) {
           throw serviceUnavailable('Recovery entry identity or status could not be verified', { module: 'recovery', nodeKey: entry.logNode }, 'RECOVERY_ENTRY_UNVERIFIED');
         }
@@ -706,6 +772,10 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
   return Object.freeze({
     status: 'active',
     attachCoordinator,
+    ensureTable,
+    stagePendingInTx,
+    settleStagedPending,
+    updateStagedReason,
     logMissedWrite,
     recordIfMissed,
     hasPendingFor,
