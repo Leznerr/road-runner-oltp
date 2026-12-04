@@ -241,3 +241,41 @@ test('freshness: fragment reads during a Node 1 outage are unverified, and a mis
   assert.equal(partial.freshness, 'unverified');
   assert.ok(partial.orders.every((r) => r.id % 2 === 1), 'only odd rows are shown');
 });
+
+test('freshness: unresolved recovery conflicts keep freshness unverified with zero pending logs', async () => {
+  const recovery = createRecoveryManager({ config, poolManager, logger: { log() {}, error() {} } });
+  recovery.attachCoordinator(coordinator);
+  const fresh = createReadRouter({ config, poolManager, catchUp: recovery.catchUpStatus });
+  const created = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-unresolved`,
+    userId: 1,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const { id } = created.order;
+  const { fragmentNode } = getRecordPlacement(id);
+  const byId = { page: 1, limit: 1, sortBy: 'id', sortDir: 'ASC', orderNumber: `${PREFIX}${tag}-unresolved` };
+  assert.equal((await fresh.listOrders(byId)).freshness, 'current', 'precondition: clean backlog');
+
+  // Target has an unexplained divergence with no matching rival write; replay settles as skipped_stale with unresolved columns.
+  await poolManager.execute('central', 'UPDATE Orders SET deliveryRiderId = 999 WHERE id = ?', [id]);
+  const logged = await recovery.logMissedWrite({
+    op: 'update',
+    id,
+    before: created.order,
+    after: { ...created.order, deliveryRiderId: 222, assignedColumns: ['deliveryRiderId'] },
+    sourceNode: fragmentNode,
+    targetNode: 'central',
+  });
+  try {
+    const replay = await recovery.replayPendingOperations({ targetNode: 'central' });
+    assert.equal(replay.results[0].skippedStale, 1);
+
+    const after = await fresh.listOrders(byId);
+    assert.equal(after.source, 'central');
+    assert.equal(after.freshness, 'unverified');
+    assert.equal((await fresh.getOrder(id)).freshness, 'unverified');
+  } finally {
+    await poolManager.execute(logged.logNode, 'DELETE FROM RecoveryLog WHERE seq = ?', [logged.seq]);
+  }
+});

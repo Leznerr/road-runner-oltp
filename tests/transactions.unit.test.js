@@ -350,6 +350,7 @@ test('updateOrder: strict 2PL over the lock set — central then fragment lock, 
   assert.equal(mutation.sourceNode, 'odd');
   assert.deepEqual(mutation.before, ROW_7);
   assert.equal(mutation.after.deliveryRiderId, 99);
+  assert.deepEqual(mutation.assignedColumns, ['deliveryRiderId']);
   assert.ok(!Number.isNaN(Date.parse(mutation.committedAt)));
 
   // The local fragment changed; the central copy is left for replication (Role C).

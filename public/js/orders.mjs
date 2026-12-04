@@ -88,7 +88,8 @@ export function readNotice(headers) {
     return {
       tone: 'warning',
       title: 'Could not confirm results are up to date',
-      description: 'A recovery log could not be read, so some changes may not have reached Node 1 (central) yet.',
+      description: 'A recovery log could not be read or still has unresolved conflicts, so some changes may differ from ' +
+        (copyNames[source] ?? 'Node 1 (central)') + '.',
     };
   }
   return null;

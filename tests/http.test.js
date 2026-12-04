@@ -213,7 +213,9 @@ test('console warns when order results are incomplete or possibly out of date', 
   assert.match(fragments.title, /out of date/i);
   assert.match(fragments.description, /Node 1/);
   assert.match(readNotice(headers({ 'X-Read-Source': 'odd', 'X-Read-Freshness': 'current' })).description, /Node 1/);
-  assert.match(readNotice(headers({ 'X-Read-Source': 'central', 'X-Read-Freshness': 'unverified' })).title, /could not confirm/i);
+  const unverified = readNotice(headers({ 'X-Read-Source': 'central', 'X-Read-Freshness': 'unverified' }));
+  assert.match(unverified.title, /could not confirm/i);
+  assert.match(unverified.description, /unresolved conflicts/i);
 
   assert.equal(readNotice(headers({ 'X-Read-Source': 'fragments', 'X-Read-Missing': '<script>' })).description.includes('<script>'), false);
 });
