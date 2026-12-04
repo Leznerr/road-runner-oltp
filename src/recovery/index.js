@@ -262,6 +262,45 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     return false;
   }
 
+  /**
+   * Which of `targets` still have pending missed writes (catchingUp) and which could
+   * not be checked because an outbox was skipped or unreadable (unverified).
+   */
+  async function catchUpStatus(targets, { skip = [] } = {}) {
+    const verdicts = await Promise.all(
+      targets.map(async (targetNode) => {
+        const outboxes = VALID_NODE_IDS.filter((n) => n !== targetNode);
+        let unknown = false;
+        const found = await Promise.all(
+          outboxes.map(async (logNode) => {
+            if (skip.includes(logNode)) {
+              unknown = true;
+              return false;
+            }
+            try {
+              await ensureTable(logNode);
+              const [rows] = await poolManager.execute(
+                logNode,
+                `SELECT seq FROM ${TABLE} WHERE target_node = ? AND status = 'pending' LIMIT 1`,
+                [targetNode]
+              );
+              return rows.length > 0;
+            } catch {
+              unknown = true;
+              return false;
+            }
+          })
+        );
+        if (found.some(Boolean)) return 'catchingUp';
+        return unknown ? 'unverified' : 'current';
+      })
+    );
+    return {
+      catchingUp: targets.filter((_, i) => verdicts[i] === 'catchingUp'),
+      unverified: targets.filter((_, i) => verdicts[i] === 'unverified'),
+    };
+  }
+
   async function readPending(targetNode, limit) {
     const entries = [];
     const unreachable = [];
@@ -490,6 +529,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     logMissedWrite,
     recordIfMissed,
     hasPendingFor,
+    catchUpStatus,
     replayPendingOperations,
     getStatus,
     start,

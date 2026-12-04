@@ -13,6 +13,7 @@ function setReadHeaders(res, result) {
   if (result.missing && result.missing.length > 0) {
     res.set('X-Read-Missing', result.missing.join(','));
   }
+  if (result.freshness) res.set('X-Read-Freshness', result.freshness);
 }
 
 /**

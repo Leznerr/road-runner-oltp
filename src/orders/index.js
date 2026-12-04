@@ -227,11 +227,19 @@ function parseOrderIdParam(rawId) {
  * and orderNumber uniqueness. Reads go through the read router (src/access), which
  * picks a reachable copy so callers never name a database node.
  */
-function createOrderService({ config, poolManager, transactionCoordinator = null, readRouter = null }) {
+function createOrderService({
+  config,
+  poolManager,
+  transactionCoordinator = null,
+  readRouter = null,
+  recoveryManager = null,
+}) {
   if (!config || !poolManager) {
     throw new TypeError('createOrderService requires config and poolManager');
   }
-  const reads = readRouter || createReadRouter({ config, poolManager });
+  const catchUp =
+    recoveryManager && typeof recoveryManager.catchUpStatus === 'function' ? recoveryManager.catchUpStatus : null;
+  const reads = readRouter || createReadRouter({ config, poolManager, catchUp });
 
   function requireCoordinator(endpoint) {
     if (!transactionCoordinator) {

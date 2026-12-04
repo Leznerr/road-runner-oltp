@@ -42,6 +42,10 @@ function createFakeCluster() {
       const [orderId, target] = params;
       return [n.log.filter((e) => e.order_id === orderId && e.target_node === target && e.status === 'pending').slice(0, 1)];
     }
+    if (s.startsWith('SELECT seq FROM RecoveryLog WHERE target_node')) {
+      const [target] = params;
+      return [n.log.filter((e) => e.target_node === target && e.status === 'pending').slice(0, 1)];
+    }
     if (s.startsWith('SELECT seq, op')) {
       const [target, limit] = params;
       return [n.log.filter((e) => e.target_node === target && e.status === 'pending').slice(0, limit)];
@@ -258,6 +262,34 @@ test('hasPendingFor: reads the order\'s other copy and Node 1, and throws when o
   cluster.nodes.central.up = false;
   await assert.rejects(m.hasPendingFor('even', 8), 'an unreadable outbox must not be reported as clear');
   await assert.rejects(m.hasPendingFor('nowhere', 8), TypeError);
+});
+
+test('catchUpStatus: a copy is catching up while any reachable outbox holds a pending entry for it', async () => {
+  const cluster = createFakeCluster();
+  const m = makeManager(cluster);
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: [] });
+
+  await m.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'odd', targetNode: 'central' });
+  assert.deepEqual(await m.catchUpStatus(['central', 'even']), { catchingUp: ['central'], unverified: [] });
+
+  cluster.nodes.central.orders.set(7, row(7, 1));
+  await m.replayPendingOperations({ targetNode: 'central' });
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: [] });
+});
+
+test('catchUpStatus: an unreadable or skipped outbox leaves the copy unverified, never current', async () => {
+  const cluster = createFakeCluster();
+  const m = makeManager(cluster);
+  cluster.nodes.odd.up = false;
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: ['central'] });
+
+  cluster.nodes.odd.up = true;
+  // Callers pass nodes they already found unreachable so no second timeout is paid.
+  assert.deepEqual(await m.catchUpStatus(['odd', 'even'], { skip: ['central'] }), { catchingUp: [], unverified: ['odd', 'even'] });
+
+  await m.logMissedWrite({ op: 'update', id: 8, before: row(8, 1), after: row(8, 2), sourceNode: 'central', targetNode: 'even' });
+  cluster.nodes.odd.up = false;
+  assert.deepEqual(await m.catchUpStatus(['even']), { catchingUp: ['even'], unverified: [] }, 'a found entry wins over an unreadable outbox');
 });
 
 test('recordIfMissed: an explicit reason forces logging and is stored as given', async () => {

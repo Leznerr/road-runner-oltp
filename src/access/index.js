@@ -97,7 +97,7 @@ function compareRows(sortBy, sortDir) {
   };
 }
 
-function createReadRouter({ config, poolManager }) {
+function createReadRouter({ config, poolManager, catchUp = null }) {
   if (!config || !poolManager) {
     throw new TypeError('createReadRouter requires config and poolManager');
   }
@@ -118,6 +118,20 @@ function createReadRouter({ config, poolManager }) {
     }
   }
 
+  // Adds `freshness` (current | catching-up | unverified) when a catch-up check is wired.
+  async function withFreshness(result, sources, skip) {
+    if (!catchUp) return result;
+    let freshness = 'unverified';
+    try {
+      const { catchingUp, unverified } = await catchUp(sources, { skip });
+      if (catchingUp.length) freshness = 'catching-up';
+      else if (!unverified.length) freshness = 'current';
+    } catch {
+      // A failed check must never report the data as current.
+    }
+    return { ...result, freshness };
+  }
+
   async function getOrder(id) {
     validateOrderId(id);
     const { fragmentNode } = getRecordPlacement(id);
@@ -126,7 +140,7 @@ function createReadRouter({ config, poolManager }) {
     for (const nodeKey of ['central', fragmentNode]) {
       try {
         const rows = await readOn(nodeKey, sql, [id]);
-        return { order: rows[0] || null, source: nodeKey };
+        return withFreshness({ order: rows[0] || null, source: nodeKey }, [nodeKey], lastError ? ['central'] : []);
       } catch (err) {
         if (!isUnreachable(err)) throw err;
         lastError = err;
@@ -146,7 +160,7 @@ function createReadRouter({ config, poolManager }) {
         `SELECT ${SELECT_COLUMNS} FROM Orders${where}${order} LIMIT ${query.limit} OFFSET ${offset}`,
         params
       );
-      return { orders, source: 'central', missing: [] };
+      return withFreshness({ orders, source: 'central', missing: [] }, ['central'], []);
     } catch (err) {
       if (!isUnreachable(err)) throw err;
     }
@@ -174,7 +188,12 @@ function createReadRouter({ config, poolManager }) {
       throw settled[0].reason;
     }
     merged.sort(compareRows(query.sortBy, query.sortDir));
-    return { orders: merged.slice(offset, window), source: 'fragments', missing };
+    const answered = FRAGMENTS.filter((f) => !missing.includes(f));
+    return withFreshness(
+      { orders: merged.slice(offset, window), source: 'fragments', missing },
+      answered,
+      ['central', ...missing]
+    );
   }
 
   return Object.freeze({ isolationLevel, getOrder, listOrders });
