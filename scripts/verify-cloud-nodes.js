@@ -144,6 +144,14 @@ function checkScopedGrants(grantsText, dbConfig, nodeKey) {
       `Missing required DML privilege(s) [${missingDml.join(', ')}] on \`${dbConfig.database}\`.* for ${nodeKey}.`
     );
   }
+  // Cloud peer accounts must never acquire DDL or any other extra privilege.
+  // Local app/migration accounts have a separate, deliberately broader scope.
+  if (dbConfig.user === 'roadrunner_peer') {
+    const extras = [...dbPrivileges].filter((priv) => !REQUIRED_DML_PRIVILEGES.includes(priv));
+    if (extras.length > 0) {
+      fail(`Unexpected peer privilege(s) [${extras.join(', ')}] on ${nodeKey}; roadrunner_peer must be DML-only.`);
+    }
+  }
   return dbPrivileges;
 }
 
