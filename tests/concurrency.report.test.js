@@ -15,7 +15,12 @@ const {
   buildCase3TestRecords,
   TEST_RECORD_HEADER,
 } = require('../scripts/concurrency/report');
-const { expectedCase3, checkCopies } = require('../scripts/concurrency/cases');
+const {
+  expectedCase3,
+  checkCopies,
+  sameOrderRow,
+  measureTxOverlap,
+} = require('../scripts/concurrency/cases');
 const { removeFixtures } = require('../scripts/concurrency/fixtures');
 const { summarizeLevel } = require('../scripts/concurrency/summary');
 const {
@@ -167,9 +172,14 @@ test('selection rule: lost updates, divergence, or ambiguous benchmark writes ma
   assert.equal(selectIsolationLevel(control, aggregateBenchmarks([bench(RC, 2000)])).selected, RC);
 });
 
-test('summary: one row per level across all three cases', () => {
+test('summary: one row per level across all three cases and rejects legacy unvalidated Case 1 entries', () => {
   const results = {
-    1: { runs: [{ level: RC, consistent: true }] },
+    1: {
+      runs: [
+        { level: RC, overlapped: true, consistent: true, converged: true, placedCorrectly: true, valid: true },
+        { level: RU, consistent: true },
+      ],
+    },
     2: {
       runs: [{ level: RC, readers: [{ sameCopyAsWriter: true, dirtyRead: false, nonRepeatableRead: true, blocked: false }] }],
     },
@@ -184,6 +194,7 @@ test('summary: one row per level across all three cases', () => {
   assert.deepEqual(summarizeLevel(results, RC), [
     RC, '1/1', '0/1', '1/1', '0/1', '0/1 lost, 1/1 serialized', '1/1 lost, 0/1 aborted', '1/1 lost',
   ]);
+  assert.equal(summarizeLevel(results, RU)[1], '0/1', 'legacy Case 1 run without overlap/placement checks must not count as valid');
   assert.equal(summarizeLevel(results, SER)[1], '—');
 });
 
@@ -301,4 +312,50 @@ test('case1-http: validates distinct app endpoints, /health nodeId identities, t
     ]).overlapped,
     false
   );
+});
+
+test('Case 1 SQL validation: overlap windows, 5-column checks, and excluding non-overlapping or failed trials', () => {
+  const { isValidCase1Run } = require('../scripts/concurrency/report');
+  const rowA = { id: 101, orderNumber: 'MCO2-TEST-1', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 };
+  assert.equal(sameOrderRow(rowA, { ...rowA }), true);
+  assert.equal(sameOrderRow(rowA, { ...rowA, orderNumber: 'OTHER' }), false);
+
+  const overlapped = measureTxOverlap([
+    { startRelMs: 1.0, endRelMs: 5.5 },
+    { startRelMs: 1.4, endRelMs: 5.2 },
+  ]);
+  assert.equal(overlapped.overlapped, true);
+  assert.equal(overlapped.overlapWindowMs, 3.8);
+
+  const disjoint = measureTxOverlap([
+    { startRelMs: 1.0, endRelMs: 2.0 },
+    { startRelMs: 2.0, endRelMs: 3.0 },
+  ]);
+  assert.equal(disjoint.overlapped, false);
+  assert.equal(measureTxOverlap([{ startRelMs: 1.0, endRelMs: null }, { startRelMs: 1.1, endRelMs: 2.0 }]).overlapped, false);
+
+  const validRun = {
+    level: RC,
+    placement: 'P1',
+    placementLabel: 'central + fragment readers',
+    overlapped: true,
+    consistent: true,
+    converged: true,
+    placedCorrectly: true,
+    valid: true,
+    readers: [{ readMs: 0.5 }, { readMs: 0.7 }],
+  };
+  const nonOverlapping = { ...validRun, overlapped: false, valid: false };
+  const wrongPlacement = { ...validRun, placedCorrectly: false, valid: false };
+  const errored = { ...validRun, consistent: false, valid: false, readers: [] };
+
+  const legacy = { level: RC, placement: 'P1', placementLabel: 'central + fragment readers', consistent: true, converged: true };
+
+  const table = aggregateCaseRuns(1, [validRun, nonOverlapping, wrongPlacement, errored, legacy]);
+  assert.equal(table.rows.length, 1);
+  assert.deepEqual(table.rows[0].slice(3, 8), [5, '1/5', '3/5', '4/5', '3/5']);
+  assert.equal(isValidCase1Run(validRun), true);
+  assert.equal(isValidCase1Run(nonOverlapping), false);
+  assert.equal(isValidCase1Run(legacy), false);
+  assert.equal(summarizeLevel({ 1: { runs: [validRun, nonOverlapping, wrongPlacement, errored, legacy] } }, RC)[1], '1/5');
 });

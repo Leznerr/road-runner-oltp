@@ -55,20 +55,37 @@ function sortedGroups(groups) {
   });
 }
 
+function isValidCase1Run(run) {
+  return Boolean(
+    run &&
+      run.valid === true &&
+      run.overlapped === true &&
+      run.consistent === true &&
+      run.converged === true &&
+      run.placedCorrectly === true
+  );
+}
+
 /** One aggregated row per level × placement (× reader node for Case 2). */
 function aggregateCaseRuns(caseNumber, runs) {
   if (caseNumber === 1) {
     const groups = groupBy(runs, (r) => `${r.level}|${r.placement}`);
     return {
-      header: ['Level', 'Run', 'Placement', 'Trials', 'All readers saw the committed value', 'Read time (ms)', 'Copies match'],
+      header: [
+        'Level', 'Run', 'Placement', 'Trials', 'Valid (all checks)',
+        'Overlapped', 'All 5 fields matched', 'Placed correctly', 'Read time (ms)', 'Copies match',
+      ],
       rows: sortedGroups(groups).map(([, g]) => [
         g[0].level,
         g[0].placement,
         g[0].placementLabel,
         g.length,
-        formatRate(g.map((r) => r.consistent)),
-        formatMeanSd(g.flatMap((r) => r.readers.map((x) => x.readMs)), 2),
-        formatRate(g.map((r) => r.converged)),
+        formatRate(g.map(isValidCase1Run)),
+        formatRate(g.map((r) => Boolean(r && r.overlapped === true))),
+        formatRate(g.map((r) => Boolean(r && r.consistent === true))),
+        formatRate(g.map((r) => Boolean(r && r.placedCorrectly === true))),
+        formatMeanSd(g.flatMap((r) => (r.readers || []).map((x) => x.readMs).filter((v) => typeof v === 'number')), 2),
+        formatRate(g.map((r) => Boolean(r && r.converged === true))),
       ]),
     };
   }
@@ -425,6 +442,7 @@ module.exports = {
   formatMeanSd,
   formatRate,
   aggregateCaseRuns,
+  isValidCase1Run,
   aggregateBaselineRuns,
   aggregateBenchmarks,
   buildCase3TestRecords,

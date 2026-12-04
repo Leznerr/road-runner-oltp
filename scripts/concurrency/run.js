@@ -138,14 +138,17 @@ async function describeEnvironment(poolManager, config, replicationLabel, recove
     versions.push(`${nodeKey} ${rows[0].version}`);
   }
   let gitCommit = 'unknown';
+  let gitCommitFull = 'unknown';
   try {
     gitCommit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+    gitCommitFull = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   } catch {
     // Not a git checkout (e.g. a deployed copy); leave as unknown.
   }
   return {
     generatedAt: new Date().toISOString(),
     gitCommit,
+    gitCommitFull,
     servingNodeId: config.nodeId,
     mysqlVersions: versions,
     lockTimeoutS: config.transactions.lockTimeoutS,

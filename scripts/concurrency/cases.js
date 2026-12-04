@@ -69,24 +69,37 @@ function resolveNode(role, placement) {
 }
 
 /** Opens a pinned connection with an explicit isolation level and confirms DB session state. */
-async function openReader(poolManager, nodeKey, level) {
+async function openReader(poolManager, nodeKey, level, refMs = null) {
   const conn = await poolManager.acquireConnection(nodeKey);
   try {
+    const txOpenedAt = new Date().toISOString();
     await conn.query(`SET SESSION TRANSACTION ISOLATION LEVEL ${level}`);
     await conn.beginTransaction();
-    const [[isoRow]] = await conn.query('SELECT @@transaction_isolation AS level');
+    const txStartedRelMs = refMs !== null ? elapsedMs(refMs) : null;
+    const [[isoRow]] = await conn.query(
+      'SELECT @@transaction_isolation AS level, DATABASE() AS dbName, CONNECTION_ID() AS connectionId'
+    );
     const confirmedLevel = String(isoRow && isoRow.level ? isoRow.level : '').replace(/-/g, ' ');
     if (confirmedLevel !== level) {
       throw new Error(`Expected session isolation ${level} on ${nodeKey}, got ${confirmedLevel}`);
     }
-    return { nodeKey, conn, confirmedLevel };
+    return {
+      nodeKey,
+      conn,
+      confirmedLevel,
+      dbName: isoRow && isoRow.dbName ? isoRow.dbName : null,
+      connectionId: isoRow && isoRow.connectionId ? Number(isoRow.connectionId) : null,
+      txOpenedAt,
+      txStartedRelMs,
+    };
   } catch (err) {
     conn.destroy();
     throw err;
   }
 }
 
-async function closeReader(reader) {
+async function closeReader(reader, refMs = null) {
+  const txEndedRelMs = refMs !== null ? elapsedMs(refMs) : null;
   try {
     await reader.conn.commit();
     await reader.conn.query('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
@@ -94,12 +107,69 @@ async function closeReader(reader) {
   } catch {
     reader.conn.destroy();
   }
+  return txEndedRelMs;
 }
 
 async function timedRead(reader, id) {
   const startedAt = performance.now();
   const [rows] = await reader.conn.execute('SELECT deliveryRiderId FROM Orders WHERE id = ?', [id]);
   return { value: rows[0] ? Number(rows[0].deliveryRiderId) : null, ms: elapsedMs(startedAt) };
+}
+
+async function timedFullRead(reader, id, refMs) {
+  const readStartedRelMs = elapsedMs(refMs);
+  const startedAt = performance.now();
+  const [rows] = await reader.conn.execute(
+    'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ?',
+    [id]
+  );
+  const readEndedRelMs = elapsedMs(refMs);
+  const raw = rows[0];
+  const row = raw
+    ? {
+        id: Number(raw.id),
+        orderNumber: raw.orderNumber,
+        userId: Number(raw.userId),
+        deliveryDate: raw.deliveryDate,
+        deliveryRiderId: Number(raw.deliveryRiderId),
+      }
+    : null;
+  return {
+    row,
+    value: row ? row.deliveryRiderId : null,
+    ms: elapsedMs(startedAt),
+    readStartedRelMs,
+    readEndedRelMs,
+  };
+}
+
+function sameOrderRow(a, b) {
+  return (
+    Boolean(a && b) &&
+    Number(a.id) === Number(b.id) &&
+    a.orderNumber === b.orderNumber &&
+    Number(a.userId) === Number(b.userId) &&
+    a.deliveryDate === b.deliveryDate &&
+    Number(a.deliveryRiderId) === Number(b.deliveryRiderId)
+  );
+}
+
+function measureTxOverlap(windows) {
+  if (!Array.isArray(windows) || windows.length < 2) {
+    return { maxStartRelMs: null, minEndRelMs: null, overlapWindowMs: 0, overlapped: false };
+  }
+  if (windows.some((w) => typeof w.startRelMs !== 'number' || typeof w.endRelMs !== 'number')) {
+    return { maxStartRelMs: null, minEndRelMs: null, overlapWindowMs: 0, overlapped: false };
+  }
+  const maxStartRelMs = Math.round(Math.max(...windows.map((w) => w.startRelMs)) * 100) / 100;
+  const minEndRelMs = Math.round(Math.min(...windows.map((w) => w.endRelMs)) * 100) / 100;
+  const overlapWindowMs = Math.round((minEndRelMs - maxStartRelMs) * 100) / 100;
+  return {
+    maxStartRelMs,
+    minEndRelMs,
+    overlapWindowMs,
+    overlapped: maxStartRelMs < minEndRelMs,
+  };
 }
 
 /** Starts a read and records whether it has finished yet. */
@@ -114,35 +184,92 @@ function trackedRead(reader, id) {
 
 /** Case 1: concurrent transactions read the same order from different nodes. */
 async function runConcurrentReadsCase(ctx, level, placementSpec) {
+  const trialStartedAt = new Date().toISOString();
   const startedAt = performance.now();
   const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c1-${ctx.next()}`);
+  const expected = {
+    id: row.id,
+    orderNumber: row.orderNumber,
+    userId: row.userId,
+    deliveryDate: row.deliveryDate,
+    deliveryRiderId: row.deliveryRiderId,
+  };
   const placement = getRecordPlacement(row.id);
-  const readers = await Promise.all(
-    placementSpec.readers.map((role) => openReader(ctx.poolManager, resolveNode(role, placement), level))
-  );
+  const targetNodes = placementSpec.readers.map((role) => resolveNode(role, placement));
+  let readers = [];
+  let reads = [];
+  let txEndTimes = [];
+  let error = null;
+
   try {
-    const reads = await Promise.all(readers.map((r) => timedRead(r, row.id)));
-    const values = reads.map((r) => r.value);
-    return {
-      case: 1,
-      level,
-      placement: placementSpec.id,
-      placementLabel: placementSpec.label,
-      crossNode: new Set(readers.map((r) => r.nodeKey)).size > 1,
-      orderId: row.id,
-      readers: readers.map((r, i) => ({
-        node: r.nodeKey,
-        confirmedIsolation: r.confirmedLevel,
-        value: values[i],
-        readMs: reads[i].ms,
-      })),
-      consistent: values.every((v) => v === row.deliveryRiderId),
-      converged: copiesConverged(await readCopies(ctx.poolManager, placement)),
-      totalMs: elapsedMs(startedAt),
-    };
+    readers = await Promise.all(
+      targetNodes.map((nodeKey) => openReader(ctx.poolManager, nodeKey, level, startedAt))
+    );
+    reads = await Promise.all(readers.map((r) => timedFullRead(r, row.id, startedAt)));
+  } catch (err) {
+    error = (err && err.code) || (err && err.message) || 'CASE1_READ_ERROR';
   } finally {
-    await Promise.all(readers.map(closeReader));
+    if (readers.length) {
+      txEndTimes = await Promise.all(readers.map((r) => closeReader(r, startedAt)));
+    }
   }
+
+  const readerRecords = readers.map((r, i) => {
+    const rd = reads[i];
+    const txEndedRelMs = typeof txEndTimes[i] === 'number' ? txEndTimes[i] : null;
+    const matchesExpected = rd ? sameOrderRow(rd.row, expected) : false;
+    return {
+      node: r.nodeKey,
+      dbName: r.dbName,
+      connectionId: r.connectionId,
+      confirmedIsolation: r.confirmedLevel,
+      txOpenedAt: r.txOpenedAt,
+      txStartedRelMs: r.txStartedRelMs,
+      readStartedRelMs: rd ? rd.readStartedRelMs : null,
+      readEndedRelMs: rd ? rd.readEndedRelMs : null,
+      txEndedRelMs,
+      value: rd ? rd.value : null,
+      row: rd ? rd.row : null,
+      matchesExpected,
+      readMs: rd ? rd.ms : null,
+    };
+  });
+
+  const overlap = measureTxOverlap(
+    readerRecords.map((r) => ({ startRelMs: r.txStartedRelMs, endRelMs: r.txEndedRelMs }))
+  );
+  const copies = await readCopies(ctx.poolManager, placement);
+  const otherFragment = placement.fragmentNode === 'odd' ? 'even' : 'odd';
+  const [otherRows] = await ctx.poolManager.execute(otherFragment, 'SELECT id FROM Orders WHERE id = ?', [row.id]);
+  const placedCorrectly = otherRows.length === 0;
+  const consistent =
+    !error &&
+    readerRecords.length === targetNodes.length &&
+    readerRecords.every((r) => r.matchesExpected && r.confirmedIsolation === level);
+  const converged =
+    copiesConverged(copies) && Object.values(copies).every((c) => sameOrderRow(c, expected));
+  const valid = Boolean(!error && consistent && converged && placedCorrectly && overlap.overlapped);
+
+  return {
+    case: 1,
+    startedAt: trialStartedAt,
+    endedAt: new Date().toISOString(),
+    level,
+    placement: placementSpec.id,
+    placementLabel: placementSpec.label,
+    crossNode: new Set(targetNodes).size > 1,
+    orderId: row.id,
+    expected,
+    readers: readerRecords,
+    overlapped: overlap.overlapped,
+    overlapWindowMs: overlap.overlapWindowMs,
+    consistent,
+    converged,
+    placedCorrectly,
+    valid,
+    ...(error ? { error } : {}),
+    totalMs: elapsedMs(startedAt),
+  };
 }
 
 /**
@@ -519,6 +646,8 @@ module.exports = {
   runUncoordinatedWritesCase,
   expectedCase3,
   checkCopies,
+  sameOrderRow,
+  measureTxOverlap,
   delay,
   elapsedMs,
 };

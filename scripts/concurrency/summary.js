@@ -17,6 +17,7 @@ const {
   formatMeanSd,
   selectIsolationLevel,
   formatRate,
+  isValidCase1Run,
   markdownTable,
   selectionSentence,
 } = require('./report');
@@ -46,7 +47,7 @@ function summarizeLevel(results, level) {
 
   return [
     level,
-    case1.length ? formatRate(case1.map((r) => r.consistent)) : '—',
+    case1.length ? formatRate(case1.map(isValidCase1Run)) : '—',
     sameCopy.length ? formatRate(sameCopy.map((x) => x.dirtyRead)) : '—',
     sameCopy.length ? formatRate(sameCopy.map((x) => x.nonRepeatableRead)) : '—',
     sameCopy.length ? formatRate(sameCopy.map((x) => x.blocked)) : '—',
