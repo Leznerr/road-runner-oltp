@@ -250,6 +250,8 @@ createReadRouter({ config, poolManager }) → {
 - **Why the merge is exact.** The fragments are disjoint and their union is Node 1. Each fragment runs the same `ORDER BY` (with `id` as tiebreak) and `LIMIT offset + limit`; the merged list is sorted the same way and sliced. The result equals Node 1's page (verified for every sort column, §6.6).
 - **Only connectivity failures trigger a fallback** (`isUnreachable`: connection errors, timeouts, pool closed or exhausted). Any other error is returned as is, so a bug is never hidden by quietly switching copies.
 - Which copy answered is reported in `X-Read-Source`; the JSON body does not change with the copy.
+- **Freshness.** After each read the router asks recovery whether the copy that answered still has pending missed writes, and reports `X-Read-Freshness`: `current` (every outbox that can hold one was read and none is pending), `catching-up` (at least one pending entry targets that copy), or `unverified` (an outbox could not be read, including Node 1's while it is down). A failed check is never reported as `current`.
+- **Console warnings.** The order list and order detail show a warning instead of the normal success line when `X-Read-Missing` is set ("Incomplete results", naming the missing odd/even orders), when the copy is `catching-up`, when the answer came from the fragments, or when freshness is `unverified`. A partial list is never labelled "Showing all orders".
 
 ### 5.2 Isolation level for reads
 
@@ -263,6 +265,9 @@ Each read is a short transaction at `TX_ISOLATION_LEVEL` via `withTransactionOnM
 | During a write, before it returns | Depends on the isolation level and the copy read (measured in Case 2). At `READ COMMITTED` and above, no uncommitted value is visible. The other copy shows the old value until propagation commits. |
 | A write returned `failed` | Node 1 reads (the default) are current whenever the write committed on Node 1. A fragment-committed write that failed to reach Node 1 is visible only on that fragment until recovery replays it. |
 | Node 1 down | Reads come from the fragments. They may lag for any write that failed over to Node 1 earlier and has not yet been caught up. |
+| Node 1 back up, replay not finished | Node 1 answers reads but may miss fragment-committed writes. `X-Read-Freshness: catching-up` and the console warns until recovery applies them. |
+
+Supported limits: freshness is checked per copy, not per row, so one pending entry marks the whole result as `catching-up`. The check runs after the read, so a write logged between the two can be missed for that one response. During a Node 1 outage the fragments' backlog lives on Node 1, so fragment reads are always `unverified`.
 
 We claim one-copy serializability only while propagation succeeds, which is the case in all the measured runs (§6).
 
