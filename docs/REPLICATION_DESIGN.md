@@ -198,6 +198,8 @@ A field is applied when the target still holds the entry's `before` value, or a 
 
 `assignedColumns` is stored inside the existing `after_json` value, so no schema change is needed on the DML-only cloud peers.
 
+Concurrent replay treats a fetched batch as candidates, not permission to apply: each record's exact status is rechecked under the shared per-order locks, and settlement occurs before release. A settled candidate is reported `already_handled`, not applied again. A mixed conflict returns `partially_applied` with applied, already-matching, superseded and unresolved columns; the existing `skipped_stale` enum stores a `PARTIAL_REPLAY:` note in `last_error`, and recovery status exposes a separate `partially_applied` count. A partial result is not a full apply. Target commit and outbox settlement remain non-atomic; failed settlement stops the batch and leaves pending work for retry. These rules do not establish general exactly-once recovery after arbitrary failures.
+
 ---
 
 ## 4. Interfaces and contracts
