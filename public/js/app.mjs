@@ -4,6 +4,7 @@ import { setupHealth } from './health.mjs';
 import { setupMascots } from './motion.mjs';
 import { setupOrders } from './orders.mjs';
 import { setupReplication } from './replication.mjs';
+import { setupRecovery } from './recovery.mjs';
 
 const main = document.querySelector('main');
 const views = new Map([...main.querySelectorAll('[data-view]')].map((element) => [element.dataset.view, element]));
@@ -64,6 +65,7 @@ const leaveReports = setupReports();
 setupConcurrency(views.get('concurrency'));
 const health = setupHealth(views.get('node-status'));
 const replication = setupReplication(views.get('replication'));
+const recovery = setupRecovery(views.get('recovery'));
 const mascots = setupMascots(reduced);
 const routeOrder = [...views.keys()];
 
@@ -86,6 +88,7 @@ function renderRoute(shouldFocus) {
   if (active === 'reports') leaveReports();
   if (active === 'node-status') health.stop();
   if (active === 'replication') replication.stop();
+  if (active === 'recovery') recovery.stop();
   if (active === 'overview') mascots.stopHero();
   if (shouldFocus) {
     view.dataset.enter = routeOrder.indexOf(route) < routeOrder.indexOf(active) ? 'backward' : 'forward';
@@ -114,6 +117,7 @@ function renderRoute(shouldFocus) {
   if (route === 'orders') orders.show();
   if (route === 'node-status') health.refresh();
   if (route === 'replication') replication.refresh();
+  if (route === 'recovery') recovery.refresh();
   if (route === 'overview') mascots.resumeHero();
 }
 

@@ -4,6 +4,7 @@ const unavailable = {
   reports: ['Report generation unavailable', 'Operational reports are not implemented yet.'],
   write: ['Order changes unavailable', 'Adding, editing, and deleting orders is not available on this node.'],
   replication: ['Replication log unavailable', 'This node does not report replication activity.'],
+  recovery: ['Recovery status unavailable', 'This node does not report recovery activity.'],
   health: ['Database health unverified', 'This application does not provide live database checks.'],
 };
 

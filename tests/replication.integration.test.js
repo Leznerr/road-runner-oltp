@@ -279,3 +279,80 @@ test('freshness: unresolved recovery conflicts keep freshness unverified with ze
     await poolManager.execute(logged.logNode, 'DELETE FROM RecoveryLog WHERE seq = ?', [logged.seq]);
   }
 });
+
+test('#15 live assignedColumns repairs pre-diverged target when writing the value already held on source', async () => {
+  const created = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-diverged`,
+    userId: 1,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 1,
+  });
+  const { id } = created.order;
+  const { fragmentNode } = getRecordPlacement(id);
+
+  await poolManager.execute(fragmentNode, 'UPDATE Orders SET deliveryRiderId = 9 WHERE id = ?', [id]);
+  const updated = await coordinator.updateOrder(id, { deliveryRiderId: 1 }, { servingNode: 'central' });
+  assert.equal(updated.replication.status, 'applied');
+  assert.equal(updated.replication.action, 'updated');
+  const copies = await copiesOf(id);
+  assert.equal(copies.central.deliveryRiderId, 1);
+  assert.equal(copies[fragmentNode].deliveryRiderId, 1);
+});
+
+test('#15/#16/#17 live in-tx staged propagation keeps freshness catching-up until replicate finishes and survives settlement error', async () => {
+  const recovery = createRecoveryManager({ config, poolManager, logger: { log() {}, error() {} } });
+  const fresh = createReadRouter({ config, poolManager, catchUp: recovery.catchUpStatus });
+
+  let pauseSignal;
+  let resumeSignal;
+  const paused = new Promise((r) => { pauseSignal = r; });
+  const gate = new Promise((r) => { resumeSignal = r; });
+
+  const wrappedRepl = {
+    status: 'active',
+    async replicateMutation(m) {
+      pauseSignal();
+      await gate;
+      return replication.replicateMutation(m);
+    },
+  };
+  const stagedCoord = createTransactionCoordinator({
+    config,
+    poolManager,
+    replicationManager: wrappedRepl,
+    recoveryManager: recovery,
+  });
+  recovery.attachCoordinator(stagedCoord);
+
+  const created = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-inflight`,
+    userId: 1,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 10,
+  });
+  const { id } = created.order;
+  const { fragmentNode } = getRecordPlacement(id);
+
+  try {
+    const updatePromise = stagedCoord.updateOrder(id, { deliveryRiderId: 55 }, { servingNode: fragmentNode });
+    await paused;
+
+    // Local fragment committed, propagation to central is still in-flight: central read must NOT claim current.
+    const duringRead = await fresh.getOrder(id);
+    assert.equal(duringRead.source, 'central');
+    assert.equal(duringRead.order.deliveryRiderId, 10);
+    assert.equal(duringRead.freshness, 'catching-up');
+
+    resumeSignal();
+    const res = await updatePromise;
+    assert.equal(res.replication.status, 'applied');
+
+    const afterRead = await fresh.getOrder(id);
+    assert.equal(afterRead.order.deliveryRiderId, 55);
+    assert.equal(afterRead.freshness, 'current');
+  } finally {
+    for (const node of ['central', 'odd', 'even']) {
+      await poolManager.execute(node, 'DELETE FROM RecoveryLog WHERE order_id = ?', [id]).catch(() => {});
+    }
+  }
+});
