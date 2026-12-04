@@ -1,0 +1,336 @@
+# PR #38 (`252f2d0`) + Combined PR #38/PR #39 (`96fd088`) Raw Verification Outputs
+
+=== RUN 1: Synced PR #38 (`252f2d0`) Live Isolated 3-Container MySQL 8.0.46 (DML-only peer user) ===
+{
+  "testedCommit": "252f2d0b0a3e64c9ebbdfece98ff04697659efd0",
+  "concurrentStaleBatch": {
+    "aReplay": {
+      "targetNode": "odd",
+      "status": "completed",
+      "applied": 2,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 0,
+      "skippedStale": 0,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "central",
+          "seq": 1,
+          "op": "update",
+          "id": 1,
+          "outcome": "applied",
+          "appliedColumns": ["deliveryRiderId"],
+          "supersededColumns": [],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": []
+        },
+        {
+          "logNode": "central",
+          "seq": 2,
+          "op": "update",
+          "id": 1,
+          "outcome": "applied",
+          "appliedColumns": ["deliveryRiderId"],
+          "supersededColumns": [],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "bReplay": {
+      "targetNode": "odd",
+      "status": "stopped_on_error",
+      "applied": 0,
+      "alreadyApplied": 0,
+      "alreadyHandled": 1,
+      "partiallyApplied": 0,
+      "skippedStale": 0,
+      "failed": 1,
+      "remaining": 1,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "central",
+          "seq": 1,
+          "op": "update",
+          "id": 1,
+          "outcome": "already_handled",
+          "settledStatus": "applied"
+        },
+        {
+          "logNode": "central",
+          "seq": 2,
+          "op": "update",
+          "id": 1,
+          "outcome": "failed",
+          "code": "ECONNRESET"
+        }
+      ]
+    },
+    "centralRiderAfterB": 1,
+    "oddRiderAfterB": 1,
+    "identical": true,
+    "o1Logs": [
+      { "seq": 1, "status": "applied", "attempts": 1, "last_error": null },
+      { "seq": 2, "status": "applied", "attempts": 1, "last_error": null }
+    ],
+    "followUp1": {
+      "targetNode": "odd",
+      "status": "completed",
+      "applied": 0,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 0,
+      "skippedStale": 0,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": []
+    }
+  },
+  "partialConflict": {
+    "oddReplay": {
+      "targetNode": "odd",
+      "status": "completed",
+      "applied": 0,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 1,
+      "skippedStale": 0,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "central",
+          "seq": 3,
+          "op": "update",
+          "id": 3,
+          "outcome": "partially_applied",
+          "appliedColumns": ["userId"],
+          "supersededColumns": ["deliveryRiderId"],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "centralReplay": {
+      "targetNode": "central",
+      "status": "completed",
+      "applied": 1,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 0,
+      "skippedStale": 0,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "odd",
+          "seq": 1,
+          "op": "update",
+          "id": 3,
+          "outcome": "applied",
+          "appliedColumns": ["deliveryRiderId"],
+          "supersededColumns": [],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "o3Logs": [
+      {
+        "seq": 3,
+        "status": "skipped_stale",
+        "attempts": 1,
+        "last_error": "PARTIAL_REPLAY:{\"applied\":[\"userId\"],\"superseded\":[\"deliveryRiderId\"],\"unresolved\":[],\"matching\":[]}"
+      }
+    ],
+    "partialStatusCount": {
+      "targetNode": "odd",
+      "status": "partially_applied",
+      "count": 1
+    },
+    "c3Final": { "id": 3, "orderNumber": "PR38-PARTIAL-3", "userId": 20, "deliveryDate": "2026-12-01", "deliveryRiderId": 9 },
+    "o3Final": { "id": 3, "orderNumber": "PR38-PARTIAL-3", "userId": 20, "deliveryDate": "2026-12-01", "deliveryRiderId": 9 }
+  },
+  "failedSettlement": {
+    "failRun": {
+      "targetNode": "odd",
+      "status": "stopped_on_error",
+      "applied": 0,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 0,
+      "skippedStale": 0,
+      "failed": 1,
+      "remaining": 2,
+      "unreachableLogs": [],
+      "details": [{ "logNode": "central", "seq": 4, "op": "update", "id": 5, "outcome": "failed", "code": "ECONNRESET" }]
+    },
+    "midLogs": [
+      { "seq": 4, "status": "pending", "attempts": 1, "last_error": "ECONNRESET" },
+      { "seq": 5, "status": "pending", "attempts": 0, "last_error": null }
+    ],
+    "oddRiderMid": 2,
+    "retryRun": {
+      "targetNode": "odd",
+      "status": "completed",
+      "applied": 1,
+      "alreadyApplied": 1,
+      "alreadyHandled": 0,
+      "partiallyApplied": 0,
+      "skippedStale": 0,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "central",
+          "seq": 4,
+          "op": "update",
+          "id": 5,
+          "outcome": "already_applied",
+          "appliedColumns": [],
+          "supersededColumns": [],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": ["deliveryRiderId"]
+        },
+        {
+          "logNode": "central",
+          "seq": 5,
+          "op": "update",
+          "id": 5,
+          "outcome": "applied",
+          "appliedColumns": ["deliveryRiderId"],
+          "supersededColumns": [],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "endLogs": [
+      { "seq": 4, "status": "applied", "attempts": 2, "last_error": null },
+      { "seq": 5, "status": "applied", "attempts": 1, "last_error": null }
+    ],
+    "oddRiderEnd": 3
+  },
+  "missingInsertAndDeletedRow": {
+    "insUpdApplied": 2,
+    "insDelApplied": 2,
+    "delUpdOddSkippedStale": 1,
+    "delUpdCentralApplied": 1,
+    "degDelCentralSkippedStale": 1,
+    "degDelOddApplied": 1,
+    "staleInsSkippedStale": 1,
+    "staleInsLogError": "STALE_REPLAY:{\"applied\":[],\"superseded\":[],\"unresolved\":[],\"matching\":[]}"
+  },
+  "finalStatus": [
+    {
+      "logNode": "central",
+      "reachable": true,
+      "counts": [
+        { "targetNode": "odd", "status": "applied", "count": 9 },
+        { "targetNode": "odd", "status": "partially_applied", "count": 1 },
+        { "targetNode": "odd", "status": "skipped_stale", "count": 2 }
+      ]
+    },
+    {
+      "logNode": "odd",
+      "reachable": true,
+      "counts": [
+        { "targetNode": "central", "status": "applied", "count": 2 },
+        { "targetNode": "central", "status": "skipped_stale", "count": 1 }
+      ]
+    },
+    { "logNode": "even", "reachable": true, "counts": [] }
+  ]
+}
+
+=== RUN 2: Combined PR #38 + PR #39 (`96fd088`) Live Isolated 3-Container MySQL 8.0.46 + Express HTTP ===
+{
+  "testedCommit": "96fd088967dfdc5eb0a1ddad41dda2ca117b5246",
+  "healthyCurrent": { "listFreshness": "current", "oneFreshness": "current" },
+  "centralDownFragments": { "source": "fragments", "freshness": "unverified", "missing": null, "noticeTitle": "Results may be out of date" },
+  "centralAndEvenDown": {
+    "source": "fragments",
+    "missing": "even",
+    "freshness": "unverified",
+    "noticeTitle": "Incomplete results: part of the data is unreachable"
+  },
+  "recoveredBeforeReplay": {
+    "source": "central",
+    "freshness": "catching-up",
+    "laggingCentralRider": 1,
+    "noticeTitle": "Results may be out of date"
+  },
+  "partialConflictAndReplay": {
+    "replayOdd": {
+      "targetNode": "odd",
+      "status": "completed",
+      "applied": 0,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 1,
+      "skippedStale": 0,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "central",
+          "seq": 1,
+          "op": "update",
+          "id": 1,
+          "outcome": "partially_applied",
+          "appliedColumns": ["userId"],
+          "supersededColumns": ["deliveryRiderId"],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "freshnessBeforeCentralReplay": "catching-up",
+    "replayCentral": {
+      "targetNode": "central",
+      "status": "completed",
+      "applied": 1,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 0,
+      "skippedStale": 0,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "odd",
+          "seq": 1,
+          "op": "update",
+          "id": 1,
+          "outcome": "applied",
+          "appliedColumns": ["deliveryRiderId"],
+          "supersededColumns": [],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "freshnessAfterFullReplay": "current",
+    "convergedOrder1": { "id": 1, "orderNumber": "PR39-E2E-1", "userId": 99, "deliveryDate": "2026-12-01", "deliveryRiderId": 77 },
+    "recoveryStatusLogs": [
+      { "logNode": "central", "reachable": true, "counts": [{ "targetNode": "odd", "status": "partially_applied", "count": 1 }] },
+      { "logNode": "odd", "reachable": true, "counts": [{ "targetNode": "central", "status": "applied", "count": 1 }] },
+      { "logNode": "even", "reachable": true, "counts": [] }
+    ]
+  },
+  "oddDownUnverified": {
+    "source": "central",
+    "freshness": "unverified",
+    "noticeTitle": "Could not confirm results are up to date"
+  }
+}
