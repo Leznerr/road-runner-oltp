@@ -1,0 +1,695 @@
+{
+  "caseNumber": 1,
+  "mode": "deployed_app_http",
+  "target": "local",
+  "commit": "7b6490f",
+  "generatedAt": "2026-12-04T13:20:22.483Z",
+  "repeat": 3,
+  "timeoutMs": 10000,
+  "evidenceBoundary": "Verifies concurrent HTTP reads through three separate deployed Express application instances (identified via /health application.nodeId). Under healthy operation, all instances route reads to Node 1 (X-Read-Source: central). Cross-database SQL transaction overlap and @@transaction_isolation checks are measured separately by scripts/concurrency/run.js (--case 1).",
+  "health": {
+    "central": {
+      "url": "http://127.0.0.1:57338",
+      "status": "healthy",
+      "nodeId": "central"
+    },
+    "odd": {
+      "url": "http://127.0.0.1:57339",
+      "status": "healthy",
+      "nodeId": "odd"
+    },
+    "even": {
+      "url": "http://127.0.0.1:57340",
+      "status": "healthy",
+      "nodeId": "even"
+    }
+  },
+  "summary": {
+    "totalRuns": 12,
+    "allMatched": true,
+    "overlappedRuns": 12,
+    "crossAppRuns": 9
+  },
+  "runs": [
+    {
+      "trial": 1,
+      "label": "central + odd apps reading odd order",
+      "crossNodeApp": true,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 23.18,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:21.914Z",
+          "endedWall": "2026-12-04T13:20:21.938Z",
+          "startRelMs": 190.28,
+          "endRelMs": 214.07,
+          "durationMs": 23.79,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:21.915Z",
+          "endedWall": "2026-12-04T13:20:21.962Z",
+          "startRelMs": 190.89,
+          "endRelMs": 238.35,
+          "durationMs": 47.46,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "label": "central + odd apps reading odd order",
+      "crossNodeApp": true,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 28.86,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.018Z",
+          "endedWall": "2026-12-04T13:20:22.048Z",
+          "startRelMs": 294.36,
+          "endRelMs": 323.76,
+          "durationMs": 29.4,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.019Z",
+          "endedWall": "2026-12-04T13:20:22.051Z",
+          "startRelMs": 294.9,
+          "endRelMs": 326.8,
+          "durationMs": 31.9,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "label": "central + odd apps reading odd order",
+      "crossNodeApp": true,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 21.22,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.071Z",
+          "endedWall": "2026-12-04T13:20:22.092Z",
+          "startRelMs": 346.66,
+          "endRelMs": 368.26,
+          "durationMs": 21.61,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.071Z",
+          "endedWall": "2026-12-04T13:20:22.093Z",
+          "startRelMs": 347.04,
+          "endRelMs": 369.09,
+          "durationMs": 22.05,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "label": "central + even apps reading even order",
+      "crossNodeApp": true,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 2,
+      "expected": {
+        "id": 2,
+        "orderNumber": "haJZMwssvX",
+        "userId": 15488,
+        "deliveryDate": "2024-12-13",
+        "deliveryRiderId": 5
+      },
+      "overlapped": true,
+      "overlapWindowMs": 24.42,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.117Z",
+          "endedWall": "2026-12-04T13:20:22.142Z",
+          "startRelMs": 392.58,
+          "endRelMs": 418.09,
+          "durationMs": 25.51,
+          "order": {
+            "id": 2,
+            "orderNumber": "haJZMwssvX",
+            "userId": 15488,
+            "deliveryDate": "2024-12-13",
+            "deliveryRiderId": 5
+          }
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.118Z",
+          "endedWall": "2026-12-04T13:20:22.156Z",
+          "startRelMs": 393.67,
+          "endRelMs": 431.51,
+          "durationMs": 37.84,
+          "order": {
+            "id": 2,
+            "orderNumber": "haJZMwssvX",
+            "userId": 15488,
+            "deliveryDate": "2024-12-13",
+            "deliveryRiderId": 5
+          }
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "label": "central + even apps reading even order",
+      "crossNodeApp": true,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 2,
+      "expected": {
+        "id": 2,
+        "orderNumber": "haJZMwssvX",
+        "userId": 15488,
+        "deliveryDate": "2024-12-13",
+        "deliveryRiderId": 5
+      },
+      "overlapped": true,
+      "overlapWindowMs": 13.37,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.175Z",
+          "endedWall": "2026-12-04T13:20:22.189Z",
+          "startRelMs": 450.8,
+          "endRelMs": 465.3,
+          "durationMs": 14.5,
+          "order": {
+            "id": 2,
+            "orderNumber": "haJZMwssvX",
+            "userId": 15488,
+            "deliveryDate": "2024-12-13",
+            "deliveryRiderId": 5
+          }
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.175Z",
+          "endedWall": "2026-12-04T13:20:22.189Z",
+          "startRelMs": 451.18,
+          "endRelMs": 464.55,
+          "durationMs": 13.37,
+          "order": {
+            "id": 2,
+            "orderNumber": "haJZMwssvX",
+            "userId": 15488,
+            "deliveryDate": "2024-12-13",
+            "deliveryRiderId": 5
+          }
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "label": "central + even apps reading even order",
+      "crossNodeApp": true,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 2,
+      "expected": {
+        "id": 2,
+        "orderNumber": "haJZMwssvX",
+        "userId": 15488,
+        "deliveryDate": "2024-12-13",
+        "deliveryRiderId": 5
+      },
+      "overlapped": true,
+      "overlapWindowMs": 13.2,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.203Z",
+          "endedWall": "2026-12-04T13:20:22.217Z",
+          "startRelMs": 479.02,
+          "endRelMs": 492.72,
+          "durationMs": 13.7,
+          "order": {
+            "id": 2,
+            "orderNumber": "haJZMwssvX",
+            "userId": 15488,
+            "deliveryDate": "2024-12-13",
+            "deliveryRiderId": 5
+          }
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.204Z",
+          "endedWall": "2026-12-04T13:20:22.219Z",
+          "startRelMs": 479.52,
+          "endRelMs": 494.52,
+          "durationMs": 15,
+          "order": {
+            "id": 2,
+            "orderNumber": "haJZMwssvX",
+            "userId": 15488,
+            "deliveryDate": "2024-12-13",
+            "deliveryRiderId": 5
+          }
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "label": "odd + even apps reading odd order",
+      "crossNodeApp": true,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 25.87,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.236Z",
+          "endedWall": "2026-12-04T13:20:22.266Z",
+          "startRelMs": 511.88,
+          "endRelMs": 542.08,
+          "durationMs": 30.2,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.236Z",
+          "endedWall": "2026-12-04T13:20:22.262Z",
+          "startRelMs": 512.29,
+          "endRelMs": 538.16,
+          "durationMs": 25.87,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "label": "odd + even apps reading odd order",
+      "crossNodeApp": true,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 13.09,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.282Z",
+          "endedWall": "2026-12-04T13:20:22.297Z",
+          "startRelMs": 558.26,
+          "endRelMs": 572.56,
+          "durationMs": 14.3,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.283Z",
+          "endedWall": "2026-12-04T13:20:22.296Z",
+          "startRelMs": 558.73,
+          "endRelMs": 571.82,
+          "durationMs": 13.1,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "label": "odd + even apps reading odd order",
+      "crossNodeApp": true,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 16.98,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.310Z",
+          "endedWall": "2026-12-04T13:20:22.328Z",
+          "startRelMs": 586.08,
+          "endRelMs": 604.05,
+          "durationMs": 17.97,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.310Z",
+          "endedWall": "2026-12-04T13:20:22.327Z",
+          "startRelMs": 586.32,
+          "endRelMs": 603.3,
+          "durationMs": 16.98,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "label": "same-app control (central + central)",
+      "crossNodeApp": false,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 20.45,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.340Z",
+          "endedWall": "2026-12-04T13:20:22.361Z",
+          "startRelMs": 615.82,
+          "endRelMs": 636.69,
+          "durationMs": 20.86,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.340Z",
+          "endedWall": "2026-12-04T13:20:22.367Z",
+          "startRelMs": 616.24,
+          "endRelMs": 642.4,
+          "durationMs": 26.16,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 2,
+      "label": "same-app control (central + central)",
+      "crossNodeApp": false,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 16.96,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.379Z",
+          "endedWall": "2026-12-04T13:20:22.409Z",
+          "startRelMs": 654.9,
+          "endRelMs": 684.97,
+          "durationMs": 30.08,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.379Z",
+          "endedWall": "2026-12-04T13:20:22.396Z",
+          "startRelMs": 655.28,
+          "endRelMs": 672.24,
+          "durationMs": 16.96,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    },
+    {
+      "trial": 3,
+      "label": "same-app control (central + central)",
+      "crossNodeApp": false,
+      "crossDatabaseIsolationEvidence": false,
+      "orderId": 1,
+      "expected": {
+        "id": 1,
+        "orderNumber": "uCjIujlhtS",
+        "userId": 20874,
+        "deliveryDate": "2025-05-24",
+        "deliveryRiderId": 28
+      },
+      "overlapped": true,
+      "overlapWindowMs": 8.69,
+      "allMatch": true,
+      "requests": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.420Z",
+          "endedWall": "2026-12-04T13:20:22.430Z",
+          "startRelMs": 696.34,
+          "endRelMs": 706.07,
+          "durationMs": 9.74,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "startedWall": "2026-12-04T13:20:22.421Z",
+          "endedWall": "2026-12-04T13:20:22.430Z",
+          "startRelMs": 696.76,
+          "endRelMs": 705.45,
+          "durationMs": 8.69,
+          "order": {
+            "id": 1,
+            "orderNumber": "uCjIujlhtS",
+            "userId": 20874,
+            "deliveryDate": "2025-05-24",
+            "deliveryRiderId": 28
+          }
+        }
+      ]
+    }
+  ]
+}

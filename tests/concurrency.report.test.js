@@ -18,6 +18,11 @@ const {
 const { expectedCase3, checkCopies } = require('../scripts/concurrency/cases');
 const { removeFixtures } = require('../scripts/concurrency/fixtures');
 const { summarizeLevel } = require('../scripts/concurrency/summary');
+const {
+  parseOptions: parseCase1HttpOptions,
+  validateHealthIdentities,
+  measureOverlap,
+} = require('../scripts/concurrency/case1-http');
 
 const RC = 'READ COMMITTED';
 const RR = 'REPEATABLE READ';
@@ -251,4 +256,49 @@ test('removeFixtures scopes cleanup to the current runTag without touching other
   for (const q of queries) {
     assert.deepEqual(q.params, ['MCO2-TEST-%']);
   }
+});
+
+test('case1-http: validates distinct app endpoints, /health nodeId identities, timeout bounds, and overlap', () => {
+  assert.throws(
+    () => parseCase1HttpOptions(['--central-url', 'http://127.0.0.1:3001', '--odd-url', 'http://127.0.0.1:3001']),
+    /three distinct/
+  );
+  assert.throws(() => parseCase1HttpOptions(['--timeout-ms', '100']), /500\.\.60000/);
+
+  const urls = {
+    central: 'http://127.0.0.1:3001',
+    odd: 'http://127.0.0.1:3002',
+    even: 'http://127.0.0.1:3003',
+  };
+  assert.throws(
+    () =>
+      validateHealthIdentities(urls, {
+        central: { status: 200, body: { status: 'healthy', application: { nodeId: 'central' } } },
+        odd: { status: 200, body: { status: 'healthy', application: { nodeId: 'central' } } },
+        even: { status: 200, body: { status: 'healthy', application: { nodeId: 'even' } } },
+      }),
+    /reported application\.nodeId=central, expected odd/
+  );
+
+  const okHealth = validateHealthIdentities(urls, {
+    central: { status: 200, body: { status: 'healthy', application: { nodeId: 'central' } } },
+    odd: { status: 200, body: { status: 'healthy', application: { nodeId: 'odd' } } },
+    even: { status: 200, body: { status: 'healthy', application: { nodeId: 'even' } } },
+  });
+  assert.equal(okHealth.odd.nodeId, 'odd');
+
+  assert.equal(
+    measureOverlap([
+      { startRelMs: 10, endRelMs: 25 },
+      { startRelMs: 12, endRelMs: 20 },
+    ]).overlapped,
+    true
+  );
+  assert.equal(
+    measureOverlap([
+      { startRelMs: 10, endRelMs: 15 },
+      { startRelMs: 15, endRelMs: 20 },
+    ]).overlapped,
+    false
+  );
 });
