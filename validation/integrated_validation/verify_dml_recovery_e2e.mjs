@@ -37,7 +37,7 @@ function waitForMysql(containerName) {
   for (let i = 0; i < 120; i += 1) {
     const res = spawnSync(
       'docker',
-      ['exec', '-e', `MYSQL_PWD=${ROOT_PW}`, containerName, 'mysql', '-uroot', '-e', 'SELECT 1'],
+      ['exec', '-e', `MYSQL_PWD=${ROOT_PW}`, containerName, 'mysql', '-h127.0.0.1', '-uroot', '-e', 'SELECT 1'],
       { encoding: 'utf8', windowsHide: true }
     );
     if (res.status === 0) return;

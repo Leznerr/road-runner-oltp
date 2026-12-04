@@ -206,28 +206,35 @@ async function main() {
     });
     appProc.stdout.on('data', (d) => { appLogs += d; });
     appProc.stderr.on('data', (d) => { appLogs += d; });
+    const apiFetch = (url, init = {}) =>
+      fetch(url, {
+        ...init,
+        headers: { Connection: 'close', ...(init.headers || {}) },
+      });
+
     const healthHealthy = await waitForHttp('http://127.0.0.1:3198/health', appProc, () => appLogs);
     assert.equal(healthHealthy.status, 200);
-    const cssRes = await fetch('http://127.0.0.1:3198/css/styles.css');
+    const cssRes = await apiFetch('http://127.0.0.1:3198/css/styles.css');
     assert.equal(cssRes.status, 200);
     assert.match(cssRes.headers.get('content-type') || '', /text\/css/);
 
     docker(['stop', CONTAINERS[0].name]);
-    const homeAfterStop = await fetch('http://127.0.0.1:3198/');
+    assert.equal(appProc.exitCode, null, `App exited unexpectedly after stopping central MySQL: ${appLogs}`);
+    const homeAfterStop = await apiFetch('http://127.0.0.1:3198/');
     assert.equal(homeAfterStop.status, 200);
-    const healthDegradedRes = await fetch('http://127.0.0.1:3198/health');
+    const healthDegradedRes = await apiFetch('http://127.0.0.1:3198/health');
     assert.equal(healthDegradedRes.status, 503);
     const healthDegradedJson = await healthDegradedRes.json();
     const statuses = Object.fromEntries(healthDegradedJson.nodes.map((n) => [n.id, n.status]));
     assert.deepEqual(statuses, { central: 'unavailable', odd: 'reachable', even: 'reachable' });
 
-    const ordersRes = await fetch('http://127.0.0.1:3198/api/orders?page=1&limit=10');
+    const ordersRes = await apiFetch('http://127.0.0.1:3198/api/orders?page=1&limit=10');
     assert.equal(ordersRes.status, 200);
     assert.equal(ordersRes.headers.get('x-read-source'), 'fragments');
     const ordersJson = await ordersRes.json();
     assert.deepEqual(ordersJson.map((r) => r.id), [1, 2]);
 
-    const patchRes = await fetch('http://127.0.0.1:3198/api/orders/1', {
+    const patchRes = await apiFetch('http://127.0.0.1:3198/api/orders/1', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ deliveryRiderId: 777 }),
@@ -238,7 +245,7 @@ async function main() {
     assert.equal(patchJson.meta.coordination.mode, 'degraded');
     assert.equal(['failed', 'pending'].includes(patchJson.replication.status), true);
 
-    const reportRes = await fetch('http://127.0.0.1:3198/api/reports?type=summary');
+    const reportRes = await apiFetch('http://127.0.0.1:3198/api/reports?type=summary');
     assert.equal(reportRes.status, 200);
     const reportText = await reportRes.text();
     assert.match(reportText, /Total logical orders: 2/);
