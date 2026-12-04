@@ -98,16 +98,29 @@ async function openReader(poolManager, nodeKey, level, refMs = null) {
   }
 }
 
-async function closeReader(reader, refMs = null) {
-  const txEndedRelMs = refMs !== null ? elapsedMs(refMs) : null;
+async function closeReader(reader, refMsOrOpts = null) {
+  const opts = refMsOrOpts && typeof refMsOrOpts === 'object' ? refMsOrOpts : {};
+  const refMs = typeof refMsOrOpts === 'number' ? refMsOrOpts : opts.refMs;
+  const txEndedRelMs = typeof refMs === 'number' ? elapsedMs(refMs) : null;
+  const rollback = Boolean(opts.rollback);
   try {
-    await reader.conn.commit();
+    if (rollback) {
+      await reader.conn.rollback();
+    } else {
+      await reader.conn.commit();
+    }
     await reader.conn.query('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     reader.conn.release();
-  } catch {
+    return { txEndedRelMs, committed: !rollback, rolledBack: rollback, commitError: null };
+  } catch (err) {
     reader.conn.destroy();
+    return {
+      txEndedRelMs,
+      committed: false,
+      rolledBack: rollback,
+      commitError: (err && (err.code || err.message)) || 'CLOSE_FAILED',
+    };
   }
-  return txEndedRelMs;
 }
 
 async function timedRead(reader, id) {
@@ -186,37 +199,62 @@ function trackedRead(reader, id) {
 async function runConcurrentReadsCase(ctx, level, placementSpec) {
   const trialStartedAt = new Date().toISOString();
   const startedAt = performance.now();
-  const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c1-${ctx.next()}`);
-  const expected = {
-    id: row.id,
-    orderNumber: row.orderNumber,
-    userId: row.userId,
-    deliveryDate: row.deliveryDate,
-    deliveryRiderId: row.deliveryRiderId,
-  };
-  const placement = getRecordPlacement(row.id);
-  const targetNodes = placementSpec.readers.map((role) => resolveNode(role, placement));
+  const targetNodes = placementSpec.readers.map((role) =>
+    role === 'central' ? 'central' : null
+  );
+  let row = null;
+  let expected = null;
+  let placement = null;
+  let resolvedNodes = targetNodes;
   let readers = [];
   let reads = [];
-  let txEndTimes = [];
+  let closeResults = [];
   let error = null;
 
   try {
-    readers = await Promise.all(
-      targetNodes.map((nodeKey) => openReader(ctx.poolManager, nodeKey, level, startedAt))
+    row = await createFixture(ctx.coordinator, `${ctx.runTag}-c1-${ctx.next()}`);
+    expected = {
+      id: row.id,
+      orderNumber: row.orderNumber,
+      userId: row.userId,
+      deliveryDate: row.deliveryDate,
+      deliveryRiderId: row.deliveryRiderId,
+    };
+    placement = getRecordPlacement(row.id);
+    resolvedNodes = placementSpec.readers.map((role) => resolveNode(role, placement));
+
+    const settledReaders = await Promise.allSettled(
+      resolvedNodes.map((nodeKey) => openReader(ctx.poolManager, nodeKey, level, startedAt))
     );
-    reads = await Promise.all(readers.map((r) => timedFullRead(r, row.id, startedAt)));
+    readers = settledReaders.filter((s) => s.status === 'fulfilled').map((s) => s.value);
+    const rejectedReader = settledReaders.find((s) => s.status === 'rejected');
+    if (rejectedReader) {
+      const err = rejectedReader.reason;
+      error = (err && (err.code || err.message)) || 'CASE1_ACQUIRE_ERROR';
+    } else {
+      reads = await Promise.all(readers.map((r) => timedFullRead(r, row.id, startedAt)));
+    }
   } catch (err) {
-    error = (err && err.code) || (err && err.message) || 'CASE1_READ_ERROR';
+    error = (err && (err.code || err.message)) || 'CASE1_READ_ERROR';
   } finally {
     if (readers.length) {
-      txEndTimes = await Promise.all(readers.map((r) => closeReader(r, startedAt)));
+      closeResults = await Promise.all(
+        readers.map((r) => closeReader(r, { refMs: startedAt, rollback: Boolean(error) }))
+      );
     }
+  }
+
+  const commitFailure = closeResults.find((c) => c && c.commitError);
+  if (!error && commitFailure) {
+    error = commitFailure.commitError;
+  } else if (!error && readers.length > 0 && closeResults.some((c) => !c || !c.committed)) {
+    error = 'CASE1_COMMIT_INCOMPLETE';
   }
 
   const readerRecords = readers.map((r, i) => {
     const rd = reads[i];
-    const txEndedRelMs = typeof txEndTimes[i] === 'number' ? txEndTimes[i] : null;
+    const closed = closeResults[i] || {};
+    const txEndedRelMs = typeof closed.txEndedRelMs === 'number' ? closed.txEndedRelMs : null;
     const matchesExpected = rd ? sameOrderRow(rd.row, expected) : false;
     return {
       node: r.nodeKey,
@@ -228,6 +266,8 @@ async function runConcurrentReadsCase(ctx, level, placementSpec) {
       readStartedRelMs: rd ? rd.readStartedRelMs : null,
       readEndedRelMs: rd ? rd.readEndedRelMs : null,
       txEndedRelMs,
+      committed: Boolean(closed.committed),
+      ...(closed.commitError ? { commitError: closed.commitError } : {}),
       value: rd ? rd.value : null,
       row: rd ? rd.row : null,
       matchesExpected,
@@ -238,16 +278,27 @@ async function runConcurrentReadsCase(ctx, level, placementSpec) {
   const overlap = measureTxOverlap(
     readerRecords.map((r) => ({ startRelMs: r.txStartedRelMs, endRelMs: r.txEndedRelMs }))
   );
-  const copies = await readCopies(ctx.poolManager, placement);
-  const otherFragment = placement.fragmentNode === 'odd' ? 'even' : 'odd';
-  const [otherRows] = await ctx.poolManager.execute(otherFragment, 'SELECT id FROM Orders WHERE id = ?', [row.id]);
-  const placedCorrectly = otherRows.length === 0;
+
+  let placedCorrectly = false;
+  let converged = false;
+  if (placement && expected) {
+    try {
+      const copies = await readCopies(ctx.poolManager, placement);
+      const otherFragment = placement.fragmentNode === 'odd' ? 'even' : 'odd';
+      const [otherRows] = await ctx.poolManager.execute(otherFragment, 'SELECT id FROM Orders WHERE id = ?', [row.id]);
+      placedCorrectly = otherRows.length === 0;
+      converged =
+        copiesConverged(copies) && Object.values(copies).every((c) => sameOrderRow(c, expected));
+    } catch (err) {
+      if (!error) error = (err && (err.code || err.message)) || 'CASE1_VERIFY_ERROR';
+    }
+  }
+
   const consistent =
     !error &&
-    readerRecords.length === targetNodes.length &&
-    readerRecords.every((r) => r.matchesExpected && r.confirmedIsolation === level);
-  const converged =
-    copiesConverged(copies) && Object.values(copies).every((c) => sameOrderRow(c, expected));
+    expected !== null &&
+    readerRecords.length === resolvedNodes.length &&
+    readerRecords.every((r) => r.matchesExpected && r.confirmedIsolation === level && r.committed);
   const valid = Boolean(!error && consistent && converged && placedCorrectly && overlap.overlapped);
 
   return {
@@ -257,8 +308,8 @@ async function runConcurrentReadsCase(ctx, level, placementSpec) {
     level,
     placement: placementSpec.id,
     placementLabel: placementSpec.label,
-    crossNode: new Set(targetNodes).size > 1,
-    orderId: row.id,
+    crossNode: new Set(resolvedNodes.filter(Boolean)).size > 1,
+    orderId: row ? row.id : null,
     expected,
     readers: readerRecords,
     overlapped: overlap.overlapped,

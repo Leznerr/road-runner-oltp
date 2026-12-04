@@ -359,3 +359,165 @@ test('Case 1 SQL validation: overlap windows, 5-column checks, and excluding non
   assert.equal(isValidCase1Run(legacy), false);
   assert.equal(summarizeLevel({ 1: { runs: [validRun, nonOverlapping, wrongPlacement, errored, legacy] } }, RC)[1], '1/5');
 });
+
+test('Case 1 harness reliability: cleans acquired reader on sibling failure, rejects commit failure, and preserves failures', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { CASE_RUNNERS, PLACEMENTS, LEVELS } = require('../scripts/concurrency/cases');
+  const { writeCaseReport } = require('../scripts/concurrency/report');
+
+  // 1. Reader acquisition failure still rolls back and releases every already-opened reader connection.
+  let released1 = 0;
+  let rolledBack1 = 0;
+  let acquireCount = 0;
+  const ctxAcquireFail = {
+    poolManager: {
+      async acquireConnection() {
+        acquireCount += 1;
+        if (acquireCount === 1) {
+          return {
+            async query(sql) { return sql.includes('@@') ? [[{ level: 'READ-COMMITTED', dbName: 'central', connectionId: 11 }]] : [[]]; },
+            async beginTransaction() {},
+            async commit() { throw new Error('must rollback instead of commit on acquire failure'); },
+            async rollback() { rolledBack1 += 1; },
+            release() { released1 += 1; },
+            destroy() {},
+          };
+        }
+        throw Object.assign(new Error('peer down'), { code: 'ECONNREFUSED' });
+      },
+      async execute() { return [[]]; },
+    },
+    coordinator: {
+      async createOrder() {
+        return {
+          order: { id: 1, orderNumber: 'MCO2-TEST-1', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 },
+          replication: { status: 'applied' },
+        };
+      },
+    },
+    runTag: 't1',
+    next: () => 1,
+  };
+  const rAcquire = await CASE_RUNNERS[1](ctxAcquireFail, LEVELS.RC, PLACEMENTS[1][0]);
+  assert.equal(rAcquire.valid, false);
+  assert.equal(rAcquire.error, 'ECONNREFUSED');
+  assert.equal(rolledBack1, 1);
+  assert.equal(released1, 1);
+
+  // 2. Commit failure marks affected trial invalid and exposes commitError without suppressing it.
+  let destroyedOnCommitErr = 0;
+  const ctxCommitFail = {
+    poolManager: {
+      async acquireConnection(k) {
+        return {
+          async query(sql) { return sql.includes('@@') ? [[{ level: 'READ-COMMITTED', dbName: k, connectionId: 21 }]] : [[]]; },
+          async beginTransaction() {},
+          async execute() { return [[{ id: 1, orderNumber: 'MCO2-TEST-2', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 }]]; },
+          async commit() { throw Object.assign(new Error('commit lost'), { code: 'UNCERTAIN_COMMIT' }); },
+          release() {},
+          destroy() { destroyedOnCommitErr += 1; },
+        };
+      },
+      async execute(k, sql) {
+        if (sql.includes('orderNumber')) return [[{ id: 1, orderNumber: 'MCO2-TEST-2', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 }]];
+        return [[]];
+      },
+    },
+    coordinator: {
+      async createOrder() {
+        return {
+          order: { id: 1, orderNumber: 'MCO2-TEST-2', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 },
+          replication: { status: 'applied' },
+        };
+      },
+    },
+    runTag: 't2',
+    next: () => 2,
+  };
+  const rCommit = await CASE_RUNNERS[1](ctxCommitFail, LEVELS.RC, PLACEMENTS[1][0]);
+  assert.equal(rCommit.valid, false);
+  assert.equal(rCommit.consistent, false);
+  assert.equal(rCommit.error, 'UNCERTAIN_COMMIT');
+  assert.ok(destroyedOnCommitErr >= 1);
+  assert.equal(rCommit.readers.some((r) => r.committed === false && r.commitError === 'UNCERTAIN_COMMIT'), true);
+
+  // 3. Fixture creation & post-read verification failures return failed trial objects instead of throwing.
+  const rFixtureFail = await CASE_RUNNERS[1]({
+    poolManager: ctxCommitFail.poolManager,
+    coordinator: { async createOrder() { throw Object.assign(new Error('alloc down'), { code: 'DB_UNAVAILABLE' }); } },
+    runTag: 't3',
+    next: () => 3,
+  }, LEVELS.RC, PLACEMENTS[1][0]);
+  assert.equal(rFixtureFail.valid, false);
+  assert.equal(rFixtureFail.error, 'DB_UNAVAILABLE');
+
+  const rVerifyFail = await CASE_RUNNERS[1]({
+    poolManager: {
+      acquireConnection: async (k) => ({
+        async query(sql) { return sql.includes('@@') ? [[{ level: 'READ-COMMITTED', dbName: k, connectionId: 31 }]] : [[]]; },
+        async beginTransaction() {},
+        async execute() { return [[{ id: 1, orderNumber: 'MCO2-TEST-4', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 }]]; },
+        async commit() {},
+        release() {},
+        destroy() {},
+      }),
+      async execute() { throw Object.assign(new Error('verify failed'), { code: 'VERIFY_ERR' }); },
+    },
+    coordinator: {
+      async createOrder() {
+        return {
+          order: { id: 1, orderNumber: 'MCO2-TEST-4', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 },
+          replication: { status: 'applied' },
+        };
+      },
+    },
+    runTag: 't4',
+    next: () => 4,
+  }, LEVELS.RC, PLACEMENTS[1][0]);
+  assert.equal(rVerifyFail.valid, false);
+  assert.equal(rVerifyFail.error, 'VERIFY_ERR');
+
+  // 4. Retesting preserves prior failed trials inside preservedFailures without losing earlier failure evidence.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-case1-preserve-'));
+  try {
+    const env = { generatedAt: '2026-12-05T00:00:00Z', gitCommit: 'abc1234', mysqlVersions: ['central 8.0.46'], replication: 'Role C replication module', lockTimeoutS: 5 };
+    writeCaseReport({
+      caseNumber: 1,
+      target: 'cloud',
+      environment: env,
+      runs: [rCommit],
+      repeat: 1,
+      outDir: tmpDir,
+    });
+    const cleanRun = {
+      case: 1,
+      level: LEVELS.RC,
+      placement: 'P1',
+      placementLabel: 'central + fragment readers',
+      overlapped: true,
+      consistent: true,
+      converged: true,
+      placedCorrectly: true,
+      valid: true,
+      readers: [{ readMs: 0.4 }, { readMs: 0.5 }],
+    };
+    const retest = writeCaseReport({
+      caseNumber: 1,
+      target: 'cloud',
+      environment: { ...env, gitCommit: 'def5678' },
+      runs: [cleanRun],
+      repeat: 1,
+      outDir: tmpDir,
+    });
+    const saved = JSON.parse(fs.readFileSync(retest.jsonPath, 'utf8'));
+    assert.equal(saved.runs.length, 1);
+    assert.equal(saved.runs[0].valid, true);
+    assert.equal(saved.preservedFailures.length, 1);
+    assert.equal(saved.preservedFailures[0].failedRuns[0].error, 'UNCERTAIN_COMMIT');
+    assert.match(fs.readFileSync(retest.markdownPath, 'utf8'), /Preserved prior failures:.*1 failed trial/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

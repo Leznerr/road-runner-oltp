@@ -332,7 +332,35 @@ function selectionSentence(selection) {
   );
 }
 
-function buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns, benchmarkSummaries, selection, repeat }) {
+function isFailedRun(caseNumber, run) {
+  if (!run) return true;
+  if (caseNumber === 1) return !isValidCase1Run(run);
+  if (caseNumber === 2) return Boolean(run.error || run.converged === false || !run.readers || run.readers.length === 0);
+  return Boolean(run.pass === false || run.error);
+}
+
+function loadPreservedFailures(jsonPath, caseNumber) {
+  if (!fs.existsSync(jsonPath)) return [];
+  try {
+    const prev = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    const preserved = Array.isArray(prev.preservedFailures) ? [...prev.preservedFailures] : [];
+    const prevFailed = Array.isArray(prev.runs) ? prev.runs.filter((r) => isFailedRun(caseNumber, r)) : [];
+    if (prevFailed.length > 0) {
+      preserved.push({
+        archivedAt: new Date().toISOString(),
+        environment: prev.environment || null,
+        failedRuns: prevFailed,
+      });
+    }
+    return preserved;
+  } catch {
+    return [];
+  }
+}
+
+function buildCaseMarkdown({
+  caseNumber, target, environment, runs, baselineRuns, benchmarkSummaries, selection, repeat, preservedFailures = [],
+}) {
   const { header, rows } = aggregateCaseRuns(caseNumber, runs);
   const parts = [
     `# ${CASE_TITLES[caseNumber]} (${target})`,
@@ -345,6 +373,10 @@ function buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns
     '',
     markdownTable(header, rows),
   ];
+  const archivedFailedCount = preservedFailures.reduce((sum, entry) => sum + (entry.failedRuns ? entry.failedRuns.length : 0), 0);
+  if (archivedFailedCount > 0) {
+    parts.push('', `> **Preserved prior failures:** ${archivedFailedCount} failed trial(s) from previous run(s) remain archived in \`case${caseNumber}_${target}.json\` (\`preservedFailures\`).`);
+  }
 
   if (baselineRuns.length) {
     const baseline = aggregateBaselineRuns(baselineRuns);
@@ -392,23 +424,47 @@ function buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns
   return parts.join('\n') + '\n';
 }
 
-function writeCaseReport({ caseNumber, target, environment, runs, baselineRuns = [], benchmarks = [], repeat = 1 }) {
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  const base = path.join(OUTPUT_DIR, `case${caseNumber}_${target}`);
+function writeCaseReport({
+  caseNumber, target, environment, runs, baselineRuns = [], benchmarks = [], repeat = 1, outDir = OUTPUT_DIR,
+}) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const base = path.join(outDir, `case${caseNumber}_${target}`);
+  const preservedFailures = loadPreservedFailures(`${base}.json`, caseNumber);
   const benchmarkSummaries = aggregateBenchmarks(benchmarks);
   const selection = benchmarkSummaries.length ? selectIsolationLevel(runs, benchmarkSummaries) : null;
 
   fs.writeFileSync(
     `${base}.json`,
     JSON.stringify(
-      { caseNumber, target, repeat, environment, runs, baselineRuns, benchmarks, benchmarkSummaries, selection },
+      {
+        caseNumber,
+        target,
+        repeat,
+        environment,
+        runs,
+        baselineRuns,
+        benchmarks,
+        benchmarkSummaries,
+        selection,
+        ...(preservedFailures.length ? { preservedFailures } : {}),
+      },
       null,
       2
     ) + '\n'
   );
   fs.writeFileSync(
     `${base}.md`,
-    buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns, benchmarkSummaries, selection, repeat })
+    buildCaseMarkdown({
+      caseNumber,
+      target,
+      environment,
+      runs,
+      baselineRuns,
+      benchmarkSummaries,
+      selection,
+      repeat,
+      preservedFailures,
+    })
   );
   let recordsPath = null;
   if (caseNumber === 3) {
