@@ -347,3 +347,14 @@ test('verify-cloud-nodes: migration gate rejects missing tables, invalid Recover
   }
   assert.throws(() => assertMigrationReady('central', { ...ready, maxOrderId: null }), /high-water mark/);
 });
+
+test('verify-cloud-nodes: cloud peer grants must be strictly DML-only', () => {
+  const db = { user: 'roadrunner_peer', database: 'roadrunner_shard_odd' };
+  const grants = (privs) => "GRANT USAGE ON *.* TO `roadrunner_peer`@`%`\nGRANT " + privs + " ON `roadrunner_shard_odd`.* TO `roadrunner_peer`@`%`";
+  const dml = 'SELECT, INSERT, UPDATE, DELETE';
+  assert.deepEqual([...checkScopedGrants(grants(dml), db, 'odd')].sort(), ['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+  for (const extra of ['CREATE', 'ALTER', 'DROP', 'INDEX', 'EXECUTE', 'TRIGGER', 'ALL PRIVILEGES', 'ALL']) {
+    const privileges = extra.startsWith('ALL') ? extra : dml + ', ' + extra;
+    assert.throws(() => checkScopedGrants(grants(privileges), db, 'odd'), /Unexpected peer privilege/);
+  }
+});
