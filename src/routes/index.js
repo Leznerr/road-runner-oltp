@@ -40,7 +40,7 @@ function createRootRouter({ config, poolManager, services = {} }) {
 
   const orderService =
     services.orderService ||
-    createOrderService({ config, poolManager, transactionCoordinator });
+    createOrderService({ config, poolManager, transactionCoordinator, recoveryManager });
   const reportService =
     services.reportService || createReportService({ config, poolManager });
 

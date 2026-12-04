@@ -52,6 +52,49 @@ export function readOrderList(value) {
   return value.map(readOrder);
 }
 
+const fragmentNames = new Set(['odd', 'even']);
+const copyNames = { central: 'Node 1 (central)', odd: 'the odd fragment', even: 'the even fragment', fragments: 'the fragments' };
+
+// Warning for a read that is incomplete or may be out of date, or null when it is neither.
+export function readNotice(headers) {
+  const source = headers.get('X-Read-Source');
+  const freshness = headers.get('X-Read-Freshness');
+  const missing = (headers.get('X-Read-Missing') ?? '').split(',').filter((name) => fragmentNames.has(name));
+  if (missing.length) {
+    return {
+      tone: 'warning',
+      title: 'Incomplete results: part of the data is unreachable',
+      description: 'Node 1 (central) and the ' + missing.join(' and ') + ' fragment cannot be reached, so ' +
+        missing.join('- and ') + '-numbered orders are missing from this list. The rest may also be out of date.',
+    };
+  }
+  if (freshness === 'catching-up') {
+    return {
+      tone: 'warning',
+      title: 'Results may be out of date',
+      description: 'Some changes have not reached ' + (copyNames[source] ?? 'this copy') +
+        ' yet; recovery is applying them. Search again shortly to see them.',
+    };
+  }
+  if (source && source !== 'central') {
+    return {
+      tone: 'warning',
+      title: 'Results may be out of date',
+      description: 'Node 1 (central) is unavailable, so these results come from the fragment copies. ' +
+        'Changes that had not reached them before the outage are not shown.',
+    };
+  }
+  if (freshness === 'unverified') {
+    return {
+      tone: 'warning',
+      title: 'Could not confirm results are up to date',
+      description: 'A recovery log could not be read or still has unresolved conflicts, so some changes may differ from ' +
+        (copyNames[source] ?? 'Node 1 (central)') + '.',
+    };
+  }
+  return null;
+}
+
 export const writeModes = Object.freeze(['add', 'edit', 'delete']);
 const writeFields = [
   ['orderNumber', 'Order number'],
@@ -395,7 +438,7 @@ export function setupOrders(view) {
     detailRequest.run({
       path: '/api/orders/' + orderId,
       loading: 'Loading order details…',
-      onSuccess(value) {
+      onSuccess(value, headers) {
         const order = readOrder(value);
         if (order.id !== orderId) throw new RequestFailure('UNEXPECTED_RESPONSE');
         for (const [key, label] of columns) {
@@ -411,7 +454,9 @@ export function setupOrders(view) {
         detailOrder = order;
         detailEdit.disabled = false;
         detailDelete.disabled = false;
-        showState(detailStatus, 'Order details loaded', '', 'success');
+        const notice = readNotice(headers);
+        if (notice) showState(detailStatus, notice.title, notice.description, notice.tone);
+        else showState(detailStatus, 'Order details loaded', '', 'success');
       },
     });
   }
@@ -485,7 +530,7 @@ export function setupOrders(view) {
     searchRequest.run({
       path: '/api/orders?' + query,
       loading: 'Searching orders…',
-      onSuccess(value) {
+      onSuccess(value, headers) {
         const list = readOrderList(value);
         const limit = Number(query.get('limit'));
         if (list.length > limit) throw new RequestFailure('UNEXPECTED_RESPONSE');
@@ -494,7 +539,11 @@ export function setupOrders(view) {
         const column = [...view.querySelectorAll('[data-column]')].find((item) => item.dataset.column === query.get('sortBy'));
         column?.setAttribute('aria-sort', query.get('sortDir') === 'DESC' ? 'descending' : 'ascending');
         setPage('Page ' + page, page > 1, list.length === limit && page < 1000);
-        if (list.length) {
+        const notice = readNotice(headers);
+        if (notice) {
+          const count = list.length === 1 ? '1 order on this page' : list.length + ' orders on this page';
+          showState(status, notice.title, count + '. ' + notice.description, notice.tone);
+        } else if (list.length) {
           const count = list.length + (list.length === 1 ? ' order on this page' : ' orders on this page');
           showState(status, hasFilters(query) ? count : 'Showing all orders · ' + count, '', 'success');
         } else if (page > 1) {

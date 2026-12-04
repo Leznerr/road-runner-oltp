@@ -159,6 +159,24 @@ function otherCopy(sourceNode, orderId) {
   return sourceNode === 'central' ? getRecordPlacement(orderId).fragmentNode : 'central';
 }
 
+function isUnresolvedConflictRow(row) {
+  if (!row) return false;
+  if (row.op === 'insert') return true;
+  const note = typeof row.last_error === 'string' ? row.last_error : '';
+  const prefix = note.startsWith('PARTIAL_REPLAY:')
+    ? 'PARTIAL_REPLAY:'
+    : note.startsWith('STALE_REPLAY:')
+      ? 'STALE_REPLAY:'
+      : null;
+  if (!prefix) return true;
+  try {
+    const parsed = JSON.parse(note.slice(prefix.length));
+    return !Array.isArray(parsed.unresolved) || parsed.unresolved.length > 0;
+  } catch {
+    return true;
+  }
+}
+
 function createRecoveryManager({ config, poolManager, logger = console }) {
   if (!config || !poolManager) {
     throw new TypeError('createRecoveryManager requires config and poolManager');
@@ -325,6 +343,58 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
       if (rows.length > 0) return true;
     }
     return false;
+  }
+
+  /**
+   * Which of `targets` still have pending missed writes (catchingUp) and which could
+   * not be confirmed current because an outbox was skipped, unreadable, or holds
+   * unresolved recovery conflicts (unverified).
+   */
+  async function catchUpStatus(targets, { skip = [] } = {}) {
+    const verdicts = await Promise.all(
+      targets.map(async (targetNode) => {
+        let unknown = false;
+        const found = await Promise.all(
+          VALID_NODE_IDS.map(async (logNode) => {
+            const canHoldPending = logNode !== targetNode;
+            if (skip.includes(logNode)) {
+              if (canHoldPending) unknown = true;
+              return false;
+            }
+            try {
+              await ensureTable(logNode);
+              if (canHoldPending) {
+                const [pendingRows] = await poolManager.execute(
+                  logNode,
+                  `SELECT seq FROM ${TABLE} WHERE target_node = ? AND status = 'pending' LIMIT 1`,
+                  [targetNode]
+                );
+                if (pendingRows.length > 0) return true;
+              }
+              const [conflictRows] = await poolManager.execute(
+                logNode,
+                `SELECT op, last_error FROM ${TABLE}
+                  WHERE status = 'skipped_stale' AND (target_node = ? OR source_node = ?)`,
+                [targetNode, targetNode]
+              );
+              if (conflictRows.some(isUnresolvedConflictRow)) {
+                unknown = true;
+              }
+              return false;
+            } catch {
+              unknown = true;
+              return false;
+            }
+          })
+        );
+        if (found.some(Boolean)) return 'catchingUp';
+        return unknown ? 'unverified' : 'current';
+      })
+    );
+    return {
+      catchingUp: targets.filter((_, i) => verdicts[i] === 'catchingUp'),
+      unverified: targets.filter((_, i) => verdicts[i] === 'unverified'),
+    };
   }
 
   async function readPending(targetNode, limit) {
@@ -639,6 +709,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     logMissedWrite,
     recordIfMissed,
     hasPendingFor,
+    catchUpStatus,
     replayPendingOperations,
     getStatus,
     start,

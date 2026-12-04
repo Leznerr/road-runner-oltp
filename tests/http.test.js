@@ -192,6 +192,62 @@ test('console client sends only approved query keys and preserves transaction ou
   assert.throws(() => readOrderList([{ id: 1 }]), { code: 'UNEXPECTED_RESPONSE' });
 });
 
+test('console warns when order results are incomplete or possibly out of date', async () => {
+  const { readNotice } = await import('../public/js/orders.mjs');
+  const headers = (entries) => new Headers(entries);
+
+  assert.equal(readNotice(headers({ 'X-Read-Source': 'central', 'X-Read-Freshness': 'current' })), null);
+  assert.equal(readNotice(headers({ 'X-Read-Source': 'central' })), null, 'no check reported for a Node 1 read');
+
+  const missing = readNotice(headers({ 'X-Read-Source': 'fragments', 'X-Read-Missing': 'even', 'X-Read-Freshness': 'unverified' }));
+  assert.equal(missing.tone, 'warning');
+  assert.match(missing.title, /incomplete/i);
+  assert.match(missing.description, /even-numbered orders are missing/i);
+
+  const catchingUp = readNotice(headers({ 'X-Read-Source': 'central', 'X-Read-Freshness': 'catching-up' }));
+  assert.equal(catchingUp.tone, 'warning');
+  assert.match(catchingUp.title, /out of date/i);
+  assert.match(catchingUp.description, /recovery/i);
+
+  const fragments = readNotice(headers({ 'X-Read-Source': 'fragments' }));
+  assert.match(fragments.title, /out of date/i);
+  assert.match(fragments.description, /Node 1/);
+  assert.match(readNotice(headers({ 'X-Read-Source': 'odd', 'X-Read-Freshness': 'current' })).description, /Node 1/);
+  const unverified = readNotice(headers({ 'X-Read-Source': 'central', 'X-Read-Freshness': 'unverified' }));
+  assert.match(unverified.title, /could not confirm/i);
+  assert.match(unverified.description, /unresolved conflicts/i);
+
+  assert.equal(readNotice(headers({ 'X-Read-Source': 'fragments', 'X-Read-Missing': '<script>' })).description.includes('<script>'), false);
+});
+
+test('order reads expose the answering copy, missing fragments and freshness in headers', async () => {
+  const result = { orders: [], order: { id: 3 }, source: 'fragments', missing: ['even'], freshness: 'unverified' };
+  const runtime = await startServer({
+    config: makeTestConfig({ NODE_ID: 'odd' }),
+    poolManager: createTrackingPoolManager(),
+    port: 0,
+    services: {
+      orderService: {
+        async listOrders() { return result; },
+        async getOrderById() { return { ...result, source: 'odd', missing: undefined, freshness: 'catching-up' }; },
+        async createOrder() {}, async updateOrder() {}, async deleteOrder() {},
+      },
+    },
+  });
+  try {
+    const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
+    const list = await fetch(`${baseUrl}/api/orders`);
+    assert.equal(list.headers.get('x-read-source'), 'fragments');
+    assert.equal(list.headers.get('x-read-missing'), 'even');
+    assert.equal(list.headers.get('x-read-freshness'), 'unverified');
+    const one = await fetch(`${baseUrl}/api/orders/3`);
+    assert.equal(one.headers.get('x-read-freshness'), 'catching-up');
+    assert.equal(one.headers.get('x-read-missing'), null);
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
 test('console order editor builds safe write payloads, validates inputs, and checks write results', async () => {
   const { writeIssue, writePayload, readWriteResult } = await import('../public/js/orders.mjs');
   const { explainFailure, RequestFailure } = await import('../public/js/api.mjs');

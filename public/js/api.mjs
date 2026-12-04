@@ -123,7 +123,7 @@ async function send(path, { type = 'json', method = 'GET', body, signal }) {
       cache: 'no-store',
       redirect: 'error',
     });
-    return await readResponse(response, type);
+    return [await readResponse(response, type), response.headers];
   } catch (error) {
     if (error instanceof RequestFailure || signal.aborted) throw error;
     throw new RequestFailure(deadline.aborted ? 'CLIENT_TIMEOUT' : 'NETWORK_ERROR');
@@ -153,8 +153,8 @@ export function createRequest(button, status, feature) {
     button?.setAttribute('aria-disabled', 'true');
     showState(status, loading, '', 'loading');
     try {
-      const value = await send(path, { type, method, body, signal: request.signal });
-      if (current === request) onSuccess(value);
+      const [value, headers] = await send(path, { type, method, body, signal: request.signal });
+      if (current === request) onSuccess(value, headers);
     } catch (error) {
       if (current === request) {
         const { title, description, tone } = explainFailure(error, feature);

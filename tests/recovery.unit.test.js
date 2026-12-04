@@ -43,6 +43,18 @@ function createFakeCluster() {
       const [orderId, target] = params;
       return [n.log.filter((e) => e.order_id === orderId && e.target_node === target && e.status === 'pending').slice(0, 1)];
     }
+    if (s.startsWith('SELECT seq FROM RecoveryLog WHERE target_node')) {
+      const [target] = params;
+      return [n.log.filter((e) => e.target_node === target && e.status === 'pending').slice(0, 1)];
+    }
+    if (s.startsWith('SELECT op, last_error FROM RecoveryLog')) {
+      const [target] = params;
+      return [
+        n.log
+          .filter((e) => e.status === 'skipped_stale' && (e.target_node === target || e.source_node === target))
+          .map((e) => ({ op: e.op, last_error: e.last_error ?? null })),
+      ];
+    }
     if (s.startsWith('SELECT status FROM RecoveryLog WHERE seq')) {
       const [seq, id, target] = params;
       return [n.log.filter((e) => e.seq === seq && e.order_id === id && e.target_node === target).map((e) => ({ status: e.status }))];
@@ -281,6 +293,65 @@ test('hasPendingFor: reads the order\'s other copy and Node 1, and throws when o
   cluster.nodes.central.up = false;
   await assert.rejects(m.hasPendingFor('even', 8), 'an unreadable outbox must not be reported as clear');
   await assert.rejects(m.hasPendingFor('nowhere', 8), TypeError);
+});
+
+test('catchUpStatus: a copy is catching up while any reachable outbox holds a pending entry for it', async () => {
+  const cluster = createFakeCluster();
+  const m = makeManager(cluster);
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: [] });
+
+  await m.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'odd', targetNode: 'central' });
+  assert.deepEqual(await m.catchUpStatus(['central', 'even']), { catchingUp: ['central'], unverified: [] });
+
+  cluster.nodes.central.orders.set(7, row(7, 1));
+  await m.replayPendingOperations({ targetNode: 'central' });
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: [] });
+});
+
+test('catchUpStatus: an unreadable or skipped outbox leaves the copy unverified, never current', async () => {
+  const cluster = createFakeCluster();
+  const m = makeManager(cluster);
+  cluster.nodes.odd.up = false;
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: ['central'] });
+
+  cluster.nodes.odd.up = true;
+  // Callers pass nodes they already found unreachable so no second timeout is paid.
+  assert.deepEqual(await m.catchUpStatus(['odd', 'even'], { skip: ['central'] }), { catchingUp: [], unverified: ['odd', 'even'] });
+
+  await m.logMissedWrite({ op: 'update', id: 8, before: row(8, 1), after: row(8, 2), sourceNode: 'central', targetNode: 'even' });
+  cluster.nodes.odd.up = false;
+  assert.deepEqual(await m.catchUpStatus(['even']), { catchingUp: ['even'], unverified: [] }, 'a found entry wins over an unreadable outbox');
+});
+
+test('catchUpStatus: unresolved recovery conflicts prevent current even when zero pending logs remain', async () => {
+  // Resolved later-change-wins partial conflict becomes current once all pending entries finish.
+  const resolvedCluster = createFakeCluster();
+  const resolvedMgr = makeManager(resolvedCluster);
+  resolvedCluster.nodes.central.orders.set(7, order7({ userId: 20, deliveryRiderId: 2 }));
+  resolvedCluster.nodes.odd.orders.set(7, order7({ deliveryRiderId: 9 }));
+  await resolvedMgr.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20, deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await resolvedMgr.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 9 }), sourceNode: 'odd', targetNode: 'central' });
+  await resolvedMgr.replayPendingOperations({ targetNode: 'odd' });
+  assert.deepEqual(await resolvedMgr.catchUpStatus(['central']), { catchingUp: ['central'], unverified: [] });
+  await resolvedMgr.replayPendingOperations({ targetNode: 'central' });
+  assert.deepEqual(await resolvedMgr.catchUpStatus(['central', 'odd']), { catchingUp: [], unverified: [] });
+
+  // Unexplained divergence on target leaves unresolvedColumns -> must stay unverified with 0 pending.
+  const unresolvedCluster = createFakeCluster();
+  const unresolvedMgr = makeManager(unresolvedCluster);
+  unresolvedCluster.nodes.odd.orders.set(7, row(7, 99));
+  await unresolvedMgr.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'central', targetNode: 'odd' });
+  const r1 = (await unresolvedMgr.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(r1.skippedStale, 1);
+  assert.deepEqual(await unresolvedMgr.catchUpStatus(['central', 'odd']), { catchingUp: [], unverified: ['central', 'odd'] });
+
+  // Conflicting skipped_stale insert -> must stay unverified with 0 pending.
+  const insertConflictCluster = createFakeCluster();
+  const insertConflictMgr = makeManager(insertConflictCluster);
+  insertConflictCluster.nodes.odd.orders.set(7, row(7, 88));
+  await insertConflictMgr.logMissedWrite({ op: 'insert', id: 7, before: null, after: row(7, 2), sourceNode: 'central', targetNode: 'odd' });
+  await insertConflictMgr.replayPendingOperations({ targetNode: 'odd' });
+  assert.deepEqual(await insertConflictMgr.catchUpStatus(['central', 'odd']), { catchingUp: [], unverified: ['central', 'odd'] });
 });
 
 test('recordIfMissed: an explicit reason forces logging and is stored as given', async () => {

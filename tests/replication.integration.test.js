@@ -14,6 +14,7 @@ const { createPoolManager, getRecordPlacement } = require('../src/db');
 const { createReplicationManager } = require('../src/replication');
 const { createTransactionCoordinator } = require('../src/transactions');
 const { createReadRouter } = require('../src/access');
+const { createRecoveryManager } = require('../src/recovery');
 
 const PREFIX = 'MCO2-TEST-REPL-';
 const LOCAL_PORTS = { central: 3311, odd: 3312, even: 3313 };
@@ -180,4 +181,101 @@ test('transparent search: central result equals the merged fragments result', as
     (await fallback.listOrders(filtered)).orders.map((r) => r.id),
     (await reads.listOrders(filtered)).orders.map((r) => r.id)
   );
+});
+
+test('freshness: Node 1 is reported as catching up while it misses a write, and current after replay', async () => {
+  const recovery = createRecoveryManager({ config, poolManager, logger: { log() {}, error() {} } });
+  recovery.attachCoordinator(coordinator);
+  const fresh = createReadRouter({ config, poolManager, catchUp: recovery.catchUpStatus });
+  const created = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-fresh`,
+    userId: 1,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const { id } = created.order;
+  const { fragmentNode } = getRecordPlacement(id);
+  const byId = { page: 1, limit: 1, sortBy: 'id', sortDir: 'ASC', orderNumber: `${PREFIX}${tag}-fresh` };
+  assert.equal((await fresh.listOrders(byId)).freshness, 'current', 'precondition: no backlog for Node 1');
+
+  // A degraded write: committed on the fragment only, logged for Node 1.
+  const after = { ...created.order, deliveryRiderId: 333 };
+  await poolManager.execute(fragmentNode, 'UPDATE Orders SET deliveryRiderId = 333 WHERE id = ?', [id]);
+  await recovery.logMissedWrite({ op: 'update', id, before: created.order, after, sourceNode: fragmentNode, targetNode: 'central' });
+
+  const during = await fresh.listOrders(byId);
+  assert.equal(during.source, 'central');
+  assert.equal(during.orders[0].deliveryRiderId, 100, 'Node 1 still shows the old value');
+  assert.equal(during.freshness, 'catching-up');
+  assert.equal((await fresh.getOrder(id)).freshness, 'catching-up');
+
+  await recovery.replayPendingOperations({ targetNode: 'central' });
+  const recovered = await fresh.listOrders(byId);
+  assert.equal(recovered.orders[0].deliveryRiderId, 333);
+  assert.equal(recovered.freshness, 'current');
+});
+
+test('freshness: fragment reads during a Node 1 outage are unverified, and a missing fragment is named', async () => {
+  const recovery = createRecoveryManager({ config, poolManager, logger: { log() {}, error() {} } });
+  const down = (nodes) => ({
+    ...poolManager,
+    acquireConnection: (node, opts) => {
+      if (nodes.includes(node)) {
+        const err = new Error(`${node} down (simulated)`);
+        err.code = 'ECONNREFUSED';
+        return Promise.reject(err);
+      }
+      return poolManager.acquireConnection(node, opts);
+    },
+  });
+  const query = { page: 1, limit: 25, sortBy: 'id', sortDir: 'ASC' };
+  const bothFragments = createReadRouter({ config, poolManager: down(['central']), catchUp: recovery.catchUpStatus });
+  const merged = await bothFragments.listOrders(query);
+  assert.equal(merged.source, 'fragments');
+  assert.deepEqual(merged.missing, []);
+  assert.equal(merged.freshness, 'unverified', 'Node 1 holds the fragments\' backlog and cannot be read');
+
+  const oneFragment = createReadRouter({ config, poolManager: down(['central', 'even']), catchUp: recovery.catchUpStatus });
+  const partial = await oneFragment.listOrders(query);
+  assert.deepEqual(partial.missing, ['even']);
+  assert.equal(partial.freshness, 'unverified');
+  assert.ok(partial.orders.every((r) => r.id % 2 === 1), 'only odd rows are shown');
+});
+
+test('freshness: unresolved recovery conflicts keep freshness unverified with zero pending logs', async () => {
+  const recovery = createRecoveryManager({ config, poolManager, logger: { log() {}, error() {} } });
+  recovery.attachCoordinator(coordinator);
+  const fresh = createReadRouter({ config, poolManager, catchUp: recovery.catchUpStatus });
+  const created = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-unresolved`,
+    userId: 1,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const { id } = created.order;
+  const { fragmentNode } = getRecordPlacement(id);
+  const byId = { page: 1, limit: 1, sortBy: 'id', sortDir: 'ASC', orderNumber: `${PREFIX}${tag}-unresolved` };
+  assert.equal((await fresh.listOrders(byId)).freshness, 'current', 'precondition: clean backlog');
+
+  // Target has an unexplained divergence with no matching rival write; replay settles as skipped_stale with unresolved columns.
+  await poolManager.execute('central', 'UPDATE Orders SET deliveryRiderId = 999 WHERE id = ?', [id]);
+  const logged = await recovery.logMissedWrite({
+    op: 'update',
+    id,
+    before: created.order,
+    after: { ...created.order, deliveryRiderId: 222, assignedColumns: ['deliveryRiderId'] },
+    sourceNode: fragmentNode,
+    targetNode: 'central',
+  });
+  try {
+    const replay = await recovery.replayPendingOperations({ targetNode: 'central' });
+    assert.equal(replay.results[0].skippedStale, 1);
+
+    const after = await fresh.listOrders(byId);
+    assert.equal(after.source, 'central');
+    assert.equal(after.freshness, 'unverified');
+    assert.equal((await fresh.getOrder(id)).freshness, 'unverified');
+  } finally {
+    await poolManager.execute(logged.logNode, 'DELETE FROM RecoveryLog WHERE seq = ?', [logged.seq]);
+  }
 });

@@ -258,6 +258,40 @@ test('read router: search falls back to merging both fragments in the requested 
   assert.deepEqual(partial.orders.map((r) => r.id), [5, 3]);
 });
 
+test('read router: reports freshness from the recovery backlog only when a catch-up check is wired', async () => {
+  const all = [1, 2, 3, 4].map((id) => row(id));
+  const seed = { central: all, odd: all.filter((r) => r.id % 2), even: all.filter((r) => !(r.id % 2)) };
+  const query = { page: 1, limit: 10, sortBy: 'id', sortDir: 'ASC' };
+  const calls = [];
+  const catchUp = (status) => async (targets, options = {}) => {
+    calls.push({ targets, skip: options.skip || [] });
+    return status(targets);
+  };
+
+  const up = createFakeNodes(seed);
+  const current = createReadRouter({ config, poolManager: up.poolManager, catchUp: catchUp(() => ({ catchingUp: [], unverified: [] })) });
+  assert.equal((await current.listOrders(query)).freshness, 'current');
+  assert.deepEqual(calls.pop(), { targets: ['central'], skip: [] });
+
+  const lagging = createReadRouter({ config, poolManager: up.poolManager, catchUp: catchUp((t) => ({ catchingUp: t, unverified: [] })) });
+  assert.equal((await lagging.listOrders(query)).freshness, 'catching-up');
+  assert.equal((await lagging.getOrder(3)).freshness, 'catching-up');
+
+  const evenDown = createFakeNodes(seed, { down: new Set(['central', 'even']) });
+  const degraded = createReadRouter({ config, poolManager: evenDown.poolManager, catchUp: catchUp((t) => ({ catchingUp: [], unverified: t })) });
+  const partial = await degraded.listOrders(query);
+  assert.equal(partial.freshness, 'unverified');
+  assert.deepEqual(calls.pop(), { targets: ['odd'], skip: ['central', 'even'] });
+  await degraded.getOrder(3);
+  assert.deepEqual(calls.pop(), { targets: ['odd'], skip: ['central'] });
+
+  const broken = createReadRouter({ config, poolManager: up.poolManager, catchUp: async () => { throw new Error('log down'); } });
+  assert.equal((await broken.listOrders(query)).freshness, 'unverified', 'a failed check never claims the data is current');
+
+  const unwired = createReadRouter({ config, poolManager: up.poolManager });
+  assert.equal('freshness' in (await unwired.listOrders(query)), false);
+});
+
 test('read router helpers: deterministic comparator and parameterized filters', () => {
   const cmp = compareRows('orderNumber', 'ASC');
   assert.ok(cmp(row(1, { orderNumber: 'a' }), row(2, { orderNumber: 'B' })) < 0);
