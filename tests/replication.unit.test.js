@@ -170,18 +170,20 @@ test('update from a stale source never rolls back a newer value on the target', 
   assert.deepEqual(out.divergedColumns, ['userId']);
 });
 
-test('update of a row the target is missing inserts the full after image', async () => {
+test('update of a row the target is missing never re-inserts it (id contract, #31)', async () => {
   const nodes = createFakeNodes({});
   const rm = createReplicationManager({ config, poolManager: nodes.poolManager });
-  const out = await rm.replicateMutation({
-    op: 'update',
-    id: 6,
-    before: row(6),
-    after: row(6, { userId: 12 }),
-    sourceNode: 'central',
-  });
-  assert.equal(out.action, 'inserted');
-  assert.deepEqual(nodes.data.even.get(6), row(6, { userId: 12 }));
+  await assert.rejects(
+    rm.replicateMutation({
+      op: 'update',
+      id: 6,
+      before: row(6),
+      after: row(6, { userId: 12 }),
+      sourceNode: 'central',
+    }),
+    { code: 'REPLICATION_TARGET_MISSING' }
+  );
+  assert.equal(nodes.data.even.has(6), false);
 });
 
 test('delete: removes the target row; deleting a missing row is success', async () => {
