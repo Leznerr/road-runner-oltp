@@ -21,6 +21,7 @@
 const { parseArgs } = require('node:util');
 const { isLoopbackHost, loadConfig } = require('../src/config');
 const { createPoolManager } = require('../src/db');
+const { assertValidRecoverySchema, inspectRecoveryTable } = require('./migrate-recovery');
 const { verifyReconstruction } = require('./verify-nodes');
 
 const CLOUD_NODES = Object.freeze([
@@ -86,20 +87,70 @@ function assertRemoteAuthorization(config, allowRemote) {
   }
 }
 
+const REQUIRED_DML_PRIVILEGES = Object.freeze(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+
 function checkScopedGrants(grantsText, dbConfig, nodeKey) {
-  if (/ON \*\.\*/.test(grantsText) && !/GRANT USAGE ON \*\.\*/.test(grantsText)) {
-    fail(`Unexpected global privileges for '${dbConfig.user}' on ${nodeKey}: ${grantsText}`);
+  const lines = String(grantsText || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) {
+    fail(`No SHOW GRANTS entries returned for '${dbConfig.user}' on ${nodeKey}.`);
   }
-  const normalized = grantsText.replace(/\\\\_/g, '_').replace(/\\_/g, '_');
-  if (!normalized.includes(`\`${dbConfig.database}\`.*`)) {
-    fail(`Missing scoped database privilege on \`${dbConfig.database}\`.* for ${nodeKey}.`);
+
+  const dbPrivileges = new Set();
+  for (const line of lines) {
+    if (/\bWITH GRANT OPTION\b/i.test(line)) {
+      fail(`Unexpected GRANT OPTION privilege for '${dbConfig.user}' on ${nodeKey}: ${line}`);
+    }
+    const match = /^GRANT\s+(.+?)\s+ON\s+(\S+)\s+TO\s+/i.exec(line);
+    if (!match) {
+      fail(`Unrecognized GRANT statement for '${dbConfig.user}' on ${nodeKey}: ${line}`);
+    }
+    const privs = match[1]
+      .split(',')
+      .map((p) => p.trim().toUpperCase())
+      .filter(Boolean);
+    if (privs.length === 0) {
+      fail(`Empty privilege list for '${dbConfig.user}' on ${nodeKey}: ${line}`);
+    }
+
+    const rawScope = match[2];
+    if (rawScope === '*.*') {
+      if (privs.length !== 1 || privs[0] !== 'USAGE') {
+        fail(`Unexpected global privileges for '${dbConfig.user}' on ${nodeKey}: ${line}`);
+      }
+      continue;
+    }
+
+    const unescapedScope = rawScope.replace(/\\\\_/g, '_').replace(/\\_/g, '_').replace(/`/g, '');
+    const expectedScope = `${dbConfig.database}.*`;
+    if (unescapedScope !== expectedScope) {
+      fail(
+        `Unexpected database/table scope '${rawScope}' for '${dbConfig.user}' on ${nodeKey} (expected '${expectedScope}' only).`
+      );
+    }
+    for (const priv of privs) {
+      dbPrivileges.add(priv);
+      if (priv === 'ALL PRIVILEGES' || priv === 'ALL') {
+        for (const dml of REQUIRED_DML_PRIVILEGES) dbPrivileges.add(dml);
+      }
+    }
   }
+
+  const missingDml = REQUIRED_DML_PRIVILEGES.filter((priv) => !dbPrivileges.has(priv));
+  if (missingDml.length > 0) {
+    fail(
+      `Missing required DML privilege(s) [${missingDml.join(', ')}] on \`${dbConfig.database}\`.* for ${nodeKey}.`
+    );
+  }
+  return dbPrivileges;
 }
 
 async function verifyNodeMetadata(poolManager, node, dbConfig) {
   const [grantRows] = await poolManager.execute(node.key, 'SHOW GRANTS FOR CURRENT_USER()');
   const grantsText = grantRows.map((row) => Object.values(row)[0]).join('\n');
-  checkScopedGrants(grantsText, dbConfig, node.key);
+  const dbPrivileges = checkScopedGrants(grantsText, dbConfig, node.key);
 
   const [metaRows] = await poolManager.execute(node.key, METADATA_SQL);
   if (metaRows.length !== 1) fail(`Orders table not found on ${node.key} (${dbConfig.database}).`);
@@ -130,10 +181,16 @@ async function verifyNodeMetadata(poolManager, node, dbConfig) {
     fail(`Even parity violation on ${node.key}: odd=${odd} even=${even}`);
   }
 
-  return { hasCreateGrant: /\b(CREATE|ALL PRIVILEGES)\b/.test(grantsText) };
+  return {
+    hasCreateGrant:
+      dbPrivileges.has('CREATE') ||
+      dbPrivileges.has('ALL PRIVILEGES') ||
+      dbPrivileges.has('ALL'),
+  };
 }
 
 async function inspectMigrations(poolManager, nodeKey) {
+  const recoveryDetails = await inspectRecoveryTable(poolManager, nodeKey);
   const [tables] = await poolManager.execute(
     nodeKey,
     `SELECT TABLE_NAME
@@ -152,7 +209,8 @@ async function inspectMigrations(poolManager, nodeKey) {
     maxOrderId = rows.length === 1 && rows[0].maxOrderId != null ? Number(rows[0].maxOrderId) : null;
   }
   return {
-    recoveryLog: found.has('RecoveryLog'),
+    recoveryLog: recoveryDetails.exists,
+    recoveryDetails,
     orderIdAllocator: found.has('OrderIdAllocator'),
     allocatorNextId,
     maxOrderId,
@@ -161,6 +219,13 @@ async function inspectMigrations(poolManager, nodeKey) {
 
 function assertMigrationReady(nodeKey, migration) {
   if (!migration.recoveryLog) fail(`RecoveryLog missing on ${nodeKey}; run the authorized migration first.`);
+  if (migration.recoveryDetails) {
+    try {
+      assertValidRecoverySchema(nodeKey, migration.recoveryDetails);
+    } catch (err) {
+      fail(err.message);
+    }
+  }
   if (nodeKey === 'central') {
     if (!migration.orderIdAllocator) fail('OrderIdAllocator missing on central; run the authorized migration first.');
     if (!Number.isSafeInteger(migration.allocatorNextId) || !Number.isSafeInteger(migration.maxOrderId) ||

@@ -31,9 +31,9 @@ git clone https://github.com/Leznerr/road-runner-oltp.git /opt/road-runner-oltp
 cd /opt/road-runner-oltp
 git checkout <APPROVED_MAIN_COMMIT_SHA>
 chown -R roadrunner:roadrunner /opt/road-runner-oltp
-su -s /bin/bash roadrunner -c "cd /opt/road-runner-oltp && npm ci --omit=dev && npm run build"
+su -s /bin/bash roadrunner -c "cd /opt/road-runner-oltp && npm ci && npm run build && npm prune --omit=dev"
 ```
-*(If updating an existing clone: `git fetch origin && git checkout <APPROVED_MAIN_COMMIT_SHA>` then `npm ci --omit=dev && npm run build`.)*
+*(Install full dependencies first so `tailwindcss` is available for `npm run build`, then prune `devDependencies`. If updating an existing clone: `git fetch origin && git checkout <APPROVED_MAIN_COMMIT_SHA>`, then run `npm ci && npm run build && npm prune --omit=dev` as `roadrunner`.)*
 
 ### Step B — Generate Secure Per-Node Configuration (`/etc/roadrunner/roadrunner.env`)
 Run `deploy/prepare-node-env.sh` locally on each VM so passwords are copied directly from `/root/.roadrunner_*.cnf` with `chmod 0640 root:roadrunner` and zero stdout secret exposure:
@@ -69,6 +69,7 @@ systemctl enable --now roadrunner
 systemctl status roadrunner --no-pager
 journalctl -u roadrunner -n 30 --no-pager
 ```
+*(Note: `roadrunner.service` intentionally avoids `Requires=mysql.service` so stopping local MySQL keeps the Express application running and able to serve surviving peer databases.)*
 
 ---
 
@@ -90,10 +91,12 @@ Currently UFW allows only `22/tcp` and peer MySQL `3306/tcp`. Two safe access pa
 
 ---
 
-## 5. Safe Rollback Procedure (Zero Data Loss)
-If an application release misbehaves after deployment:
-1. Stop the service cleanly without touching MySQL: `systemctl stop roadrunner`.
-2. Check out the prior verified commit in `/opt/road-runner-oltp`, run `su -s /bin/bash roadrunner -c "cd /opt/road-runner-oltp && npm ci --omit=dev && npm run build"`, and run `systemctl start roadrunner`.
-3. Do **not** drop `Orders`, `OrderIdAllocator`, or `RecoveryLog`:
-   - `OrderIdAllocator` and `RecoveryLog` are purely additive infrastructure tables; `Orders` row schemas and baseline data remain unmodified.
+## 5. Application Code Rollback (Preserving Database Tables)
+Code rollback cannot guarantee zero data loss for in-flight requests or cross-version schema changes. Before rolling back:
+1. Quiesce incoming write traffic, inspect `GET /api/recovery/status`, and replay or record any pending `RecoveryLog` entries before taking nodes offline (in-flight writes interrupted during `systemctl stop` may return `UNCERTAIN_COMMIT` and require manual verification).
+2. Confirm the target rollback commit is compatible with the existing `Orders`, `OrderIdAllocator`, and `RecoveryLog` schemas; take a logical backup if any state transition is uncertain.
+3. Stop the service cleanly without dropping MySQL tables: `systemctl stop roadrunner`.
+4. Check out the prior verified commit in `/opt/road-runner-oltp`, run `su -s /bin/bash roadrunner -c "cd /opt/road-runner-oltp && npm ci && npm run build && npm prune --omit=dev"`, and start `systemctl start roadrunner`.
+5. Preserve `Orders`, `OrderIdAllocator`, and `RecoveryLog`:
+   - `OrderIdAllocator` and `RecoveryLog` are additive infrastructure tables; rolling back application code leaves existing rows in place without creating or restoring a snapshot.
    - Never lower `OrderIdAllocator.nextId` below `MAX(Orders.id) + 1`.

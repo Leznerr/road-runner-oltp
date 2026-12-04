@@ -26,22 +26,40 @@ const { createPoolManager } = require('../src/db');
 const { readMigrationStatements } = require('./migrate-central');
 
 const MIGRATION_FILE = path.resolve(__dirname, '..', 'sql', '04_recovery_log.sql');
-const EXPECTED_COLUMNS = Object.freeze([
-  'seq',
-  'op',
-  'order_id',
-  'before_json',
-  'after_json',
-  'source_node',
-  'target_node',
-  'reason',
-  'status',
-  'attempts',
-  'last_error',
-  'created_at',
-  'applied_at',
+const EXPECTED_COLUMN_SPECS = Object.freeze([
+  { position: 1, name: 'seq', type: 'bigint unsigned', nullable: 'NO', extra: 'auto_increment' },
+  { position: 2, name: 'op', type: "enum('insert','update','delete')", nullable: 'NO' },
+  { position: 3, name: 'order_id', type: 'int', nullable: 'NO' },
+  { position: 4, name: 'before_json', type: 'json', nullable: 'YES' },
+  { position: 5, name: 'after_json', type: 'json', nullable: 'YES' },
+  { position: 6, name: 'source_node', type: "enum('central','odd','even')", nullable: 'NO' },
+  { position: 7, name: 'target_node', type: "enum('central','odd','even')", nullable: 'NO' },
+  { position: 8, name: 'reason', type: 'varchar(64)', nullable: 'NO' },
+  {
+    position: 9,
+    name: 'status',
+    type: "enum('pending','applied','skipped_stale')",
+    nullable: 'NO',
+    defaultPattern: /^'?pending'?$/i,
+  },
+  { position: 10, name: 'attempts', type: 'int unsigned', nullable: 'NO', defaultPattern: /^0$/ },
+  { position: 11, name: 'last_error', type: 'varchar(255)', nullable: 'YES' },
+  {
+    position: 12,
+    name: 'created_at',
+    type: 'datetime(3)',
+    nullable: 'NO',
+    defaultPattern: /^current_timestamp\(3\)$/i,
+  },
+  { position: 13, name: 'applied_at', type: 'datetime(3)', nullable: 'YES' },
 ]);
-const EXPECTED_INDEXES = Object.freeze(['PRIMARY', 'ix_recovery_pending', 'ix_recovery_order']);
+const EXPECTED_COLUMNS = Object.freeze(EXPECTED_COLUMN_SPECS.map((c) => c.name));
+const EXPECTED_INDEX_SPECS = Object.freeze({
+  PRIMARY: { nonUnique: 0, columns: ['seq'] },
+  ix_recovery_pending: { nonUnique: 1, columns: ['target_node', 'status', 'seq'] },
+  ix_recovery_order: { nonUnique: 1, columns: ['order_id', 'seq'] },
+});
+const EXPECTED_INDEXES = Object.freeze(Object.keys(EXPECTED_INDEX_SPECS));
 
 function resolveTargetNodes(nodeOption) {
   if (!nodeOption || nodeOption === 'all') {
@@ -66,22 +84,26 @@ async function inspectRecoveryTable(poolManager, nodeKey) {
 
   const [cols] = await poolManager.execute(
     nodeKey,
-    `SELECT COLUMN_NAME
+    `SELECT ORDINAL_POSITION, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA
        FROM information_schema.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'RecoveryLog'
       ORDER BY ORDINAL_POSITION ASC`
   );
-  const actualCols = cols.map((row) => row.COLUMN_NAME);
 
-  const [indexes] = await poolManager.execute(
+  const [indexRows] = await poolManager.execute(
     nodeKey,
-    `SELECT DISTINCT INDEX_NAME
+    `SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME
        FROM information_schema.STATISTICS
-      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'RecoveryLog'`
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'RecoveryLog'
+      ORDER BY INDEX_NAME ASC, SEQ_IN_INDEX ASC`
   );
-  const actualIndexes = new Set(indexes.map((row) => row.INDEX_NAME));
-  const missingCols = EXPECTED_COLUMNS.filter((col) => !actualCols.includes(col));
-  const missingIndexes = EXPECTED_INDEXES.filter((idx) => !actualIndexes.has(idx));
+  const actualIndexMap = {};
+  for (const row of indexRows) {
+    if (!actualIndexMap[row.INDEX_NAME]) {
+      actualIndexMap[row.INDEX_NAME] = { nonUnique: Number(row.NON_UNIQUE), columns: [] };
+    }
+    actualIndexMap[row.INDEX_NAME].columns.push(row.COLUMN_NAME);
+  }
 
   const [counts] = await poolManager.execute(
     nodeKey,
@@ -94,9 +116,16 @@ async function inspectRecoveryTable(poolManager, nodeKey) {
     exists: true,
     engine: tables[0].ENGINE,
     collation: tables[0].TABLE_COLLATION,
-    columnCount: actualCols.length,
-    missingCols,
-    missingIndexes,
+    columnCount: cols.length,
+    columns: cols.map((row) => ({
+      position: Number(row.ORDINAL_POSITION),
+      name: row.COLUMN_NAME,
+      type: String(row.COLUMN_TYPE || '').toLowerCase().replace(/\s+/g, ' ').trim(),
+      nullable: row.IS_NULLABLE,
+      defaultValue: row.COLUMN_DEFAULT === null || row.COLUMN_DEFAULT === undefined ? null : String(row.COLUMN_DEFAULT),
+      extra: String(row.EXTRA || '').toLowerCase(),
+    })),
+    indexes: actualIndexMap,
     totalRows: Number(counts[0].total || 0),
     pendingRows: Number(counts[0].pending || 0),
   };
@@ -111,15 +140,52 @@ function assertValidRecoverySchema(nodeKey, details) {
       `RecoveryLog on ${nodeKey} has unexpected engine/collation (${details.engine}/${details.collation}).`
     );
   }
-  if (details.missingCols.length > 0 || details.columnCount !== EXPECTED_COLUMNS.length) {
+  const columns = Array.isArray(details.columns) ? details.columns : [];
+  if (details.columnCount !== EXPECTED_COLUMN_SPECS.length || columns.length !== EXPECTED_COLUMN_SPECS.length) {
     throw new Error(
-      `RecoveryLog on ${nodeKey} schema mismatch (count=${details.columnCount}, missing=[${details.missingCols.join(', ')}]).`
+      `RecoveryLog on ${nodeKey} column count mismatch (expected=${EXPECTED_COLUMN_SPECS.length}, actual=${details.columnCount}).`
     );
   }
-  if (details.missingIndexes.length > 0) {
+  for (let i = 0; i < EXPECTED_COLUMN_SPECS.length; i += 1) {
+    const exp = EXPECTED_COLUMN_SPECS[i];
+    const act = columns[i];
+    if (!act || act.position !== exp.position || act.name !== exp.name) {
+      throw new Error(
+        `RecoveryLog on ${nodeKey} column #${exp.position} mismatch (expected '${exp.name}', got '${act ? act.name : 'missing'}').`
+      );
+    }
+    if (act.type !== exp.type || act.nullable !== exp.nullable) {
+      throw new Error(
+        `RecoveryLog on ${nodeKey} column '${exp.name}' definition mismatch (${act.type}, nullable=${act.nullable}; expected ${exp.type}, nullable=${exp.nullable}).`
+      );
+    }
+    if (exp.extra && !act.extra.includes(exp.extra)) {
+      throw new Error(
+        `RecoveryLog on ${nodeKey} column '${exp.name}' missing expected extra attribute '${exp.extra}' (got '${act.extra}').`
+      );
+    }
+    if (exp.defaultPattern && !exp.defaultPattern.test(String(act.defaultValue ?? ''))) {
+      throw new Error(
+        `RecoveryLog on ${nodeKey} column '${exp.name}' has unexpected default '${act.defaultValue}'.`
+      );
+    }
+  }
+
+  const indexes = details.indexes || {};
+  const actualIndexNames = Object.keys(indexes).sort();
+  const expectedIndexNames = [...EXPECTED_INDEXES].sort();
+  if (actualIndexNames.join(',') !== expectedIndexNames.join(',')) {
     throw new Error(
-      `RecoveryLog on ${nodeKey} is missing index(es): ${details.missingIndexes.join(', ')}.`
+      `RecoveryLog on ${nodeKey} index set mismatch (expected [${expectedIndexNames.join(', ')}], got [${actualIndexNames.join(', ')}]).`
     );
+  }
+  for (const [idxName, exp] of Object.entries(EXPECTED_INDEX_SPECS)) {
+    const act = indexes[idxName];
+    if (!act || act.nonUnique !== exp.nonUnique || act.columns.join(',') !== exp.columns.join(',')) {
+      throw new Error(
+        `RecoveryLog on ${nodeKey} index '${idxName}' mismatch (expected nonUnique=${exp.nonUnique} (${exp.columns.join(', ')}), got ${act ? `nonUnique=${act.nonUnique} (${act.columns.join(', ')})` : 'missing'}).`
+      );
+    }
   }
 }
 
@@ -183,6 +249,8 @@ if (require.main === module) {
 }
 
 module.exports = {
+  EXPECTED_COLUMN_SPECS,
+  EXPECTED_INDEX_SPECS,
   EXPECTED_COLUMNS,
   EXPECTED_INDEXES,
   resolveTargetNodes,

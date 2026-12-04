@@ -1,8 +1,8 @@
 [Unit]
 Description=Road Runner OLTP Web & Distributed Transaction Service
+# Startup ordering only: omit Requires=mysql.service so stopping local MySQL leaves the web app up to serve surviving peers.
 After=network-online.target mysql.service
 Wants=network-online.target
-Requires=mysql.service
 
 [Service]
 Type=simple
