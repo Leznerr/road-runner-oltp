@@ -34,7 +34,7 @@ function loadCaseResults(target) {
 
 function summarizeLevel(results, level) {
   const forLevel = (caseNumber, key = 'runs') =>
-    (results[caseNumber]?.[key] || []).filter((r) => r.level === level);
+    (results[caseNumber]?.[key] || []).filter((r) => r.level === level && !r.error);
 
   const case1 = forLevel(1);
   const case2Readers = forLevel(2).flatMap((r) => r.readers.map((x) => ({ ...x, run: r })));

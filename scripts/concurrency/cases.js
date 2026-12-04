@@ -2,7 +2,7 @@
 
 const { performance } = require('node:perf_hooks');
 const { getRecordPlacement } = require('../../src/db');
-const { createFixture, readCopies, copiesConverged } = require('./fixtures');
+const { createFixture, takeFixture, readCopies, copiesConverged } = require('./fixtures');
 
 /**
  * Deterministic concurrency schedules for the three MCO2 cases.
@@ -303,53 +303,80 @@ function describeWriter(spec, settled, op, value, placement) {
     sawBefore: r ? Number((r.before || r.deleted).deliveryRiderId) : null,
     lockWaitMs: r ? r.meta.lockWaitMs : null,
     attempts: r ? r.meta.attempts : null,
+    error: settled.ok ? null : settled.message || null,
   };
 }
 
-async function runConcurrentWritesCase(ctx, level, placementSpec) {
+function fixtureFor(ctx, parity, prefix) {
+  return takeFixture(ctx.coordinator, (ctx.spares ||= {}), parity, () => `${ctx.runTag}-${prefix}-${ctx.next()}`);
+}
+
+/** The isolation level MySQL accepted for the transaction that just wrote, read from the probe. */
+function confirmedIsolation(ctx, writeNode, id) {
+  const write = ctx.probe ? ctx.probe.lastWrite(writeNode, id) : null;
+  return write ? { level: write.isolationLevel, threadId: write.threadId } : null;
+}
+
+async function runConcurrentWritesCase(ctx, level, placementSpec, parity = null) {
+  const row = await fixtureFor(ctx, parity, 'c3');
   const startedAt = performance.now();
-  const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c3-${ctx.next()}`);
+  const startedAtIso = new Date().toISOString();
   const placement = getRecordPlacement(row.id);
   const ops = placementSpec.ops || ['update', 'update'];
   const values = [row.deliveryRiderId + 1000, row.deliveryRiderId + 2000];
   const initialCopies = await readCopies(ctx.poolManager, placement);
   const written = deferred();
   const commitOrder = [];
+  const isolation = [null, null];
+  const commits = ctx.signals.collectCommits ? ctx.signals.collectCommits(row.id) : { commits: [], stop: () => {} };
 
-  const w1StartedMs = elapsedMs(startedAt);
-  const first = settle(
+  const timed = (index, promise) => {
+    const startedMs = elapsedMs(startedAt);
+    const startedIso = new Date().toISOString();
+    return settle(promise).then((r) => {
+      if (index === 0) written.resolve();
+      commitOrder.push(`W${index + 1}`);
+      return { ...r, startedMs, endedMs: elapsedMs(startedAt), startedAt: startedIso, endedAt: new Date().toISOString() };
+    });
+  };
+  const first = timed(
+    0,
     writeCall(ctx, ops[0], row.id, values[0], {
       servingNode: resolveNode(placementSpec.writers[0], placement),
       isolationLevel: level,
       hooks: {
-        afterWrite: async () => {
+        afterWrite: async ({ writeNode }) => {
+          isolation[0] = confirmedIsolation(ctx, writeNode, row.id);
           written.resolve();
           await delay(WRITER_HOLD_MS);
         },
       },
     })
-  ).then((r) => {
-    written.resolve();
-    commitOrder.push('W1');
-    return { ...r, startedMs: w1StartedMs, endedMs: elapsedMs(startedAt) };
-  });
+  );
   await written.promise;
-  const w2StartedMs = elapsedMs(startedAt);
-  const second = settle(
+  const second = timed(
+    1,
     writeCall(ctx, ops[1], row.id, values[1], {
       servingNode: resolveNode(placementSpec.writers[1], placement),
       isolationLevel: level,
+      hooks: {
+        afterWrite: async ({ writeNode }) => {
+          isolation[1] = confirmedIsolation(ctx, writeNode, row.id);
+        },
+      },
     })
-  ).then((r) => {
-    commitOrder.push('W2');
-    return { ...r, startedMs: w2StartedMs, endedMs: elapsedMs(startedAt) };
-  });
+  );
 
   const settled = await Promise.all([first, second]);
+  commits.stop();
   const writers = settled.map((r, i) => ({
     ...describeWriter(placementSpec.writers[i], r, ops[i], values[i], placement),
+    confirmedIsolation: isolation[i] ? isolation[i].level : null,
+    threadId: isolation[i] ? isolation[i].threadId : null,
     startedMs: r.startedMs,
     endedMs: r.endedMs,
+    startedAt: r.startedAt,
+    endedAt: r.endedAt,
   }));
   const overlapped = writers[0].startedMs < writers[1].endedMs && writers[1].startedMs < writers[0].endedMs;
   const copies = await readCopies(ctx.poolManager, placement);
@@ -373,14 +400,20 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
     : Object.values(finalCopies).some((v) => v !== null);
   const correctCopies = checkCopies(copies, expected);
 
+  const isolationConfirmed = writers.every((w) => w.outcome !== 'committed' || w.confirmedIsolation === level);
+
   return {
     case: 3,
     level,
     placement: placementSpec.id,
     placementLabel: placementSpec.label,
+    fragment: placement.fragmentNode,
+    startedAt: startedAtIso,
     crossNode: new Set(writers.map((w) => w.servedBy)).size > 1,
     overlapped,
     placedCorrectly,
+    isolationConfirmed,
+    globalCommits: commits.commits,
     orderId: row.id,
     ops,
     initial: {
@@ -399,7 +432,9 @@ async function runConcurrentWritesCase(ctx, level, placementSpec) {
     converged: correctCopies,
     outcomesAsExpected,
     replicationApplied,
-    pass: serialized && !lostUpdate && correctCopies && placedCorrectly && outcomesAsExpected && replicationApplied,
+    pass:
+      serialized && !lostUpdate && correctCopies && placedCorrectly && outcomesAsExpected && replicationApplied &&
+      isolationConfirmed,
     totalMs: elapsedMs(startedAt),
   };
 }
@@ -410,7 +445,7 @@ const INCREMENTS = Object.freeze([1, 10]);
 function settle(promise) {
   return promise.then(
     (value) => ({ ok: true, value }),
-    (err) => ({ ok: false, code: (err && err.code) || 'UNKNOWN' })
+    (err) => ({ ok: false, code: (err && err.code) || 'UNKNOWN', message: err && err.message })
   );
 }
 
@@ -425,9 +460,10 @@ function settle(promise) {
  *     only its own increment and the copies diverge; local isolation levels
  *     cannot see across sites.
  */
-async function runUncoordinatedWritesCase(ctx, level, placementSpec) {
+async function runUncoordinatedWritesCase(ctx, level, placementSpec, parity = null) {
+  const row = await fixtureFor(ctx, parity, 'c3b');
   const startedAt = performance.now();
-  const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c3b-${ctx.next()}`);
+  const startedAtIso = new Date().toISOString();
   const placement = getRecordPlacement(row.id);
   const writeNodes = placementSpec.writers.map((role) => {
     const served = resolveNode(role, placement);
@@ -486,6 +522,8 @@ async function runUncoordinatedWritesCase(ctx, level, placementSpec) {
     level,
     placement: placementSpec.id,
     placementLabel: placementSpec.label,
+    fragment: placement.fragmentNode,
+    startedAt: startedAtIso,
     orderId: row.id,
     sameCopy,
     writers: outcomes,

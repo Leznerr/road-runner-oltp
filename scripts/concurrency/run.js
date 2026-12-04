@@ -20,9 +20,12 @@
  *                              (default 1). Reports show rates (k/n) and mean ± sd.
  *   --baseline                 Case 3 only: also run the same writers WITHOUT the coordinator
  *                              (plain local transactions) as a control group.
+ *   --keep-fixtures            Leave this run's fixtures in place so verify.js can re-check
+ *                              them independently (verify.js --cleanup removes them).
  *
- * Every run uses fixture orders prefixed `MCO2-TEST-` above the current max id;
- * they are removed from all three nodes when the harness exits.
+ * Case 3 runs every placement on an odd and an even order. Every run uses fixture
+ * orders prefixed `MCO2-TEST-` above the current max id; they are removed from all
+ * three nodes when the harness exits unless --keep-fixtures is given.
  */
 
 const { execFileSync } = require('node:child_process');
@@ -35,6 +38,7 @@ const { createTransactionCoordinator } = require('../../src/transactions');
 const { LEVELS, PLACEMENTS, CASE_RUNNERS, runUncoordinatedWritesCase } = require('./cases');
 const { measureIsolationLevelThroughput } = require('./bench');
 const { removeFixtures } = require('./fixtures');
+const { createIsolationProbe } = require('./probe');
 const { createSignalingReplicator, createStandInReplicator } = require('./replicator');
 const { writeCaseReport } = require('./report');
 
@@ -59,6 +63,7 @@ function parseHarnessOptions(argv) {
       'hot-rows': { type: 'string', default: '20' },
       repeat: { type: 'string', default: '1' },
       baseline: { type: 'boolean', default: false },
+      'keep-fixtures': { type: 'boolean', default: false },
     },
     strict: true,
   });
@@ -91,6 +96,7 @@ function parseHarnessOptions(argv) {
     hotRows,
     repeat,
     baseline: values.baseline,
+    keepFixtures: values['keep-fixtures'],
   };
 }
 
@@ -154,6 +160,26 @@ async function describeEnvironment(poolManager, config, replicationLabel, recove
   };
 }
 
+/** Keeps the harness going when one trial throws, recording the raw error as a failed run. */
+async function runRecordingFailure(run, { level, placement, parity, trial, mode }) {
+  try {
+    return { ...(await run()), trial };
+  } catch (err) {
+    console.log(`  trial ${trial} ${placement.id}${parity ? ` ${parity}` : ''} at ${level} threw ${err.code || 'ERROR'}: ${err.message}`);
+    return {
+      ...(mode ? { mode } : {}),
+      level,
+      placement: placement.id,
+      placementLabel: placement.label,
+      fragment: parity,
+      trial,
+      failedAt: new Date().toISOString(),
+      error: { code: err.code || 'ERROR', message: err.message },
+      pass: false,
+    };
+  }
+}
+
 async function runHarness(options) {
   const config = loadConfig();
   assertAuthorizedTarget(config, options);
@@ -170,9 +196,10 @@ async function runHarness(options) {
     ? createStandInReplicator({ poolManager, lockTimeoutS: config.transactions.lockTimeoutS })
     : roleC;
   const signals = createSignalingReplicator(inner);
+  const probe = createIsolationProbe(poolManager);
   const coordinator = createTransactionCoordinator({
     config,
-    poolManager,
+    poolManager: probe.poolManager,
     replicationManager: signals,
     recoveryManager,
   });
@@ -188,6 +215,7 @@ async function runHarness(options) {
     poolManager,
     coordinator,
     signals,
+    probe,
     runTag: `${Date.now().toString(36)}-${process.pid.toString(36)}`,
     next: () => {
       sequence += 1;
@@ -211,14 +239,22 @@ async function runHarness(options) {
       recoveryManager.status === 'active' ? 'Role D recovery manager (wired)' : 'provisional recovery manager'
     );
 
+    environment.runTag = ctx.runTag;
+    environment.keepFixtures = options.keepFixtures;
     const runner = CASE_RUNNERS[options.caseNumber];
+    const parities = options.caseNumber === 3 ? ['odd', 'even'] : [null];
     for (const level of options.levels) {
       for (const placement of PLACEMENTS[options.caseNumber]) {
         for (let trial = 1; trial <= options.repeat; trial += 1) {
-          const result = await runner(ctx, level, placement);
-          runs.push({ ...result, trial });
-          if (options.baseline && !placement.ops) {
-            baselineRuns.push({ ...(await runUncoordinatedWritesCase(ctx, level, placement)), trial });
+          for (const parity of parities) {
+            runs.push(await runRecordingFailure(() => runner(ctx, level, placement, parity), { level, placement, parity, trial }));
+            if (options.baseline && !placement.ops) {
+              baselineRuns.push(
+                await runRecordingFailure(() => runUncoordinatedWritesCase(ctx, level, placement, parity), {
+                  level, placement, parity, trial, mode: 'uncoordinated',
+                })
+              );
+            }
           }
         }
         console.log(
@@ -253,8 +289,12 @@ async function runHarness(options) {
     if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
     if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
   } finally {
-    const removed = await removeFixtures(poolManager, ctx.runTag);
-    console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+    if (options.keepFixtures) {
+      console.log(`Kept fixtures for runTag ${ctx.runTag}; verify, then clean up with verify.js --cleanup.`);
+    } else {
+      const removed = await removeFixtures(poolManager, ctx.runTag);
+      console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+    }
     const postRecoveryStatus = await recoveryManager.getStatus().catch(() => null);
     if (postRecoveryStatus) {
       const postUnsettled = countUnsettledRecoveryEntries(postRecoveryStatus);

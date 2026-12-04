@@ -49,14 +49,23 @@ function levelOrder(level) {
 
 function sortedGroups(groups) {
   return [...groups.entries()].sort(([a], [b]) => {
-    const [la, pa] = a.split('|');
-    const [lb, pb] = b.split('|');
-    return levelOrder(la) - levelOrder(lb) || pa.localeCompare(pb);
+    const [la, ...ra] = a.split('|');
+    const [lb, ...rb] = b.split('|');
+    return levelOrder(la) - levelOrder(lb) || ra.join('|').localeCompare(rb.join('|'));
   });
 }
 
+function completedRuns(runs) {
+  return runs.filter((r) => !r.error);
+}
+
+function isCase3Coordinated(r) {
+  return r.mode !== 'uncoordinated' && !r.error;
+}
+
 /** One aggregated row per level × placement (× reader node for Case 2). */
-function aggregateCaseRuns(caseNumber, runs) {
+function aggregateCaseRuns(caseNumber, allRuns) {
+  const runs = completedRuns(allRuns);
   if (caseNumber === 1) {
     const groups = groupBy(runs, (r) => `${r.level}|${r.placement}`);
     return {
@@ -99,8 +108,16 @@ function aggregateCaseRuns(caseNumber, runs) {
     };
   }
 
-  const coordinated = runs.filter((r) => r.mode !== 'uncoordinated');
-  const groups = groupBy(coordinated, (r) => `${r.level}|${r.placement}`);
+  return case3Table(runs.filter((r) => isCase3Coordinated(r) && r.crossNode !== false));
+}
+
+/** Writers served by the same node: a control, kept out of the cross-node counts. */
+function aggregateSameNodeRuns(runs) {
+  return case3Table(runs.filter((r) => isCase3Coordinated(r) && r.crossNode === false));
+}
+
+function case3Table(coordinated) {
+  const groups = groupBy(coordinated, (r) => `${r.level}|${r.placement}|${r.fragment || ''}`);
   return {
     header: [
       'Level', 'Run', 'Writers (op: served by → wrote ⇒ replicated to)', 'Trials', 'Serialized', 'Lost update',
@@ -117,6 +134,44 @@ function aggregateCaseRuns(caseNumber, runs) {
       formatMeanSd(g.map((r) => r.writers[1].lockWaitMs).filter((v) => typeof v === 'number')),
       formatRate(g.map((r) => r.pass !== false)),
     ]),
+  };
+}
+
+const OP_PAIRS = Object.freeze(['update/update', 'update/delete', 'delete/update']);
+
+function replicationDirections(run) {
+  return run.writers
+    .filter((w) => w.outcome === 'committed' && w.writeNode && w.replicatedTo)
+    .map((w) => (w.writeNode === 'central' ? 'central→fragment' : 'fragment→central'));
+}
+
+/** Per level: passing cross-node trials and which fragments, op pairs and directions they covered. */
+function case3Coverage(runs, minimum = 3) {
+  const levels = [...new Set(runs.filter((r) => r.mode !== 'uncoordinated').map((r) => r.level))].sort(
+    (a, b) => levelOrder(a) - levelOrder(b)
+  );
+  return {
+    header: [
+      'Level', 'Cross-node trials passed', 'Odd', 'Even', ...OP_PAIRS, 'Directions', 'Errored trials',
+      `≥${minimum} valid cross-node`,
+    ],
+    rows: levels.map((level) => {
+      const levelRuns = runs.filter((r) => r.level === level && r.mode !== 'uncoordinated');
+      const cross = levelRuns.filter((r) => !r.error && r.crossNode !== false);
+      const passed = cross.filter((r) => r.pass);
+      const count = (pred) => passed.filter(pred).length;
+      const directions = [...new Set(passed.flatMap(replicationDirections))].sort();
+      return [
+        level,
+        `${passed.length}/${cross.length}`,
+        count((r) => r.fragment === 'odd'),
+        count((r) => r.fragment === 'even'),
+        ...OP_PAIRS.map((pair) => count((r) => (r.ops || ['update', 'update']).join('/') === pair)),
+        directions.join(', ') || '—',
+        levelRuns.filter((r) => r.error).length,
+        passed.length >= minimum ? 'yes' : 'no',
+      ];
+    }),
   };
 }
 
@@ -149,7 +204,7 @@ function describeOutcome(w) {
 /** Case 3 runs in the prescribed software-testing record format, one record per trial. */
 function buildCase3TestRecords(runs, environment) {
   return runs
-    .filter((r) => r.mode !== 'uncoordinated' && Array.isArray(r.writers) && r.initial)
+    .filter((r) => isCase3Coordinated(r) && Array.isArray(r.writers) && r.initial)
     .map((r) => {
       const [w1, w2] = r.writers;
       const input = r.writers
@@ -164,8 +219,18 @@ function buildCase3TestRecords(runs, environment) {
       if (!r.converged) failed.push('final copies wrong');
       if (r.outcomesAsExpected === false) failed.push('unexpected commit/rollback outcome');
       if (r.replicationApplied === false) failed.push('propagation failed');
+      if (r.placedCorrectly === false) failed.push('row found on the wrong fragment');
+      if (r.isolationConfirmed === false) failed.push('isolation level not confirmed');
+      const isolation = r.writers
+        .map((w, i) => (w.confirmedIsolation ? `W${i + 1} ran at ${w.confirmedIsolation}` : null))
+        .filter(Boolean)
+        .join(', ');
+      const times = r.writers
+        .map((w, i) => (w.startedAt ? `W${i + 1} ${w.startedAt} → ${w.endedAt}` : null))
+        .filter(Boolean)
+        .join(', ');
       return [
-        `C3-${LEVEL_CODES[r.level] || r.level}-${r.placement}-T${r.trial}`,
+        `C3-${LEVEL_CODES[r.level] || r.level}-${r.placement}${r.fragment ? `-${r.fragment}` : ''}-T${r.trial}`,
         `Case 3 (write/write) / ${r.level}`,
         r.trial,
         `Order ${r.orderId} (${Object.keys(r.initial.copies).join(' + ')}), initial deliveryRiderId ` +
@@ -177,7 +242,10 @@ function buildCase3TestRecords(runs, environment) {
         r.pass ? 'Pass' : 'Fail',
         [
           failed.length ? failed.join(', ') : 'serialized, no lost change, copies correct',
+          r.crossNode === false ? 'same-node control (not counted as cross-node)' : null,
           w2.lockWaitMs === null ? null : `W2 lock wait ${w2.lockWaitMs} ms`,
+          isolation || null,
+          times || null,
           `commit ${environment.gitCommit}`,
           environment.replication,
         ].filter(Boolean).join('; '),
@@ -190,8 +258,8 @@ function csvCell(value) {
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-function aggregateBaselineRuns(baselineRuns) {
-  const groups = groupBy(baselineRuns, (r) => `${r.level}|${r.placement}`);
+function aggregateBaselineRuns(allBaselineRuns) {
+  const groups = groupBy(completedRuns(allBaselineRuns), (r) => `${r.level}|${r.placement}|${r.fragment || ''}`);
   return {
     header: ['Level', 'Run', 'Writers', 'Trials', 'Lost update', 'Aborted (code)', 'Copies diverged', 'Final values (expected +11)'],
     rows: sortedGroups(groups).map(([, g]) => {
@@ -267,6 +335,8 @@ function selectIsolationLevel(runs, benchmarkSummaries) {
     if (levelRuns.some((r) => (r.readers || []).some((x) => x.dirtyRead))) reasons.push('dirty read observed');
     if (levelRuns.some((r) => r.lostUpdate)) reasons.push('lost update observed');
     if (levelRuns.some((r) => r.converged === false)) reasons.push('copies diverged in a case run');
+    const errored = levelRuns.filter((r) => r.error).length;
+    if (errored) reasons.push(`${errored} case trial(s) errored`);
     if (bench.divergentRows > 0) reasons.push(`${bench.divergentRows} divergent rows after benchmark`);
     const badErrors = Object.keys(bench.errors).filter((code) => INCONSISTENT_ERROR_CODES.has(code));
     if (badErrors.length) reasons.push(`benchmark errors: ${badErrors.join(', ')}`);
@@ -328,6 +398,44 @@ function buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns
     '',
     markdownTable(header, rows),
   ];
+
+  if (caseNumber === 3) {
+    const sameNode = aggregateSameNodeRuns(runs);
+    const coverage = case3Coverage(runs);
+    parts.push(
+      '',
+      '## Cross-node coverage per level',
+      '',
+      'Counts only passing trials whose two writers were served by different nodes. A trial passes when the writers ' +
+        'serialized, no change was lost, both copies hold the expected serial result (or the row is gone from both), ' +
+        'the row is absent from the other fragment, and MySQL accepted the requested isolation level for each write.',
+      '',
+      markdownTable(coverage.header, coverage.rows)
+    );
+    if (sameNode.rows.length) {
+      parts.push(
+        '',
+        '## Same-node control (with the coordinator, both writers served by one node)',
+        '',
+        markdownTable(sameNode.header, sameNode.rows)
+      );
+    }
+  }
+
+  const failures = [...runs, ...baselineRuns].filter((r) => r.error);
+  if (failures.length) {
+    parts.push(
+      '',
+      '## Raw failures (trials that threw; rerun these levels as retests)',
+      '',
+      markdownTable(
+        ['Level', 'Run', 'Fragment', 'Trial', 'Mode', 'At', 'Code', 'Message'],
+        failures.map((r) => [
+          r.level, r.placement, r.fragment || '—', r.trial, r.mode || 'coordinated', r.failedAt, r.error.code, r.error.message,
+        ])
+      )
+    );
+  }
 
   if (baselineRuns.length) {
     const baseline = aggregateBaselineRuns(baselineRuns);
@@ -403,7 +511,8 @@ function writeCaseReport({ caseNumber, target, environment, runs, baselineRuns =
         `# ${CASE_TITLES[3]}: test records (${target})`,
         '',
         `Generated ${environment.generatedAt} from commit \`${environment.gitCommit}\`. Replication: **${environment.replication}**.`,
-        `${records.filter((r) => r[8] === 'Pass').length}/${records.length} passed.`,
+        `${records.filter((r) => r[8] === 'Pass').length}/${records.length} passed. ` +
+          `runTag \`${environment.runTag || 'unknown'}\`${environment.keepFixtures ? ' (fixtures kept for verify.js)' : ''}.`,
         '',
         markdownTable(TEST_RECORD_HEADER, records),
         '',
@@ -425,10 +534,13 @@ module.exports = {
   formatMeanSd,
   formatRate,
   aggregateCaseRuns,
+  aggregateSameNodeRuns,
+  case3Coverage,
   aggregateBaselineRuns,
   aggregateBenchmarks,
   buildCase3TestRecords,
   TEST_RECORD_HEADER,
+  LEVEL_CODES,
   selectIsolationLevel,
   markdownTable,
   selectionSentence,
