@@ -86,7 +86,8 @@ All rules run in one local transaction on the target. Except for delete, they st
 |---|---|---|---|
 | delete | row present | `DELETE` by id | `deleted` |
 | delete | row missing | nothing | `already-applied` |
-| insert / update | row missing | `INSERT` the full `after` image | `inserted` |
+| insert | row missing | `INSERT` the full `after` image | `inserted` |
+| update | row missing | nothing; the row was deleted, and ids are never reused (#31), so it must not come back | throws `REPLICATION_TARGET_MISSING` (reported `failed`) |
 | insert | row present | set every column that differs from `after` | `updated`, or `already-applied` if none differ |
 | update | row present | set only the columns **this write changed** that still differ on the target | `updated`, or `already-applied` if none differ |
 
@@ -139,6 +140,7 @@ function replicateMutation({op, id, before, after, sourceNode, committedAt}):
 
             row := SELECT … WHERE id = ? FOR UPDATE
             if row is null:
+                if op = update: throw REPLICATION_TARGET_MISSING   -- never resurrect a deleted order
                 INSERT after                         -- T missed the insert: repair with the full image
                 return inserted
 
@@ -176,7 +178,25 @@ function replicateMutation({op, id, before, after, sourceNode, committedAt}):
 | Other copy unreachable, or lock-wait timeout on it | Source commit stands; copies differ until D replays the change | `replication: { status: 'failed', code }` |
 | Invalid mutation or wrong fragment | Nothing written on the target | `failed`, code `REPLICATION_INVALID` / `REPLICATION_WRONG_FRAGMENT` |
 
+| Update of a row the other copy no longer has | Nothing written; the order is not brought back | `failed`, code `REPLICATION_TARGET_MISSING` |
+
 Replication never reports `applied` for a change it did not apply. This is **not** atomic commitment (no 2PC): for the time between a source commit and a failed propagation, the copies differ. §5.3 states exactly what readers can see.
+
+### 3.8 Catch-up rules shared with recovery (Issue #15)
+
+Live replication runs under the global lock, so the two copies cannot both change an order while they can reach each other. They can when Node 1 is down: a fragment keeps accepting writes in degraded mode while it may still owe Node 1 earlier changes. Recovery replay (Role D) then reconciles both directions with these rules, agreed between #15 and #16:
+
+| Situation after an outage | Rule | Result on both copies |
+|---|---|---|
+| Each copy changed **different** fields | Replay applies only the fields a change assigned (`assignedColumns`, falling back to the fields that differ between `before` and `after`) | Both changes kept |
+| Both copies changed the **same** field | The later change wins, by the outbox `created_at` time. On a tie, the Node 1 change wins. | Same value; the losing entry is marked `skipped_stale` and reported, never counted as applied |
+| A user set a field to the value the stale copy already had | `assignedColumns` records the assignment even though `before` = `after`, so it still competes as a change | The later assignment kept |
+| An update reaches a copy that no longer has the row | Nothing is written: an update never re-inserts a row (ids are never reused, #31) | Row stays deleted |
+| A missed write names a copy that does not hold the order | `logMissedWrite` rejects it | Nothing logged |
+
+A field is applied when the target still holds the entry's `before` value, or a value written by an older change from the other copy. Otherwise the target holds a value replay cannot place in time, and it is kept. Replay reads the other direction's logged updates for the order (in any status) inside the global lock, so both directions reach the same decision whichever is replayed first. If that outbox cannot be read, replay stops for the target and retries on the next run, so it never decides without the evidence.
+
+`assignedColumns` is stored inside the existing `after_json` value, so no schema change is needed on the DML-only cloud peers.
 
 ---
 
@@ -410,7 +430,8 @@ Files that stay unchanged: `sql/01_schema.sql`, `datasets/*`, and the recovery i
 - **No atomic commitment.** A source commit followed by a failed propagation leaves the copies different until recovery (D) replays the change. 2PC would avoid that window, but a down participant would then block writes, and the project favours availability.
 - **The replication log is in memory.** The Replication page shows the last 200 propagations of one app instance, and the log resets on restart. Durable missed-write tracking is Role D's responsibility.
 - **Node 1 is a single point of coordination.** Without it there is no global lock, so writes return `503` (CONCURRENCY_DESIGN §8 Q2). Reads keep working from the fragments.
-- **The column delta cannot merge two changes to the same column.** If a stale copy and Node 1 both changed the same column, the later write under the lock wins. That is the correct serial order, but the earlier value is not kept anywhere.
+- **Same-field conflicts keep one value.** If both copies changed the same field during an outage, the later change wins (§3.8) and the earlier value is only kept in the outbox entry marked `skipped_stale`.
+- **"Later" comes from each node's clock.** Outbox `created_at` is set by the node that logged the change. If the VMs' clocks disagree by more than the gap between two conflicting changes, the earlier change could win; both copies still end up equal.
 - **Fallback sorting of `orderNumber`** uses a JavaScript collator that approximates MySQL's `utf8mb4_0900_ai_ci`. It matched Node 1 on the seeded data, but exotic Unicode could order differently.
 
 ---

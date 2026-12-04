@@ -122,6 +122,10 @@ async function applyMutation(conn, id, mutation) {
   const current = await selectForUpdate(conn, id);
 
   if (!current) {
+    // Ids are never reused (#31): a missing row was deleted, so an update must not bring it back.
+    if (mutation.op === 'update') {
+      throw new ReplicationError(`Order ${id} is missing on the target copy`, 'REPLICATION_TARGET_MISSING');
+    }
     await insertRow(conn, after);
     return { action: 'inserted', columns: [...MUTABLE_COLUMNS], divergedColumns: [] };
   }

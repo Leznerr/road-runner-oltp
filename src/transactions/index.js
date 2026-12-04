@@ -891,6 +891,7 @@ function createTransactionCoordinator({
         id,
         before,
         after,
+        assignedColumns: columns,
         sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
       };

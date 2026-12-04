@@ -53,6 +53,7 @@ const ORDER_COLUMNS = Object.freeze([
   'deliveryDate',
   'deliveryRiderId',
 ]);
+const MUTABLE_COLUMNS = Object.freeze(ORDER_COLUMNS.filter((c) => c !== 'id'));
 const PROBE_TIMEOUT_MS = 2000;
 const DEFAULT_BATCH_LIMIT = 500;
 const DEFAULT_INTERVAL_MS = 15000;
@@ -80,26 +81,66 @@ function sameRow(a, b) {
   return ORDER_COLUMNS.every((c) => x[c] === y[c]);
 }
 
+/** Fields the write assigned; older log entries without the list fall back to the changed fields. */
+function assignedColumns(entry) {
+  const listed = entry.after && entry.after.assignedColumns;
+  if (Array.isArray(listed)) {
+    return MUTABLE_COLUMNS.filter((c) => listed.includes(c));
+  }
+  const before = toRow(entry.before);
+  const after = toRow(entry.after);
+  if (!before || !after) return [...MUTABLE_COLUMNS];
+  return MUTABLE_COLUMNS.filter((c) => before[c] !== after[c]);
+}
+
+/** True when `rival` (a write from the other copy) happened after `entry`; ties go to central. */
+function isLater(rival, entry) {
+  if (rival.createdAt !== entry.createdAt) return rival.createdAt > entry.createdAt;
+  return rival.sourceNode === 'central';
+}
+
+/**
+ * Plans an update replay field by field (docs/REPLICATION_DESIGN.md §3.8).
+ * `rivals` are logged updates of the same order made on the target copy.
+ * A field is applied when the target still holds the entry's old value or the
+ * value of an older rival write; a later rival write to the field wins. An
+ * update never re-inserts a missing row: ids are never reused (#31), so the row
+ * was deleted.
+ */
+function planUpdate(entry, current, rivals = []) {
+  if (!current) return { verdict: 'stale', columns: [] };
+  const before = toRow(entry.before) || {};
+  const after = toRow(entry.after);
+  const columns = [];
+  let lost = false;
+  for (const c of assignedColumns(entry)) {
+    if (current[c] === after[c]) continue;
+    const competing = rivals.filter((r) => assignedColumns(r).includes(c));
+    if (competing.some((r) => isLater(r, entry))) {
+      lost = true;
+    } else if (current[c] === before[c] || competing.some((r) => toRow(r.after)[c] === current[c])) {
+      columns.push(c);
+    } else {
+      lost = true;
+    }
+  }
+  if (columns.length > 0) return { verdict: 'apply', columns };
+  return { verdict: lost ? 'stale' : 'already_applied', columns };
+}
+
 /**
  * Decides what replay must do with one record, given the target's current row.
  * Returns 'already_applied' | 'apply' | 'stale'.
  */
-function classifyEntry(entry, current) {
+function classifyEntry(entry, current, rivals = []) {
   if (entry.op === 'delete') {
     return current ? 'apply' : 'already_applied';
   }
-  if (current && sameRow(current, entry.after)) {
-    return 'already_applied';
-  }
   if (entry.op === 'insert') {
-    return current ? 'stale' : 'apply';
+    if (!current) return 'apply';
+    return sameRow(current, entry.after) ? 'already_applied' : 'stale';
   }
-  // update: the target must still hold the before-image (or have lost the row,
-  // in which case the full after-image restores it).
-  if (!current || sameRow(current, entry.before)) {
-    return 'apply';
-  }
-  return 'stale';
+  return planUpdate(entry, current, rivals).verdict;
 }
 
 function otherCopy(sourceNode, orderId) {
@@ -166,6 +207,18 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     if (entry.op !== 'delete' && !entry.after) {
       throw new TypeError('logMissedWrite: insert/update needs an after-image');
     }
+    if (otherCopy(entry.sourceNode, entry.id) !== entry.targetNode || otherCopy(entry.targetNode, entry.id) !== entry.sourceNode) {
+      throw new TypeError(`logMissedWrite: order ${entry.id} does not live on ${entry.sourceNode} and ${entry.targetNode}`);
+    }
+  }
+
+  function afterJson(entry) {
+    if (!entry.after) return null;
+    const row = toRow(entry.after);
+    if (entry.op === 'update' && Array.isArray(entry.assignedColumns)) {
+      row.assignedColumns = MUTABLE_COLUMNS.filter((c) => entry.assignedColumns.includes(c));
+    }
+    return JSON.stringify(row);
   }
 
   /**
@@ -182,7 +235,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
       entry.op,
       entry.id,
       entry.before ? JSON.stringify(toRow(entry.before)) : null,
-      entry.after ? JSON.stringify(toRow(entry.after)) : null,
+      afterJson(entry),
       entry.sourceNode,
       entry.targetNode,
       String(entry.reason || 'replication_failed').slice(0, 64),
@@ -315,12 +368,49 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     );
   }
 
-  async function applyOne(conn, entry) {
+  /** Updates of the same order logged in the opposite direction, in any status. */
+  async function readRivals(entry) {
+    const outboxes = [...new Set([otherCopy(entry.sourceNode, entry.id), 'central'])].filter(
+      (n) => n !== entry.sourceNode
+    );
+    const rivals = [];
+    for (const logNode of outboxes) {
+      await ensureTable(logNode);
+      const [rows] = await poolManager.execute(
+        logNode,
+        `SELECT seq, source_node, before_json, after_json, created_at FROM ${TABLE}
+          WHERE order_id = ? AND target_node = ? AND op = 'update'`,
+        [entry.id, entry.sourceNode]
+      );
+      for (const r of rows) {
+        rivals.push({
+          op: 'update',
+          sourceNode: r.source_node,
+          before: parseJson(r.before_json),
+          after: parseJson(r.after_json),
+          createdAt: new Date(r.created_at).getTime(),
+        });
+      }
+    }
+    return rivals;
+  }
+
+  async function applyOne(conn, entry, rivals) {
     const [rows] = await conn.execute(
       'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ? FOR UPDATE',
       [entry.id]
     );
     const current = toRow(rows[0]);
+    if (entry.op === 'update') {
+      const plan = planUpdate(entry, current, rivals);
+      if (plan.verdict !== 'apply') return plan.verdict;
+      const a = toRow(entry.after);
+      await conn.execute(
+        `UPDATE Orders SET ${plan.columns.map((c) => `\`${c}\` = ?`).join(', ')} WHERE id = ?`,
+        [...plan.columns.map((c) => a[c]), entry.id]
+      );
+      return 'applied';
+    }
     const verdict = classifyEntry(entry, current);
     if (verdict !== 'apply') {
       return verdict;
@@ -342,13 +432,15 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
 
   async function replayEntry(targetNode, entry) {
     const isolation = 'READ COMMITTED';
-    const work = (conn) => applyOne(conn, entry);
+    let rivals = [];
+    const work = (conn) => applyOne(conn, entry, rivals);
     // Replay takes the same lock set as a live write of the order (Node 1, then the
     // order's fragment), so it serializes with normal and degraded-mode writers.
     // It still requires Node 1: replay never runs in degraded mode.
     return coordinator.withGlobalLocks(
       [`rr:order:${entry.id}`],
       async ({ lockSession, fragmentSession }) => {
+        if (entry.op === 'update') rivals = await readRivals(entry);
         // Reuse the target's lock session, like a live write, so replay holds one
         // connection per node and applies on the connection that holds the lock.
         const session = targetNode === 'central' ? lockSession : fragmentSession;
