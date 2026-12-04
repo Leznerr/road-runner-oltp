@@ -40,8 +40,33 @@ function createFakeCluster() {
       return [{ insertId: n.seq }];
     }
     if (s.startsWith('SELECT seq FROM RecoveryLog WHERE order_id')) {
-      const [orderId, target] = params;
-      return [n.log.filter((e) => e.order_id === orderId && e.target_node === target && e.status === 'pending').slice(0, 1)];
+      const [orderId, target, excludeSeq] = params;
+      return [
+        n.log
+          .filter(
+            (e) =>
+              e.order_id === orderId &&
+              e.target_node === target &&
+              e.status === 'pending' &&
+              (excludeSeq === undefined || e.seq !== excludeSeq)
+          )
+          .slice(0, 1),
+      ];
+    }
+    if (s.startsWith('DELETE FROM RecoveryLog WHERE seq = ?')) {
+      const [seq] = params;
+      const idx = n.log.findIndex((e) => e.seq === seq && e.status === 'pending' && e.reason === 'in_flight');
+      if (idx >= 0) {
+        n.log.splice(idx, 1);
+        return [{ affectedRows: 1 }];
+      }
+      return [{ affectedRows: 0 }];
+    }
+    if (s.startsWith('UPDATE RecoveryLog SET reason = ?')) {
+      const [reason, seq] = params;
+      const e = n.log.find((x) => x.seq === seq && x.status === 'pending');
+      if (e) e.reason = reason;
+      return [{ affectedRows: e ? 1 : 0 }];
     }
     if (s.startsWith('SELECT seq FROM RecoveryLog WHERE target_node')) {
       const [target] = params;
@@ -701,4 +726,47 @@ test('#38 failed settlement stops the batch and leaves work pending for retry', 
   assert.equal(retry.alreadyApplied, 1);
   assert.equal(retry.applied, 1);
   assert.equal(c.nodes.odd.orders.get(7).deliveryRiderId, 3);
+});
+
+test('#16/#17 stagePendingInTx tracks in-flight propagation, excludes self in hasPendingFor, and handles concurrent replay settlement', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  const conn = await c.poolManager.acquireConnection('odd');
+  const staged = await m.stagePendingInTx(conn, {
+    op: 'update',
+    id: 7,
+    before: row(7, 1),
+    after: row(7, 2),
+    assignedColumns: ['deliveryRiderId'],
+    sourceNode: 'odd',
+    targetNode: 'central',
+    reason: 'in_flight',
+  });
+  assert.equal(staged.logNode, 'odd');
+  assert.equal(await m.hasPendingFor('central', 7, { exclude: staged }), false);
+  assert.equal(await m.hasPendingFor('central', 7), true);
+  assert.deepEqual((await m.catchUpStatus(['central'])).catchingUp, ['central']);
+
+  // Simulate replay reading in_flight while live write still holds global lock and deletes it before releasing.
+  const settled = await m.settleStagedPending(staged);
+  assert.equal(settled, true);
+  assert.equal(c.nodes.odd.log.length, 0);
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: [] });
+});
+
+test('#16/#17 recordIfMissed returning { logged: false } marks target unverified until reset', async () => {
+  const c = createFakeCluster();
+  c.nodes.odd.up = false;
+  c.nodes.central.up = false;
+  const m = makeManager(c);
+  const rec = await m.recordIfMissed({
+    mutation: { op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'odd' },
+    failover: false,
+    replication: { status: 'failed', code: 'DB_UNAVAILABLE' },
+  });
+  assert.equal(rec.logged, false);
+  assert.equal(rec.targetNode, 'central');
+  c.nodes.odd.up = true;
+  c.nodes.central.up = true;
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: ['central'] });
 });

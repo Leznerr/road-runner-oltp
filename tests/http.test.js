@@ -1278,3 +1278,52 @@ test('HTTP server signal handler lifecycle: captures pre-readiness signals and e
     assert.match(errors[0], /Shutdown error: Shutdown timed out/);
   }
 });
+
+test('#16 recovery UI and endpoints: HTML replaces placeholder, summarizes replay outcomes, and exposes /api/recovery routes', async () => {
+  const { summarizeResults } = await import('../public/js/recovery.mjs');
+  assert.equal(summarizeResults([{ targetNode: 'odd', status: 'completed', applied: 2, remaining: 0 }]).tone, 'success');
+  assert.equal(summarizeResults([{ targetNode: 'odd', status: 'completed', partiallyApplied: 1, skippedStale: 0, remaining: 0 }]).tone, 'warning');
+  assert.equal(summarizeResults([{ targetNode: 'odd', status: 'stopped_on_error', applied: 0, failed: 1, remaining: 2 }]).tone, 'warning');
+
+  let replayArg;
+  const runtime = await startServer({
+    config: makeTestConfig({ NODE_ID: 'odd' }),
+    poolManager: createTrackingPoolManager(),
+    port: 0,
+    services: {
+      recoveryManager: {
+        async getStatus() {
+          return {
+            servedBy: 'odd',
+            logs: [
+              { logNode: 'central', reachable: true, counts: [{ targetNode: 'odd', status: 'pending', count: 1 }] },
+              { logNode: 'odd', reachable: true, counts: [] },
+              { logNode: 'even', reachable: true, counts: [] },
+            ],
+          };
+        },
+        async replayPendingOperations(opts) {
+          replayArg = opts;
+          return { startedBy: 'odd', results: [{ targetNode: 'odd', status: 'completed', applied: 1, alreadyApplied: 0, alreadyHandled: 0, partiallyApplied: 0, skippedStale: 0, failed: 0, remaining: 0, unreachableLogs: [] }] };
+        },
+      },
+    },
+  });
+  try {
+    const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
+    const html = await (await fetch(`${baseUrl}/`)).text();
+    assert.equal(html.includes('Crash recovery is not implemented'), false);
+    assert.match(html, /id="run-recovery-replay"/);
+    assert.match(html, /id="recovery-rows"/);
+
+    const statusPayload = await (await fetch(`${baseUrl}/api/recovery/status`)).json();
+    assert.equal(statusPayload.servedBy, 'odd');
+    assert.equal(statusPayload.logs[0].counts[0].count, 1);
+
+    const replayPayload = await (await fetch(`${baseUrl}/api/recovery/replay?target=odd`, { method: 'POST' })).json();
+    assert.deepEqual(replayArg, { targetNode: 'odd' });
+    assert.equal(replayPayload.results[0].applied, 1);
+  } finally {
+    await runtime.shutdown();
+  }
+});

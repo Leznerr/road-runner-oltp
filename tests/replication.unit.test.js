@@ -170,6 +170,39 @@ test('update from a stale source never rolls back a newer value on the target', 
   assert.deepEqual(out.divergedColumns, ['userId']);
 });
 
+test('#15 assignedColumns repairs diverged target even when source already held the value', async () => {
+  const nodes = createFakeNodes({ odd: [row(5, { deliveryRiderId: 9 })] });
+  const rm = createReplicationManager({ config, poolManager: nodes.poolManager });
+  const out = await rm.replicateMutation({
+    op: 'update',
+    id: 5,
+    before: row(5, { deliveryRiderId: 1 }),
+    after: row(5, { deliveryRiderId: 1 }),
+    assignedColumns: ['deliveryRiderId'],
+    sourceNode: 'central',
+  });
+  assert.equal(out.action, 'updated');
+  assert.deepEqual(out.columns, ['deliveryRiderId']);
+  assert.deepEqual(out.divergedColumns, []);
+  assert.equal(nodes.data.odd.get(5).deliveryRiderId, 1);
+});
+
+test('#15 replication rejects instead of claiming already-applied when copies remain diverged', async () => {
+  const nodes = createFakeNodes({ odd: [row(5, { deliveryRiderId: 9 })] });
+  const rm = createReplicationManager({ config, poolManager: nodes.poolManager });
+  await assert.rejects(
+    rm.replicateMutation({
+      op: 'update',
+      id: 5,
+      before: row(5, { deliveryRiderId: 1 }),
+      after: row(5, { deliveryRiderId: 1 }),
+      sourceNode: 'central',
+    }),
+    { code: 'REPLICATION_DIVERGED' }
+  );
+  assert.equal(nodes.data.odd.get(5).deliveryRiderId, 9);
+});
+
 test('update of a row the target is missing never re-inserts it (id contract, #31)', async () => {
   const nodes = createFakeNodes({});
   const rm = createReplicationManager({ config, poolManager: nodes.poolManager });
