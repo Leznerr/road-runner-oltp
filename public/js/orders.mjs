@@ -164,10 +164,17 @@ export function readWriteResult(value) {
       !replication || !replicationStates.has(replication.status)) {
     throw new RequestFailure('UNEXPECTED_RESPONSE');
   }
+  const divergedColumns = Array.isArray(replication.divergedColumns)
+    ? replication.divergedColumns.filter((c) => typeof c === 'string')
+    : [];
   return {
     order: readOrder(order),
     meta,
-    replication: { status: replication.status, code: typeof replication.code === 'string' ? replication.code : undefined },
+    replication: {
+      status: replication.status,
+      code: typeof replication.code === 'string' ? replication.code : undefined,
+      ...(divergedColumns.length ? { divergedColumns } : {}),
+    },
   };
 }
 
@@ -203,18 +210,25 @@ const replicationLabels = {
 };
 
 // Explains the replication outcome, including writes queued behind earlier missed writes.
-function replicationText(replication) {
+export function replicationText(replication) {
   if (replication.status === 'pending' && replication.code === 'QUEUED_BEHIND_PENDING') {
     return 'Queued behind earlier missed changes (recovery will apply them in order)';
+  }
+  if (replication.code === 'REPLICATION_DIVERGED' && replication.divergedColumns?.length) {
+    return 'Partially replicated; target remains diverged in ' + replication.divergedColumns.join(', ') + ' (REPLICATION_DIVERGED)';
   }
   return replicationLabels[replication.status] + (replication.code ? ' (' + replication.code + ')' : '');
 }
 
 // Status line under a successful write, in plain words.
-function writeOutcomeText(meta, replication) {
+export function writeOutcomeText(meta, replication) {
   if (meta.coordination && meta.coordination.mode === 'degraded') {
     return 'Node 1 (central) is unavailable: the change is saved on ' + meta.writeNode +
       ' and will sync to Node 1 when it recovers.';
+  }
+  if (replication.code === 'REPLICATION_DIVERGED') {
+    const cols = replication.divergedColumns?.length ? ' in ' + replication.divergedColumns.join(', ') : '';
+    return 'Committed on ' + meta.writeNode + '; the other copy remains diverged' + cols + ' and needs reconciliation.';
   }
   if (replication.status === 'applied') return 'Both copies are up to date.';
   return 'The change is committed on ' + meta.writeNode + '; the other copy will catch up.';

@@ -1,6 +1,8 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { VALID_NODE_IDS } = require('../config/constants');
 const {
@@ -177,6 +179,21 @@ function isUnresolvedConflictRow(row) {
   }
 }
 
+function resolveUnloggedStatePath(config) {
+  const explicit = config && config.recovery && config.recovery.unloggedStatePath;
+  if (typeof explicit === 'string' && explicit.trim()) {
+    return explicit.trim();
+  }
+  const dbs = config && config.databases;
+  if (!dbs || !dbs.central || !dbs.central.host) return null;
+  const sig = VALID_NODE_IDS.map((k) => {
+    const db = dbs[k];
+    return db ? `${k}=${db.host}:${db.port}/${db.database}` : k;
+  }).join('|');
+  const hash = crypto.createHash('sha256').update(sig).digest('hex').slice(0, 12);
+  return path.join(os.tmpdir(), `roadrunner-recovery-unlogged-${hash}.json`);
+}
+
 function createRecoveryManager({ config, poolManager, logger = console }) {
   if (!config || !poolManager) {
     throw new TypeError('createRecoveryManager requires config and poolManager');
@@ -184,11 +201,52 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
 
   const settings = config.recovery || {};
   const intervalMs = Number.isSafeInteger(settings.intervalMs) ? settings.intervalMs : DEFAULT_INTERVAL_MS;
+  const unloggedStatePath = resolveUnloggedStatePath(config);
   const ensured = new Set();
   const running = new Map();
   const unloggedTargets = new Set();
+  const pendingUnloggedEntries = [];
   let coordinator = null;
   let timer = null;
+
+  function loadPersistedUnlogged() {
+    if (!unloggedStatePath || !fs.existsSync(unloggedStatePath)) return;
+    try {
+      const raw = JSON.parse(fs.readFileSync(unloggedStatePath, 'utf8'));
+      const entries = Array.isArray(raw && raw.entries) ? raw.entries : [];
+      for (const item of entries) {
+        if (item && VALID_NODE_IDS.includes(item.targetNode)) {
+          pendingUnloggedEntries.push(item);
+          unloggedTargets.add(item.targetNode);
+        }
+      }
+      const targets = Array.isArray(raw && raw.targets) ? raw.targets : [];
+      for (const target of targets) {
+        if (VALID_NODE_IDS.includes(target)) unloggedTargets.add(target);
+      }
+    } catch (err) {
+      logger.error(`[recovery] could not load persisted unlogged state: ${err.message}`);
+    }
+  }
+
+  function savePersistedUnlogged() {
+    if (!unloggedStatePath) return;
+    try {
+      if (pendingUnloggedEntries.length === 0 && unloggedTargets.size === 0) {
+        fs.rmSync(unloggedStatePath, { force: true });
+        return;
+      }
+      fs.mkdirSync(path.dirname(unloggedStatePath), { recursive: true });
+      fs.writeFileSync(
+        unloggedStatePath,
+        JSON.stringify({ targets: [...unloggedTargets], entries: pendingUnloggedEntries }, null, 2) + '\n'
+      );
+    } catch (err) {
+      logger.error(`[recovery] could not persist unlogged state: ${err.message}`);
+    }
+  }
+
+  loadPersistedUnlogged();
 
   function attachCoordinator(txCoordinator) {
     if (!txCoordinator || typeof txCoordinator.withGlobalLocks !== 'function') {
@@ -367,8 +425,55 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
       });
     } catch (err) {
       unloggedTargets.add(targetNode);
+      pendingUnloggedEntries.push({
+        op: mutation.op,
+        id: mutation.id,
+        before: mutation.before ? toRow(mutation.before) : null,
+        after: mutation.after ? { ...toRow(mutation.after), ...(Array.isArray(mutation.assignedColumns) ? { assignedColumns: mutation.assignedColumns } : {}) } : null,
+        sourceNode: mutation.sourceNode,
+        targetNode,
+        errorCode: err.code || 'RECOVERY_LOG_FAILED',
+      });
+      savePersistedUnlogged();
       logger.error(`[recovery] could not log missed ${mutation.op} for order ${mutation.id}`);
       return Object.freeze({ logged: false, targetNode, code: err.code || 'RECOVERY_LOG_FAILED' });
+    }
+  }
+
+  async function syncPendingUnlogged() {
+    if (pendingUnloggedEntries.length === 0) return;
+    const remaining = [];
+    for (const item of pendingUnloggedEntries) {
+      const candidates = [...new Set([item.sourceNode, 'central'])].filter((n) => n !== item.targetNode);
+      const note = `LOGGING_FAILED:${JSON.stringify({ code: item.errorCode || 'RECOVERY_LOG_FAILED' })}`;
+      let synced = false;
+      for (const logNode of candidates) {
+        try {
+          await ensureTable(logNode);
+          const [insertResult] = await poolManager.execute(
+            logNode,
+            `INSERT INTO ${TABLE} (op, order_id, before_json, after_json, source_node, target_node, reason)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            outboxParams(item, 'logging_failed')
+          );
+          const seq = Number(insertResult.insertId);
+          await markEntry({ logNode, seq }, 'skipped_stale', note);
+          synced = true;
+          break;
+        } catch {
+          // Try next outbox or keep persisted for a later sync attempt.
+        }
+      }
+      if (!synced) remaining.push(item);
+    }
+    if (remaining.length !== pendingUnloggedEntries.length) {
+      pendingUnloggedEntries.length = 0;
+      pendingUnloggedEntries.push(...remaining);
+      unloggedTargets.clear();
+      for (const item of pendingUnloggedEntries) {
+        unloggedTargets.add(item.targetNode);
+      }
+      savePersistedUnlogged();
     }
   }
 
@@ -413,6 +518,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
    * unresolved recovery conflicts or failed recovery logging (unverified).
    */
   async function catchUpStatus(targets, { skip = [] } = {}) {
+    await syncPendingUnlogged();
     const verdicts = await Promise.all(
       targets.map(async (targetNode) => {
         let unknown = unloggedTargets.has(targetNode);
@@ -550,18 +656,50 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     const current = toRow(rows[0]);
     if (entry.op === 'update') {
       const plan = planUpdate(entry, current, rivals);
+      const a = toRow(entry.after);
       if (plan.columns.length > 0) {
-        const a = toRow(entry.after);
         await conn.execute(
           `UPDATE Orders SET ${plan.columns.map((c) => `\`${c}\` = ?`).join(', ')} WHERE id = ?`,
           [...plan.columns.map((c) => a[c]), entry.id]
         );
       }
+      const extraUnresolved = [];
+      const extraSuperseded = [];
+      if (current) {
+        const afterUpdate = { ...current };
+        for (const c of plan.columns) afterUpdate[c] = a[c];
+        const assigned = new Set(assignedColumns(entry));
+        for (const c of MUTABLE_COLUMNS) {
+          if (assigned.has(c) || afterUpdate[c] === a[c]) continue;
+          const competing = rivals.filter((r) => assignedColumns(r).includes(c));
+          if (competing.some((r) => toRow(r.after)[c] === afterUpdate[c])) {
+            extraSuperseded.push(c);
+          } else {
+            extraUnresolved.push(c);
+          }
+        }
+      }
+      const unresolvedColumns = [...plan.unresolvedColumns, ...extraUnresolved];
+      const supersededColumns = [...plan.supersededColumns, ...extraSuperseded];
+      let outcome;
+      if (unresolvedColumns.length > 0) {
+        outcome =
+          plan.columns.length > 0 || plan.alreadyMatchingColumns.length > 0
+            ? 'partially_applied'
+            : 'stale';
+      } else {
+        outcome =
+          plan.verdict === 'apply'
+            ? 'applied'
+            : plan.verdict === 'partial'
+              ? 'partially_applied'
+              : plan.verdict;
+      }
       return {
-        outcome: plan.verdict === 'apply' ? 'applied' : plan.verdict === 'partial' ? 'partially_applied' : plan.verdict,
+        outcome,
         appliedColumns: plan.columns,
-        supersededColumns: plan.supersededColumns,
-        unresolvedColumns: plan.unresolvedColumns,
+        supersededColumns,
+        unresolvedColumns,
         alreadyMatchingColumns: plan.alreadyMatchingColumns,
       };
     }
@@ -695,6 +833,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
    * At most one replay per target runs at a time on this app instance.
    */
   async function replayPendingOperations({ targetNode, limit = DEFAULT_BATCH_LIMIT } = {}) {
+    await syncPendingUnlogged();
     if (!coordinator) {
       throw serviceUnavailable('Recovery is not wired to the transaction coordinator', { module: 'recovery' });
     }
@@ -716,6 +855,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
   }
 
   async function getStatus() {
+    await syncPendingUnlogged();
     const logs = [];
     for (const logNode of VALID_NODE_IDS) {
       try {
