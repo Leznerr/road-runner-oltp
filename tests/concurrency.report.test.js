@@ -756,3 +756,117 @@ test('runHarness preserves Case 2/3 failure fields and runs cleanup even if repo
   assert.equal(reportOnlyFailure.recoveryStopped, true);
   assert.equal(reportOnlyFailure.poolClosed, true);
 });
+
+test('runHarness rejects cleanup, unsettled recovery, and pool-close failures without writing passing reports', async () => {
+  const localConfig = {
+    env: 'test',
+    nodeId: 'central',
+    pool: { connectionLimit: 10 },
+    transactions: { lockTimeoutS: 5 },
+    replication: { mode: 'sync' },
+    recovery: { retryIntervalMs: 1000 },
+    databases: {
+      central: { host: '127.0.0.1', port: 3311, database: 'roadrunner_central' },
+      odd: { host: '127.0.0.1', port: 3312, database: 'roadrunner_shard_odd' },
+      even: { host: '127.0.0.1', port: 3313, database: 'roadrunner_shard_even' },
+    },
+  };
+
+  async function runWithShutdownInjections({ removeError, unsettledCount = 0, getStatusError, stopError, closeError }) {
+    let reportCalled = false;
+    let recoveryStopped = false;
+    let poolClosed = false;
+
+    let rejected = null;
+    try {
+      await runHarness(
+        {
+          caseNumber: 2,
+          levels: [RC],
+          target: 'local',
+          allowRemote: false,
+          bench: false,
+          durationS: 1,
+          workers: 1,
+          hotRows: 1,
+          repeat: 1,
+          baseline: false,
+        },
+        {
+          loadConfig: () => localConfig,
+          createPoolManager: () => ({
+            execute: async () => [[{ version: '8.0.46' }]],
+            close: async () => {
+              poolClosed = true;
+              if (closeError) throw closeError;
+            },
+          }),
+          createReplicationManager: () => ({}),
+          createRecoveryManager: () => ({
+            getStatus: async () => {
+              if (getStatusError) throw getStatusError;
+              return {
+                logs: unsettledCount > 0 ? [{ logNode: 'central', counts: [{ status: 'pending', count: unsettledCount }] }] : [],
+              };
+            },
+            stop: () => {
+              recoveryStopped = true;
+              if (stopError) throw stopError;
+            },
+          }),
+          runners: {
+            2: async (_ctx, level, placement) => ({
+              case: 2,
+              level,
+              placement: placement.id,
+              placementLabel: placement.label,
+              readers: [{ sameCopyAsWriter: true }],
+              converged: true,
+            }),
+          },
+          writeCaseReport: () => {
+            reportCalled = true;
+            return { markdownPath: 'should-not-write.md' };
+          },
+          removeFixtures: async () => {
+            if (removeError) throw removeError;
+            return 3;
+          },
+        }
+      );
+    } catch (err) {
+      rejected = err;
+    }
+
+    return { rejected, reportCalled, recoveryStopped, poolClosed };
+  }
+
+  const cleanupFailure = await runWithShutdownInjections({ removeError: new Error('FIXTURE_CLEANUP_FAILED') });
+  assert.match(cleanupFailure.rejected?.message || '', /FIXTURE_CLEANUP_FAILED/);
+  assert.equal(cleanupFailure.reportCalled, false);
+  assert.equal(cleanupFailure.recoveryStopped, true);
+  assert.equal(cleanupFailure.poolClosed, true);
+
+  const unsettledFailure = await runWithShutdownInjections({ unsettledCount: 2 });
+  assert.match(unsettledFailure.rejected?.message || '', /2 unsettled entries/);
+  assert.equal(unsettledFailure.reportCalled, false);
+  assert.equal(unsettledFailure.recoveryStopped, true);
+  assert.equal(unsettledFailure.poolClosed, true);
+
+  const statusCheckFailure = await runWithShutdownInjections({
+    getStatusError: new Error('RECOVERY_STATUS_UNAVAILABLE'),
+  });
+  assert.match(statusCheckFailure.rejected?.message || '', /RECOVERY_STATUS_UNAVAILABLE/);
+  assert.equal(statusCheckFailure.reportCalled, false);
+  assert.equal(statusCheckFailure.recoveryStopped, true);
+  assert.equal(statusCheckFailure.poolClosed, true);
+
+  const shutdownFailure = await runWithShutdownInjections({
+    stopError: new Error('RECOVERY_STOP_FAILED'),
+    closeError: new Error('POOL_CLOSE_FAILED'),
+  });
+  assert.match(shutdownFailure.rejected?.message || '', /RECOVERY_STOP_FAILED/);
+  assert.equal(shutdownFailure.reportCalled, false);
+  assert.equal(shutdownFailure.recoveryStopped, true);
+  assert.equal(shutdownFailure.poolClosed, true);
+});

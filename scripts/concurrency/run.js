@@ -304,8 +304,54 @@ async function runHarness(options, deps = {}) {
     runError = err;
     throw err;
   } finally {
+    let cleanupError = null;
+    let recoveryCheckError = null;
+    let closeError = null;
     let reportError = null;
-    if (environment && (runs.length > 0 || baselineRuns.length > 0 || benchmarks.length > 0)) {
+
+    try {
+      const removed = await removeFixturesFn(poolManager, ctx.runTag);
+      console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+    } catch (err) {
+      cleanupError = err;
+      console.error(`Failed to clean up fixtures for runTag ${ctx.runTag}:`, err);
+    }
+
+    try {
+      const postRecoveryStatus = await recoveryManager.getStatus();
+      if (postRecoveryStatus) {
+        const postUnsettled = countUnsettledRecoveryEntries(postRecoveryStatus);
+        console.log(`Post-run unsettled RecoveryLog entries: ${postUnsettled}`);
+        if (postUnsettled > 0) {
+          recoveryCheckError = new Error(`Post-run RecoveryLog has ${postUnsettled} unsettled entries.`);
+        }
+      }
+    } catch (err) {
+      recoveryCheckError = err;
+      console.error('Failed to check post-run RecoveryLog status:', err);
+    } finally {
+      try {
+        recoveryManager.stop();
+      } catch (err) {
+        closeError = closeError || err;
+        console.error('Failed to stop recovery manager:', err);
+      } finally {
+        try {
+          await poolManager.close();
+        } catch (err) {
+          closeError = closeError || err;
+          console.error('Failed to close DB pools:', err);
+        }
+      }
+    }
+
+    if (
+      !cleanupError &&
+      !closeError &&
+      (!recoveryCheckError || runError) &&
+      environment &&
+      (runs.length > 0 || baselineRuns.length > 0 || benchmarks.length > 0)
+    ) {
       try {
         const report = writeCaseReportFn({
           caseNumber: options.caseNumber,
@@ -324,27 +370,12 @@ async function runHarness(options, deps = {}) {
         console.error('Failed to write case report:', err);
       }
     }
-    try {
-      const removed = await removeFixturesFn(poolManager, ctx.runTag);
-      console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
-    } catch (err) {
-      console.error(`Failed to clean up fixtures for runTag ${ctx.runTag}:`, err);
-    }
-    try {
-      const postRecoveryStatus = await recoveryManager.getStatus().catch(() => null);
-      if (postRecoveryStatus) {
-        const postUnsettled = countUnsettledRecoveryEntries(postRecoveryStatus);
-        console.log(`Post-run unsettled RecoveryLog entries: ${postUnsettled}`);
-      }
-    } finally {
-      try {
-        recoveryManager.stop();
-      } finally {
-        await poolManager.close();
-      }
-    }
-    if (!runError && reportError) {
-      throw reportError;
+
+    if (!runError) {
+      if (cleanupError) throw cleanupError;
+      if (recoveryCheckError) throw recoveryCheckError;
+      if (closeError) throw closeError;
+      if (reportError) throw reportError;
     }
   }
 }
