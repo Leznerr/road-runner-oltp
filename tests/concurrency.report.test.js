@@ -13,11 +13,18 @@ const {
   aggregateBenchmarks,
   selectIsolationLevel,
   buildCase3TestRecords,
+  writeCaseReport,
   TEST_RECORD_HEADER,
 } = require('../scripts/concurrency/report');
-const { expectedCase3, checkCopies } = require('../scripts/concurrency/cases');
+const {
+  expectedCase3,
+  checkCopies,
+  sameOrderRow,
+  measureTxOverlap,
+} = require('../scripts/concurrency/cases');
 const { removeFixtures } = require('../scripts/concurrency/fixtures');
 const { summarizeLevel } = require('../scripts/concurrency/summary');
+const { runHarness } = require('../scripts/concurrency/run');
 const {
   parseOptions: parseCase1HttpOptions,
   validateHealthIdentities,
@@ -167,9 +174,14 @@ test('selection rule: lost updates, divergence, or ambiguous benchmark writes ma
   assert.equal(selectIsolationLevel(control, aggregateBenchmarks([bench(RC, 2000)])).selected, RC);
 });
 
-test('summary: one row per level across all three cases', () => {
+test('summary: one row per level across all three cases and rejects legacy unvalidated Case 1 entries', () => {
   const results = {
-    1: { runs: [{ level: RC, consistent: true }] },
+    1: {
+      runs: [
+        { level: RC, overlapped: true, consistent: true, converged: true, placedCorrectly: true, valid: true },
+        { level: RU, consistent: true },
+      ],
+    },
     2: {
       runs: [{ level: RC, readers: [{ sameCopyAsWriter: true, dirtyRead: false, nonRepeatableRead: true, blocked: false }] }],
     },
@@ -184,6 +196,7 @@ test('summary: one row per level across all three cases', () => {
   assert.deepEqual(summarizeLevel(results, RC), [
     RC, '1/1', '0/1', '1/1', '0/1', '0/1 lost, 1/1 serialized', '1/1 lost, 0/1 aborted', '1/1 lost',
   ]);
+  assert.equal(summarizeLevel(results, RU)[1], '0/1', 'legacy Case 1 run without overlap/placement checks must not count as valid');
   assert.equal(summarizeLevel(results, SER)[1], '—');
 });
 
@@ -301,4 +314,559 @@ test('case1-http: validates distinct app endpoints, /health nodeId identities, t
     ]).overlapped,
     false
   );
+});
+
+test('Case 1 SQL validation: overlap windows, 5-column checks, and excluding non-overlapping or failed trials', () => {
+  const { isValidCase1Run } = require('../scripts/concurrency/report');
+  const rowA = { id: 101, orderNumber: 'MCO2-TEST-1', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 };
+  assert.equal(sameOrderRow(rowA, { ...rowA }), true);
+  assert.equal(sameOrderRow(rowA, { ...rowA, orderNumber: 'OTHER' }), false);
+
+  const overlapped = measureTxOverlap([
+    { startRelMs: 1.0, endRelMs: 5.5 },
+    { startRelMs: 1.4, endRelMs: 5.2 },
+  ]);
+  assert.equal(overlapped.overlapped, true);
+  assert.equal(overlapped.overlapWindowMs, 3.8);
+
+  const disjoint = measureTxOverlap([
+    { startRelMs: 1.0, endRelMs: 2.0 },
+    { startRelMs: 2.0, endRelMs: 3.0 },
+  ]);
+  assert.equal(disjoint.overlapped, false);
+  assert.equal(measureTxOverlap([{ startRelMs: 1.0, endRelMs: null }, { startRelMs: 1.1, endRelMs: 2.0 }]).overlapped, false);
+
+  const validRun = {
+    level: RC,
+    placement: 'P1',
+    placementLabel: 'central + fragment readers',
+    overlapped: true,
+    consistent: true,
+    converged: true,
+    placedCorrectly: true,
+    valid: true,
+    readers: [{ readMs: 0.5 }, { readMs: 0.7 }],
+  };
+  const nonOverlapping = { ...validRun, overlapped: false, valid: false };
+  const wrongPlacement = { ...validRun, placedCorrectly: false, valid: false };
+  const errored = { ...validRun, consistent: false, valid: false, readers: [] };
+
+  const legacy = { level: RC, placement: 'P1', placementLabel: 'central + fragment readers', consistent: true, converged: true };
+
+  const table = aggregateCaseRuns(1, [validRun, nonOverlapping, wrongPlacement, errored, legacy]);
+  assert.equal(table.rows.length, 1);
+  assert.deepEqual(table.rows[0].slice(3, 8), [5, '1/5', '3/5', '4/5', '3/5']);
+  assert.equal(isValidCase1Run(validRun), true);
+  assert.equal(isValidCase1Run(nonOverlapping), false);
+  assert.equal(isValidCase1Run(legacy), false);
+  assert.equal(summarizeLevel({ 1: { runs: [validRun, nonOverlapping, wrongPlacement, errored, legacy] } }, RC)[1], '1/5');
+});
+
+test('Case 1 harness reliability: cleans acquired reader on sibling failure, rejects commit failure, and preserves failures', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { CASE_RUNNERS, PLACEMENTS, LEVELS } = require('../scripts/concurrency/cases');
+  const { writeCaseReport } = require('../scripts/concurrency/report');
+
+  // 1. Reader acquisition failure still rolls back and releases every already-opened reader connection.
+  let released1 = 0;
+  let rolledBack1 = 0;
+  let acquireCount = 0;
+  const ctxAcquireFail = {
+    poolManager: {
+      async acquireConnection() {
+        acquireCount += 1;
+        if (acquireCount === 1) {
+          return {
+            async query(sql) { return sql.includes('@@') ? [[{ level: 'READ-COMMITTED', dbName: 'central', connectionId: 11 }]] : [[]]; },
+            async beginTransaction() {},
+            async commit() { throw new Error('must rollback instead of commit on acquire failure'); },
+            async rollback() { rolledBack1 += 1; },
+            release() { released1 += 1; },
+            destroy() {},
+          };
+        }
+        throw Object.assign(new Error('peer down'), { code: 'ECONNREFUSED' });
+      },
+      async execute() { return [[]]; },
+    },
+    coordinator: {
+      async createOrder() {
+        return {
+          order: { id: 1, orderNumber: 'MCO2-TEST-1', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 },
+          replication: { status: 'applied' },
+        };
+      },
+    },
+    runTag: 't1',
+    next: () => 1,
+  };
+  const rAcquire = await CASE_RUNNERS[1](ctxAcquireFail, LEVELS.RC, PLACEMENTS[1][0]);
+  assert.equal(rAcquire.valid, false);
+  assert.equal(rAcquire.error, 'ECONNREFUSED');
+  assert.equal(rolledBack1, 1);
+  assert.equal(released1, 1);
+
+  // 2. Commit failure marks affected trial invalid and exposes commitError without suppressing it.
+  let destroyedOnCommitErr = 0;
+  const ctxCommitFail = {
+    poolManager: {
+      async acquireConnection(k) {
+        return {
+          async query(sql) { return sql.includes('@@') ? [[{ level: 'READ-COMMITTED', dbName: k, connectionId: 21 }]] : [[]]; },
+          async beginTransaction() {},
+          async execute() { return [[{ id: 1, orderNumber: 'MCO2-TEST-2', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 }]]; },
+          async commit() { throw Object.assign(new Error('commit lost'), { code: 'UNCERTAIN_COMMIT' }); },
+          release() {},
+          destroy() { destroyedOnCommitErr += 1; },
+        };
+      },
+      async execute(k, sql) {
+        if (sql.includes('orderNumber')) return [[{ id: 1, orderNumber: 'MCO2-TEST-2', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 }]];
+        return [[]];
+      },
+    },
+    coordinator: {
+      async createOrder() {
+        return {
+          order: { id: 1, orderNumber: 'MCO2-TEST-2', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 },
+          replication: { status: 'applied' },
+        };
+      },
+    },
+    runTag: 't2',
+    next: () => 2,
+  };
+  const rCommit = await CASE_RUNNERS[1](ctxCommitFail, LEVELS.RC, PLACEMENTS[1][0]);
+  assert.equal(rCommit.valid, false);
+  assert.equal(rCommit.consistent, false);
+  assert.equal(rCommit.error, 'UNCERTAIN_COMMIT');
+  assert.ok(destroyedOnCommitErr >= 1);
+  assert.equal(rCommit.readers.some((r) => r.committed === false && r.commitError === 'UNCERTAIN_COMMIT'), true);
+
+  // 3. Fixture creation & post-read verification failures return failed trial objects instead of throwing.
+  const rFixtureFail = await CASE_RUNNERS[1]({
+    poolManager: ctxCommitFail.poolManager,
+    coordinator: { async createOrder() { throw Object.assign(new Error('alloc down'), { code: 'DB_UNAVAILABLE' }); } },
+    runTag: 't3',
+    next: () => 3,
+  }, LEVELS.RC, PLACEMENTS[1][0]);
+  assert.equal(rFixtureFail.valid, false);
+  assert.equal(rFixtureFail.error, 'DB_UNAVAILABLE');
+
+  const rVerifyFail = await CASE_RUNNERS[1]({
+    poolManager: {
+      acquireConnection: async (k) => ({
+        async query(sql) { return sql.includes('@@') ? [[{ level: 'READ-COMMITTED', dbName: k, connectionId: 31 }]] : [[]]; },
+        async beginTransaction() {},
+        async execute() { return [[{ id: 1, orderNumber: 'MCO2-TEST-4', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 }]]; },
+        async commit() {},
+        release() {},
+        destroy() {},
+      }),
+      async execute() { throw Object.assign(new Error('verify failed'), { code: 'VERIFY_ERR' }); },
+    },
+    coordinator: {
+      async createOrder() {
+        return {
+          order: { id: 1, orderNumber: 'MCO2-TEST-4', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 },
+          replication: { status: 'applied' },
+        };
+      },
+    },
+    runTag: 't4',
+    next: () => 4,
+  }, LEVELS.RC, PLACEMENTS[1][0]);
+  assert.equal(rVerifyFail.valid, false);
+  assert.equal(rVerifyFail.error, 'VERIFY_ERR');
+
+  // 4. Retesting preserves prior failed trials inside preservedFailures without losing earlier failure evidence.
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-case1-preserve-'));
+  try {
+    const env = { generatedAt: '2026-12-05T00:00:00Z', gitCommit: 'abc1234', mysqlVersions: ['central 8.0.46'], replication: 'Role C replication module', lockTimeoutS: 5 };
+    writeCaseReport({
+      caseNumber: 1,
+      target: 'cloud',
+      environment: env,
+      runs: [rCommit],
+      repeat: 1,
+      outDir: tmpDir,
+    });
+    const cleanRun = {
+      case: 1,
+      level: LEVELS.RC,
+      placement: 'P1',
+      placementLabel: 'central + fragment readers',
+      overlapped: true,
+      consistent: true,
+      converged: true,
+      placedCorrectly: true,
+      valid: true,
+      readers: [{ readMs: 0.4 }, { readMs: 0.5 }],
+    };
+    const retest = writeCaseReport({
+      caseNumber: 1,
+      target: 'cloud',
+      environment: { ...env, gitCommit: 'def5678' },
+      runs: [cleanRun],
+      repeat: 1,
+      outDir: tmpDir,
+    });
+    const saved = JSON.parse(fs.readFileSync(retest.jsonPath, 'utf8'));
+    assert.equal(saved.runs.length, 1);
+    assert.equal(saved.runs[0].valid, true);
+    assert.equal(saved.preservedFailures.length, 1);
+    assert.equal(saved.preservedFailures[0].failedRuns[0].error, 'UNCERTAIN_COMMIT');
+    assert.match(fs.readFileSync(retest.markdownPath, 'utf8'), /Preserved prior failures:.*1 failed trial/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Case 2 and Case 3 reporting safely handle failed runner records without readers or writers', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+
+  const case2FailedMissingReaders = {
+    case: 2,
+    level: RC,
+    placement: 'P1',
+    placementLabel: 'same-copy vs other-copy readers',
+    trial: 1,
+    valid: false,
+    error: 'CASE2_READER_FAIL',
+  };
+  const case2Agg = aggregateCaseRuns(2, [case2FailedMissingReaders, { ...case2FailedMissingReaders, readers: [] }]);
+  assert.deepEqual(case2Agg.rows, []);
+
+  const case3Failed = {
+    case: 3,
+    level: RR,
+    placement: 'P1',
+    placementLabel: 'central vs odd writers',
+    trial: 1,
+    writers: [],
+    serialized: false,
+    lostUpdate: false,
+    converged: false,
+    pass: false,
+    error: 'CASE3_WRITER_FAIL',
+  };
+  const case3FailedMissingWriters = {
+    case: 3,
+    level: SER,
+    placement: 'P2',
+    placementLabel: 'central vs even writers',
+    trial: 1,
+    error: 'CASE3_PRE_WRITER_FAIL',
+  };
+  const case3Agg = aggregateCaseRuns(3, [case3Failed, case3FailedMissingWriters]);
+  assert.equal(case3Agg.rows.length, 2);
+  assert.match(case3Agg.rows[0][2], /CASE3_WRITER_FAIL/);
+  assert.match(case3Agg.rows[1][2], /CASE3_PRE_WRITER_FAIL/);
+
+  const baselineAgg = aggregateBaselineRuns([
+    {
+      case: 3,
+      mode: 'uncoordinated',
+      level: RC,
+      placement: 'P1',
+      trial: 1,
+      sameCopy: true,
+      lostUpdate: false,
+      error: 'BASELINE_FAIL',
+    },
+  ]);
+  assert.equal(baselineAgg.rows.length, 1);
+  assert.match(baselineAgg.rows[0][2], /BASELINE_FAIL/);
+
+  const env = {
+    generatedAt: '2026-06-01T00:00:00.000Z',
+    gitCommit: '45dff73',
+    servingNodeId: 'central',
+    mysqlVersions: ['central 8.0'],
+    lockTimeoutS: 5,
+    replication: 'sync',
+    recovery: 'idle',
+  };
+  assert.deepEqual(buildCase3TestRecords([case3Failed, case3FailedMissingWriters], env), []);
+
+  const summaryRow = summarizeLevel(
+    {
+      2: { runs: [case2FailedMissingReaders] },
+      3: {
+        runs: [case3Failed, case3FailedMissingWriters],
+        baselineRuns: [{ case: 3, mode: 'uncoordinated', level: RC, sameCopy: true, lostUpdate: false }],
+      },
+    },
+    RC
+  );
+  assert.equal(summaryRow[0], RC);
+  assert.equal(summaryRow[6], '0/1 lost, 0/1 aborted');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-c23-fail-'));
+  try {
+    const c2Report = writeCaseReport({
+      caseNumber: 2,
+      target: 'local',
+      environment: env,
+      runs: [case2FailedMissingReaders],
+      repeat: 1,
+      outDir: tmpDir,
+    });
+    assert.ok(fs.existsSync(c2Report.markdownPath));
+
+    const c3Report = writeCaseReport({
+      caseNumber: 3,
+      target: 'local',
+      environment: env,
+      runs: [case3Failed, case3FailedMissingWriters],
+      baselineRuns: [{ case: 3, mode: 'uncoordinated', level: RC, placement: 'P1', trial: 1, sameCopy: true }],
+      repeat: 1,
+      outDir: tmpDir,
+    });
+    assert.ok(fs.existsSync(c3Report.markdownPath));
+    assert.ok(fs.existsSync(c3Report.recordsPath));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('runHarness preserves Case 2/3 failure fields and runs cleanup even if report generation fails', async () => {
+  const localConfig = {
+    env: 'test',
+    nodeId: 'central',
+    pool: { connectionLimit: 10 },
+    transactions: { lockTimeoutS: 5 },
+    replication: { mode: 'sync' },
+    recovery: { retryIntervalMs: 1000 },
+    databases: {
+      central: { host: '127.0.0.1', port: 3311, database: 'roadrunner_central' },
+      odd: { host: '127.0.0.1', port: 3312, database: 'roadrunner_shard_odd' },
+      even: { host: '127.0.0.1', port: 3313, database: 'roadrunner_shard_even' },
+    },
+  };
+
+  async function invokeWithInjections({ caseNumber, runnerError, reportError }) {
+    let reportInput = null;
+    let fixturesCleaned = false;
+    let recoveryStopped = false;
+    let poolClosed = false;
+
+    const runnerErr = runnerError ? Object.assign(new Error(runnerError), { code: runnerError }) : null;
+    const thrownReportErr = reportError ? new Error(reportError) : null;
+
+    await assert.rejects(
+      () =>
+        runHarness(
+          {
+            caseNumber,
+            levels: [RC],
+            target: 'local',
+            allowRemote: false,
+            bench: false,
+            durationS: 1,
+            workers: 1,
+            hotRows: 1,
+            repeat: 1,
+            baseline: false,
+          },
+          {
+            loadConfig: () => localConfig,
+            createPoolManager: () => ({
+              execute: async () => [[{ version: '8.0.36' }]],
+              close: async () => {
+                poolClosed = true;
+              },
+            }),
+            createReplicationManager: () => ({}),
+            createRecoveryManager: () => ({
+              getStatus: async () => ({ logs: [] }),
+              stop: () => {
+                recoveryStopped = true;
+              },
+            }),
+            runners: {
+              [caseNumber]: async (_ctx, level, placement) => {
+                if (runnerErr) throw runnerErr;
+                return {
+                  case: caseNumber,
+                  level,
+                  placement: placement.id,
+                  placementLabel: placement.label,
+                  writers: [
+                    { op: 'update', servedBy: 'central', writeNode: 'odd', value: 1, lockWaitMs: 0, outcome: 'committed' },
+                    { op: 'update', servedBy: 'even', writeNode: 'odd', value: 2, lockWaitMs: 5, outcome: 'committed' },
+                  ],
+                  serialized: true,
+                  lostUpdate: false,
+                  converged: true,
+                  pass: true,
+                };
+              },
+            },
+            writeCaseReport: (payload) => {
+              reportInput = payload;
+              if (thrownReportErr) throw thrownReportErr;
+              return { markdownPath: 'ignored.md' };
+            },
+            removeFixtures: async () => {
+              fixturesCleaned = true;
+              return 3;
+            },
+          }
+        ),
+      (err) => err === (runnerErr || thrownReportErr)
+    );
+
+    return { reportInput, fixturesCleaned, recoveryStopped, poolClosed };
+  }
+
+  const case2Outcome = await invokeWithInjections({
+    caseNumber: 2,
+    runnerError: 'CASE2_ABORTED',
+    reportError: 'REPORT_WRITE_FAILED',
+  });
+  assert.equal(case2Outcome.fixturesCleaned, true);
+  assert.equal(case2Outcome.recoveryStopped, true);
+  assert.equal(case2Outcome.poolClosed, true);
+  assert.ok(Array.isArray(case2Outcome.reportInput.runs[0].readers));
+  assert.equal(case2Outcome.reportInput.runs[0].readers.length, 0);
+  assert.equal(case2Outcome.reportInput.runs[0].error, 'CASE2_ABORTED');
+
+  const case3FailureOutcome = await invokeWithInjections({
+    caseNumber: 3,
+    runnerError: 'CASE3_ABORTED',
+    reportError: null,
+  });
+  assert.equal(case3FailureOutcome.fixturesCleaned, true);
+  assert.equal(case3FailureOutcome.recoveryStopped, true);
+  assert.equal(case3FailureOutcome.poolClosed, true);
+  assert.deepEqual(case3FailureOutcome.reportInput.runs[0].writers, []);
+  assert.equal(case3FailureOutcome.reportInput.runs[0].pass, false);
+
+  const reportOnlyFailure = await invokeWithInjections({
+    caseNumber: 3,
+    runnerError: null,
+    reportError: 'REPORT_DISK_FULL',
+  });
+  assert.equal(reportOnlyFailure.fixturesCleaned, true);
+  assert.equal(reportOnlyFailure.recoveryStopped, true);
+  assert.equal(reportOnlyFailure.poolClosed, true);
+});
+
+test('runHarness rejects cleanup, unsettled recovery, and pool-close failures without writing passing reports', async () => {
+  const localConfig = {
+    env: 'test',
+    nodeId: 'central',
+    pool: { connectionLimit: 10 },
+    transactions: { lockTimeoutS: 5 },
+    replication: { mode: 'sync' },
+    recovery: { retryIntervalMs: 1000 },
+    databases: {
+      central: { host: '127.0.0.1', port: 3311, database: 'roadrunner_central' },
+      odd: { host: '127.0.0.1', port: 3312, database: 'roadrunner_shard_odd' },
+      even: { host: '127.0.0.1', port: 3313, database: 'roadrunner_shard_even' },
+    },
+  };
+
+  async function runWithShutdownInjections({ removeError, unsettledCount = 0, getStatusError, stopError, closeError }) {
+    let reportCalled = false;
+    let recoveryStopped = false;
+    let poolClosed = false;
+
+    let rejected = null;
+    try {
+      await runHarness(
+        {
+          caseNumber: 2,
+          levels: [RC],
+          target: 'local',
+          allowRemote: false,
+          bench: false,
+          durationS: 1,
+          workers: 1,
+          hotRows: 1,
+          repeat: 1,
+          baseline: false,
+        },
+        {
+          loadConfig: () => localConfig,
+          createPoolManager: () => ({
+            execute: async () => [[{ version: '8.0.46' }]],
+            close: async () => {
+              poolClosed = true;
+              if (closeError) throw closeError;
+            },
+          }),
+          createReplicationManager: () => ({}),
+          createRecoveryManager: () => ({
+            getStatus: async () => {
+              if (getStatusError) throw getStatusError;
+              return {
+                logs: unsettledCount > 0 ? [{ logNode: 'central', counts: [{ status: 'pending', count: unsettledCount }] }] : [],
+              };
+            },
+            stop: () => {
+              recoveryStopped = true;
+              if (stopError) throw stopError;
+            },
+          }),
+          runners: {
+            2: async (_ctx, level, placement) => ({
+              case: 2,
+              level,
+              placement: placement.id,
+              placementLabel: placement.label,
+              readers: [{ sameCopyAsWriter: true }],
+              converged: true,
+            }),
+          },
+          writeCaseReport: () => {
+            reportCalled = true;
+            return { markdownPath: 'should-not-write.md' };
+          },
+          removeFixtures: async () => {
+            if (removeError) throw removeError;
+            return 3;
+          },
+        }
+      );
+    } catch (err) {
+      rejected = err;
+    }
+
+    return { rejected, reportCalled, recoveryStopped, poolClosed };
+  }
+
+  const cleanupFailure = await runWithShutdownInjections({ removeError: new Error('FIXTURE_CLEANUP_FAILED') });
+  assert.match(cleanupFailure.rejected?.message || '', /FIXTURE_CLEANUP_FAILED/);
+  assert.equal(cleanupFailure.reportCalled, false);
+  assert.equal(cleanupFailure.recoveryStopped, true);
+  assert.equal(cleanupFailure.poolClosed, true);
+
+  const unsettledFailure = await runWithShutdownInjections({ unsettledCount: 2 });
+  assert.match(unsettledFailure.rejected?.message || '', /2 unsettled entries/);
+  assert.equal(unsettledFailure.reportCalled, false);
+  assert.equal(unsettledFailure.recoveryStopped, true);
+  assert.equal(unsettledFailure.poolClosed, true);
+
+  const statusCheckFailure = await runWithShutdownInjections({
+    getStatusError: new Error('RECOVERY_STATUS_UNAVAILABLE'),
+  });
+  assert.match(statusCheckFailure.rejected?.message || '', /RECOVERY_STATUS_UNAVAILABLE/);
+  assert.equal(statusCheckFailure.reportCalled, false);
+  assert.equal(statusCheckFailure.recoveryStopped, true);
+  assert.equal(statusCheckFailure.poolClosed, true);
+
+  const shutdownFailure = await runWithShutdownInjections({
+    stopError: new Error('RECOVERY_STOP_FAILED'),
+    closeError: new Error('POOL_CLOSE_FAILED'),
+  });
+  assert.match(shutdownFailure.rejected?.message || '', /RECOVERY_STOP_FAILED/);
+  assert.equal(shutdownFailure.reportCalled, false);
+  assert.equal(shutdownFailure.recoveryStopped, true);
+  assert.equal(shutdownFailure.poolClosed, true);
 });

@@ -138,14 +138,17 @@ async function describeEnvironment(poolManager, config, replicationLabel, recove
     versions.push(`${nodeKey} ${rows[0].version}`);
   }
   let gitCommit = 'unknown';
+  let gitCommitFull = 'unknown';
   try {
     gitCommit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+    gitCommitFull = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   } catch {
     // Not a git checkout (e.g. a deployed copy); leave as unknown.
   }
   return {
     generatedAt: new Date().toISOString(),
     gitCommit,
+    gitCommitFull,
     servingNodeId: config.nodeId,
     mysqlVersions: versions,
     lockTimeoutS: config.transactions.lockTimeoutS,
@@ -154,13 +157,23 @@ async function describeEnvironment(poolManager, config, replicationLabel, recove
   };
 }
 
-async function runHarness(options) {
-  const config = loadConfig();
+async function runHarness(options, deps = {}) {
+  const {
+    loadConfig: loadConfigFn = loadConfig,
+    createPoolManager: createPoolManagerFn = createPoolManager,
+    createReplicationManager: createReplicationManagerFn = createReplicationManager,
+    createRecoveryManager: createRecoveryManagerFn = createRecoveryManager,
+    runners = CASE_RUNNERS,
+    removeFixtures: removeFixturesFn = removeFixtures,
+    writeCaseReport: writeCaseReportFn = writeCaseReport,
+    runUncoordinatedWritesCase: runUncoordinatedWritesCaseFn = runUncoordinatedWritesCase,
+  } = deps;
+  const config = loadConfigFn();
   assertAuthorizedTarget(config, options);
-  const poolManager = createPoolManager(config);
+  const poolManager = createPoolManagerFn(config);
 
-  const roleC = createReplicationManager({ config, poolManager });
-  const recoveryManager = createRecoveryManager({
+  const roleC = createReplicationManagerFn({ config, poolManager });
+  const recoveryManager = createRecoveryManagerFn({
     config,
     poolManager,
     logger: { log: () => {}, error: console.error },
@@ -198,27 +211,74 @@ async function runHarness(options) {
   const runs = [];
   const baselineRuns = [];
   const benchmarks = [];
+  let environment = null;
+  let runError = null;
   try {
     const preRecoveryStatus = await recoveryManager.getStatus();
     const preUnsettled = countUnsettledRecoveryEntries(preRecoveryStatus);
     if (preUnsettled > 0) {
       console.log(`Warning: ${preUnsettled} unsettled RecoveryLog entry(ies) existed before this run.`);
     }
-    const environment = await describeEnvironment(
+    environment = await describeEnvironment(
       poolManager,
       config,
       useStandIn ? 'test stand-in (Role C replication not yet integrated)' : 'Role C replication module',
       recoveryManager.status === 'active' ? 'Role D recovery manager (wired)' : 'provisional recovery manager'
     );
 
-    const runner = CASE_RUNNERS[options.caseNumber];
+    const runner = runners[options.caseNumber];
     for (const level of options.levels) {
       for (const placement of PLACEMENTS[options.caseNumber]) {
         for (let trial = 1; trial <= options.repeat; trial += 1) {
-          const result = await runner(ctx, level, placement);
-          runs.push({ ...result, trial });
+          try {
+            const result = await runner(ctx, level, placement);
+            runs.push({ ...result, trial });
+          } catch (err) {
+            const errorCode = (err && (err.code || err.message)) || 'RUNNER_ERROR';
+            const now = new Date().toISOString();
+            runs.push({
+              case: options.caseNumber,
+              startedAt: now,
+              endedAt: now,
+              level,
+              placement: placement.id,
+              placementLabel: placement.label,
+              trial,
+              overlapped: false,
+              consistent: false,
+              converged: false,
+              placedCorrectly: false,
+              valid: false,
+              error: errorCode,
+              ...(options.caseNumber === 2 ? { readers: [] } : {}),
+              ...(options.caseNumber === 3
+                ? { writers: [], serialized: false, lostUpdate: false, pass: false }
+                : {}),
+            });
+            runError = runError || err;
+          }
           if (options.baseline && !placement.ops) {
-            baselineRuns.push({ ...(await runUncoordinatedWritesCase(ctx, level, placement)), trial });
+            try {
+              baselineRuns.push({ ...(await runUncoordinatedWritesCaseFn(ctx, level, placement)), trial });
+            } catch (err) {
+              const errorCode = (err && (err.code || err.message)) || 'BASELINE_RUNNER_ERROR';
+              baselineRuns.push({
+                case: 3,
+                mode: 'uncoordinated',
+                level,
+                placement: placement.id,
+                placementLabel: placement.label,
+                trial,
+                sameCopy: false,
+                aborted: [errorCode],
+                lostUpdate: false,
+                diverged: null,
+                writers: [],
+                finalValues: {},
+                error: errorCode,
+              });
+              runError = runError || err;
+            }
           }
         }
         console.log(
@@ -239,29 +299,84 @@ async function runHarness(options) {
         }
       }
     }
-
-    const report = writeCaseReport({
-      caseNumber: options.caseNumber,
-      target: options.target,
-      environment,
-      runs,
-      baselineRuns,
-      benchmarks,
-      repeat: options.repeat,
-    });
-    console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
-    if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
-    if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
+    if (runError) throw runError;
+  } catch (err) {
+    runError = err;
+    throw err;
   } finally {
-    const removed = await removeFixtures(poolManager, ctx.runTag);
-    console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
-    const postRecoveryStatus = await recoveryManager.getStatus().catch(() => null);
-    if (postRecoveryStatus) {
-      const postUnsettled = countUnsettledRecoveryEntries(postRecoveryStatus);
-      console.log(`Post-run unsettled RecoveryLog entries: ${postUnsettled}`);
+    let cleanupError = null;
+    let recoveryCheckError = null;
+    let closeError = null;
+    let reportError = null;
+
+    try {
+      const removed = await removeFixturesFn(poolManager, ctx.runTag);
+      console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+    } catch (err) {
+      cleanupError = err;
+      console.error(`Failed to clean up fixtures for runTag ${ctx.runTag}:`, err);
     }
-    recoveryManager.stop();
-    await poolManager.close();
+
+    try {
+      const postRecoveryStatus = await recoveryManager.getStatus();
+      if (postRecoveryStatus) {
+        const postUnsettled = countUnsettledRecoveryEntries(postRecoveryStatus);
+        console.log(`Post-run unsettled RecoveryLog entries: ${postUnsettled}`);
+        if (postUnsettled > 0) {
+          recoveryCheckError = new Error(`Post-run RecoveryLog has ${postUnsettled} unsettled entries.`);
+        }
+      }
+    } catch (err) {
+      recoveryCheckError = err;
+      console.error('Failed to check post-run RecoveryLog status:', err);
+    } finally {
+      try {
+        recoveryManager.stop();
+      } catch (err) {
+        closeError = closeError || err;
+        console.error('Failed to stop recovery manager:', err);
+      } finally {
+        try {
+          await poolManager.close();
+        } catch (err) {
+          closeError = closeError || err;
+          console.error('Failed to close DB pools:', err);
+        }
+      }
+    }
+
+    if (
+      !cleanupError &&
+      !closeError &&
+      (!recoveryCheckError || runError) &&
+      environment &&
+      (runs.length > 0 || baselineRuns.length > 0 || benchmarks.length > 0)
+    ) {
+      try {
+        const report = writeCaseReportFn({
+          caseNumber: options.caseNumber,
+          target: options.target,
+          environment,
+          runs,
+          baselineRuns,
+          benchmarks,
+          repeat: options.repeat,
+        });
+        console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
+        if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
+        if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
+      } catch (err) {
+        reportError = err;
+        console.error('Failed to write case report:', err);
+      }
+    }
+
+    if (!runError) {
+      if (cleanupError) throw cleanupError;
+      if (recoveryCheckError) throw recoveryCheckError;
+      if (closeError) throw closeError;
+      if (reportError) throw reportError;
+    }
   }
 }
 

@@ -3,8 +3,9 @@
   "target": "local",
   "repeat": 5,
   "environment": {
-    "generatedAt": "2026-12-03T15:53:47.524Z",
-    "gitCommit": "48c1932",
+    "generatedAt": "2026-12-05T08:33:55.539Z",
+    "gitCommit": "96f55fb",
+    "gitCommitFull": "96f55fb219bb521de5e3c2e74fb293178a650833",
     "servingNodeId": "central",
     "mysqlVersions": [
       "central 8.0.46",
@@ -18,1562 +19,4262 @@
   "runs": [
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:55.540Z",
+      "endedAt": "2026-12-05T08:33:55.678Z",
       "level": "READ UNCOMMITTED",
       "placement": "P1",
       "placementLabel": "central + fragment readers",
       "crossNode": true,
-      "orderId": 20068,
+      "orderId": 21306,
+      "expected": {
+        "id": 21306,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-1",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.669Z",
+          "txStartedRelMs": 130.46,
+          "readStartedRelMs": 131.54,
+          "readEndedRelMs": 132.99,
+          "txEndedRelMs": 133.18,
+          "committed": true,
           "value": 100,
-          "readMs": 1.29
+          "row": {
+            "id": 21306,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-1",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1.46
         },
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.669Z",
+          "txStartedRelMs": 130.58,
+          "readStartedRelMs": 131.66,
+          "readEndedRelMs": 133.07,
+          "txEndedRelMs": 133.27,
+          "committed": true,
           "value": 100,
+          "row": {
+            "id": 21306,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-1",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1.41
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 2.6,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 138.13,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:55.678Z",
+      "endedAt": "2026-12-05T08:33:55.769Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21307,
+      "expected": {
+        "id": 21307,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-2",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.736Z",
+          "txStartedRelMs": 77.47,
+          "readStartedRelMs": 83.2,
+          "readEndedRelMs": 84.19,
+          "txEndedRelMs": 84.63,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21307,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-2",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.736Z",
+          "txStartedRelMs": 77.29,
+          "readStartedRelMs": 83.33,
+          "readEndedRelMs": 84.62,
+          "txEndedRelMs": 84.74,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21307,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-2",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 1.3
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 7.16,
       "consistent": true,
       "converged": true,
-      "totalMs": 60.04,
-      "trial": 1
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 90.81,
+      "trial": 2
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:55.769Z",
+      "endedAt": "2026-12-05T08:33:55.809Z",
       "level": "READ UNCOMMITTED",
       "placement": "P1",
       "placementLabel": "central + fragment readers",
       "crossNode": true,
-      "orderId": 20069,
+      "orderId": 21308,
+      "expected": {
+        "id": 21308,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-3",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.803Z",
+          "txStartedRelMs": 34.66,
+          "readStartedRelMs": 35.33,
+          "readEndedRelMs": 36.06,
+          "txEndedRelMs": 36.3,
+          "committed": true,
           "value": 100,
-          "readMs": 0.6
+          "row": {
+            "id": 21308,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-3",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.74
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.803Z",
+          "txStartedRelMs": 34.78,
+          "readStartedRelMs": 35.42,
+          "readEndedRelMs": 36.29,
+          "txEndedRelMs": 36.39,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21308,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-3",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.88
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.52,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 39.68,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:55.809Z",
+      "endedAt": "2026-12-05T08:33:55.879Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21309,
+      "expected": {
+        "id": 21309,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-4",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.847Z",
+          "txStartedRelMs": 45.04,
+          "readStartedRelMs": 47.23,
+          "readEndedRelMs": 53.03,
+          "txEndedRelMs": 53.04,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21309,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-4",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 5.8
         },
         {
           "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.847Z",
+          "txStartedRelMs": 45.16,
+          "readStartedRelMs": 47.34,
+          "readEndedRelMs": 52.98,
+          "txEndedRelMs": 53.16,
+          "committed": true,
           "value": 100,
+          "row": {
+            "id": 21309,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-4",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 5.66
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 7.88,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 69.83,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:55.879Z",
+      "endedAt": "2026-12-05T08:33:55.983Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21310,
+      "expected": {
+        "id": 21310,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-5",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.963Z",
+          "txStartedRelMs": 95.01,
+          "readStartedRelMs": 96.17,
+          "readEndedRelMs": 98.53,
+          "txEndedRelMs": 98.6,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21310,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-5",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 2.38
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:55.963Z",
+          "txStartedRelMs": 95.17,
+          "readStartedRelMs": 96.27,
+          "readEndedRelMs": 98.59,
+          "txEndedRelMs": 98.7,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21310,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-5",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 2.33
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 3.43,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 104.47,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:55.983Z",
+      "endedAt": "2026-12-05T08:33:56.080Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21311,
+      "expected": {
+        "id": 21311,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-6",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.023Z",
+          "txStartedRelMs": 41.99,
+          "readStartedRelMs": 66.54,
+          "readEndedRelMs": 71.03,
+          "txEndedRelMs": 73.92,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21311,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-6",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 4.5
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.030Z",
+          "txStartedRelMs": 61.98,
+          "readStartedRelMs": 66.82,
+          "readEndedRelMs": 73.9,
+          "txEndedRelMs": 74.16,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21311,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-6",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 7.08
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 11.94,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 96.46,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:56.080Z",
+      "endedAt": "2026-12-05T08:33:56.152Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21312,
+      "expected": {
+        "id": 21312,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-7",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.140Z",
+          "txStartedRelMs": 61.35,
+          "readStartedRelMs": 66.02,
+          "readEndedRelMs": 66.77,
+          "txEndedRelMs": 67.56,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21312,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-7",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.75
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.144Z",
+          "txStartedRelMs": 65.28,
+          "readStartedRelMs": 66.13,
+          "readEndedRelMs": 67.55,
+          "txEndedRelMs": 67.66,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21312,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-7",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 1.42
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 2.28,
       "consistent": true,
       "converged": true,
-      "totalMs": 41.78,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 72.27,
       "trial": 2
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.152Z",
+      "endedAt": "2026-12-05T08:33:56.201Z",
       "level": "READ UNCOMMITTED",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20070,
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21313,
+      "expected": {
+        "id": 21313,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-8",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
-          "node": "central",
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.195Z",
+          "txStartedRelMs": 44.39,
+          "readStartedRelMs": 45.07,
+          "readEndedRelMs": 45.88,
+          "txEndedRelMs": 45.89,
+          "committed": true,
           "value": 100,
-          "readMs": 0.59
+          "row": {
+            "id": 21313,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-8",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.81
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.195Z",
+          "txStartedRelMs": 44.5,
+          "readStartedRelMs": 45.17,
+          "readEndedRelMs": 45.83,
+          "txEndedRelMs": 45.98,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21313,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-8",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.66
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.39,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 49.3,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:56.201Z",
+      "endedAt": "2026-12-05T08:33:56.253Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21314,
+      "expected": {
+        "id": 21314,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-9",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.244Z",
+          "txStartedRelMs": 44.57,
+          "readStartedRelMs": 45.34,
+          "readEndedRelMs": 46.21,
+          "txEndedRelMs": 46.26,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21314,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-9",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.87
         },
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.244Z",
+          "txStartedRelMs": 44.68,
+          "readStartedRelMs": 45.49,
+          "readEndedRelMs": 46.26,
+          "txEndedRelMs": 46.36,
+          "committed": true,
           "value": 100,
+          "row": {
+            "id": 21314,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-9",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.77
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.58,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 51.52,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:56.253Z",
+      "endedAt": "2026-12-05T08:33:56.310Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21315,
+      "expected": {
+        "id": 21315,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-10",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.302Z",
+          "txStartedRelMs": 50.88,
+          "readStartedRelMs": 51.58,
+          "readEndedRelMs": 52.56,
+          "txEndedRelMs": 52.57,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21315,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-10",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.98
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.303Z",
+          "txStartedRelMs": 50.73,
+          "readStartedRelMs": 51.71,
+          "readEndedRelMs": 52.53,
+          "txEndedRelMs": 52.64,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21315,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-10",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.82
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.69,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 56.77,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:56.310Z",
+      "endedAt": "2026-12-05T08:33:56.358Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21316,
+      "expected": {
+        "id": 21316,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-11",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.351Z",
+          "txStartedRelMs": 42.25,
+          "readStartedRelMs": 42.9,
+          "readEndedRelMs": 43.71,
+          "txEndedRelMs": 44.78,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21316,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-11",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.81
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.351Z",
+          "txStartedRelMs": 42.36,
+          "readStartedRelMs": 43,
+          "readEndedRelMs": 44.77,
+          "txEndedRelMs": 44.88,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21316,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-11",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1.77
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 2.42,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 48.09,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:56.358Z",
+      "endedAt": "2026-12-05T08:33:56.401Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21317,
+      "expected": {
+        "id": 21317,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-12",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.395Z",
+          "txStartedRelMs": 38.67,
+          "readStartedRelMs": 39.22,
+          "readEndedRelMs": 40.04,
+          "txEndedRelMs": 40.04,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21317,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-12",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.82
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.395Z",
+          "txStartedRelMs": 38.56,
+          "readStartedRelMs": 39.33,
+          "readEndedRelMs": 40.01,
+          "txEndedRelMs": 40.12,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21317,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-12",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.68
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.37,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 43.29,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:56.401Z",
+      "endedAt": "2026-12-05T08:33:56.442Z",
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21318,
+      "expected": {
+        "id": 21318,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-13",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.437Z",
+          "txStartedRelMs": 37.18,
+          "readStartedRelMs": 37.89,
+          "readEndedRelMs": 38.53,
+          "txEndedRelMs": 38.53,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21318,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-13",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.64
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.437Z",
+          "txStartedRelMs": 37.3,
+          "readStartedRelMs": 37.97,
+          "readEndedRelMs": 38.51,
+          "txEndedRelMs": 38.59,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21318,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-13",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.53
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.23,
       "consistent": true,
       "converged": true,
-      "totalMs": 31.78,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 41.32,
       "trial": 3
     },
     {
       "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20071,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.62
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.49
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 27.74,
-      "trial": 4
-    },
-    {
-      "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20072,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.55
-        },
-        {
-          "node": "even",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.48
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 28.58,
-      "trial": 5
-    },
-    {
-      "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20073,
-      "readers": [
-        {
-          "node": "odd",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.63
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.92
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 34.38,
-      "trial": 1
-    },
-    {
-      "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20074,
-      "readers": [
-        {
-          "node": "even",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.67
-        },
-        {
-          "node": "even",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.93
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 49.17,
-      "trial": 2
-    },
-    {
-      "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20075,
-      "readers": [
-        {
-          "node": "odd",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.59
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.52
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 32.69,
-      "trial": 3
-    },
-    {
-      "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20076,
-      "readers": [
-        {
-          "node": "even",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.58
-        },
-        {
-          "node": "even",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.52
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 25.85,
-      "trial": 4
-    },
-    {
-      "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20077,
-      "readers": [
-        {
-          "node": "odd",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.58
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.48
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 26.68,
-      "trial": 5
-    },
-    {
-      "case": 1,
+      "startedAt": "2026-12-05T08:33:56.442Z",
+      "endedAt": "2026-12-05T08:33:56.489Z",
       "level": "READ UNCOMMITTED",
       "placement": "P3",
       "placementLabel": "two central readers",
       "crossNode": false,
-      "orderId": 20078,
+      "orderId": 21319,
+      "expected": {
+        "id": 21319,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-14",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.483Z",
+          "txStartedRelMs": 41.32,
+          "readStartedRelMs": 41.95,
+          "readEndedRelMs": 42.68,
+          "txEndedRelMs": 42.68,
+          "committed": true,
           "value": 100,
-          "readMs": 0.79
+          "row": {
+            "id": 21319,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-14",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.73
         },
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.483Z",
+          "txStartedRelMs": 41.48,
+          "readStartedRelMs": 42.04,
+          "readEndedRelMs": 42.65,
+          "txEndedRelMs": 42.74,
+          "committed": true,
           "value": 100,
-          "readMs": 1.07
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 32.39,
-      "trial": 1
-    },
-    {
-      "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20079,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.59
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.49
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 26.99,
-      "trial": 2
-    },
-    {
-      "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20080,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.54
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.43
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 33.64,
-      "trial": 3
-    },
-    {
-      "case": 1,
-      "level": "READ UNCOMMITTED",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20081,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
+          "row": {
+            "id": 21319,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-14",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.61
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "READ UNCOMMITTED",
-          "value": 100,
-          "readMs": 0.55
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.2,
       "consistent": true,
       "converged": true,
-      "totalMs": 28.58,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 46.29,
       "trial": 4
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.489Z",
+      "endedAt": "2026-12-05T08:33:56.540Z",
       "level": "READ UNCOMMITTED",
       "placement": "P3",
       "placementLabel": "two central readers",
       "crossNode": false,
-      "orderId": 20082,
+      "orderId": 21320,
+      "expected": {
+        "id": 21320,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-15",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.527Z",
+          "txStartedRelMs": 40.82,
+          "readStartedRelMs": 41.32,
+          "readEndedRelMs": 41.96,
+          "txEndedRelMs": 41.98,
+          "committed": true,
           "value": 100,
-          "readMs": 0.56
+          "row": {
+            "id": 21320,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-15",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.64
         },
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
           "confirmedIsolation": "READ UNCOMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.527Z",
+          "txStartedRelMs": 40.74,
+          "readStartedRelMs": 41.41,
+          "readEndedRelMs": 41.98,
+          "txEndedRelMs": 42.04,
+          "committed": true,
           "value": 100,
-          "readMs": 0.45
+          "row": {
+            "id": 21320,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-15",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.57
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.16,
       "consistent": true,
       "converged": true,
-      "totalMs": 25.05,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 51.63,
       "trial": 5
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.540Z",
+      "endedAt": "2026-12-05T08:33:56.589Z",
       "level": "READ COMMITTED",
       "placement": "P1",
       "placementLabel": "central + fragment readers",
       "crossNode": true,
-      "orderId": 20083,
+      "orderId": 21321,
+      "expected": {
+        "id": 21321,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-16",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.581Z",
+          "txStartedRelMs": 42.37,
+          "readStartedRelMs": 43.41,
+          "readEndedRelMs": 44.46,
+          "txEndedRelMs": 44.52,
+          "committed": true,
           "value": 100,
-          "readMs": 0.61
+          "row": {
+            "id": 21321,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-16",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1.05
         },
         {
           "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.581Z",
+          "txStartedRelMs": 42.52,
+          "readStartedRelMs": 43.55,
+          "readEndedRelMs": 44.51,
+          "txEndedRelMs": 44.59,
+          "committed": true,
           "value": 100,
-          "readMs": 0.54
+          "row": {
+            "id": 21321,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-16",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.96
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 2,
       "consistent": true,
       "converged": true,
-      "totalMs": 26.96,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 48.08,
       "trial": 1
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.589Z",
+      "endedAt": "2026-12-05T08:33:56.629Z",
       "level": "READ COMMITTED",
       "placement": "P1",
       "placementLabel": "central + fragment readers",
       "crossNode": true,
-      "orderId": 20084,
+      "orderId": 21322,
+      "expected": {
+        "id": 21322,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-17",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.624Z",
+          "txStartedRelMs": 36.54,
+          "readStartedRelMs": 37.15,
+          "readEndedRelMs": 37.99,
+          "txEndedRelMs": 38,
+          "committed": true,
           "value": 100,
-          "readMs": 0.52
+          "row": {
+            "id": 21322,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-17",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.84
         },
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.624Z",
+          "txStartedRelMs": 36.62,
+          "readStartedRelMs": 37.25,
+          "readEndedRelMs": 37.97,
+          "txEndedRelMs": 38.06,
+          "committed": true,
           "value": 100,
-          "readMs": 0.74
+          "row": {
+            "id": 21322,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-17",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.73
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.38,
       "consistent": true,
       "converged": true,
-      "totalMs": 27.91,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 40.93,
       "trial": 2
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.630Z",
+      "endedAt": "2026-12-05T08:33:56.692Z",
       "level": "READ COMMITTED",
       "placement": "P1",
       "placementLabel": "central + fragment readers",
       "crossNode": true,
-      "orderId": 20085,
+      "orderId": 21323,
+      "expected": {
+        "id": 21323,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-18",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.667Z",
+          "txStartedRelMs": 45.31,
+          "readStartedRelMs": 49.23,
+          "readEndedRelMs": 50.4,
+          "txEndedRelMs": 50.4,
+          "committed": true,
           "value": 100,
-          "readMs": 0.53
+          "row": {
+            "id": 21323,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-18",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1.17
         },
         {
           "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.667Z",
+          "txStartedRelMs": 45.18,
+          "readStartedRelMs": 49.33,
+          "readEndedRelMs": 50.38,
+          "txEndedRelMs": 50.48,
+          "committed": true,
           "value": 100,
-          "readMs": 0.46
+          "row": {
+            "id": 21323,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-18",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1.05
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 5.09,
       "consistent": true,
       "converged": true,
-      "totalMs": 26.17,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 62.74,
       "trial": 3
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.692Z",
+      "endedAt": "2026-12-05T08:33:56.726Z",
       "level": "READ COMMITTED",
       "placement": "P1",
       "placementLabel": "central + fragment readers",
       "crossNode": true,
-      "orderId": 20086,
+      "orderId": 21324,
+      "expected": {
+        "id": 21324,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-19",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.721Z",
+          "txStartedRelMs": 29.95,
+          "readStartedRelMs": 30.58,
+          "readEndedRelMs": 31.23,
+          "txEndedRelMs": 31.23,
+          "committed": true,
           "value": 100,
-          "readMs": 0.86
+          "row": {
+            "id": 21324,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-19",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.65
         },
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.721Z",
+          "txStartedRelMs": 30.02,
+          "readStartedRelMs": 30.66,
+          "readEndedRelMs": 31.2,
+          "txEndedRelMs": 31.29,
+          "committed": true,
           "value": 100,
-          "readMs": 0.78
+          "row": {
+            "id": 21324,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-19",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.54
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.21,
       "consistent": true,
       "converged": true,
-      "totalMs": 46.15,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 34.06,
       "trial": 4
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.726Z",
+      "endedAt": "2026-12-05T08:33:56.764Z",
       "level": "READ COMMITTED",
       "placement": "P1",
       "placementLabel": "central + fragment readers",
       "crossNode": true,
-      "orderId": 20087,
+      "orderId": 21325,
+      "expected": {
+        "id": 21325,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-20",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.753Z",
+          "txStartedRelMs": 27.84,
+          "readStartedRelMs": 30.68,
+          "readEndedRelMs": 31.4,
+          "txEndedRelMs": 31.41,
+          "committed": true,
           "value": 100,
+          "row": {
+            "id": 21325,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-20",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.72
         },
         {
           "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.753Z",
+          "txStartedRelMs": 27.92,
+          "readStartedRelMs": 30.8,
+          "readEndedRelMs": 31.38,
+          "txEndedRelMs": 31.48,
+          "committed": true,
           "value": 100,
-          "readMs": 0.63
+          "row": {
+            "id": 21325,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-20",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.59
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 3.49,
       "consistent": true,
       "converged": true,
-      "totalMs": 42.7,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 37.77,
       "trial": 5
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.764Z",
+      "endedAt": "2026-12-05T08:33:56.820Z",
       "level": "READ COMMITTED",
       "placement": "P2",
       "placementLabel": "two fragment readers",
       "crossNode": false,
-      "orderId": 20088,
+      "orderId": 21326,
+      "expected": {
+        "id": 21326,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-21",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.803Z",
+          "txStartedRelMs": 43.93,
+          "readStartedRelMs": 47.66,
+          "readEndedRelMs": 48.82,
+          "txEndedRelMs": 48.83,
+          "committed": true,
           "value": 100,
-          "readMs": 0.56
+          "row": {
+            "id": 21326,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-21",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1.17
         },
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.803Z",
+          "txStartedRelMs": 44.04,
+          "readStartedRelMs": 47.84,
+          "readEndedRelMs": 48.77,
+          "txEndedRelMs": 48.95,
+          "committed": true,
           "value": 100,
-          "readMs": 0.46
+          "row": {
+            "id": 21326,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-21",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.94
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 4.79,
       "consistent": true,
       "converged": true,
-      "totalMs": 49.6,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 55.78,
       "trial": 1
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.820Z",
+      "endedAt": "2026-12-05T08:33:56.866Z",
       "level": "READ COMMITTED",
       "placement": "P2",
       "placementLabel": "two fragment readers",
       "crossNode": false,
-      "orderId": 20089,
+      "orderId": 21327,
+      "expected": {
+        "id": 21327,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-22",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.860Z",
+          "txStartedRelMs": 41.24,
+          "readStartedRelMs": 41.8,
+          "readEndedRelMs": 42.43,
+          "txEndedRelMs": 42.45,
+          "committed": true,
           "value": 100,
-          "readMs": 0.71
+          "row": {
+            "id": 21327,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-22",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.63
         },
         {
           "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.860Z",
+          "txStartedRelMs": 41.34,
+          "readStartedRelMs": 41.88,
+          "readEndedRelMs": 42.45,
+          "txEndedRelMs": 42.51,
+          "committed": true,
           "value": 100,
-          "readMs": 0.59
+          "row": {
+            "id": 21327,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-22",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.58
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.11,
       "consistent": true,
       "converged": true,
-      "totalMs": 50.48,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 45.59,
       "trial": 2
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.866Z",
+      "endedAt": "2026-12-05T08:33:56.927Z",
       "level": "READ COMMITTED",
       "placement": "P2",
       "placementLabel": "two fragment readers",
       "crossNode": false,
-      "orderId": 20090,
+      "orderId": 21328,
+      "expected": {
+        "id": 21328,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-23",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.896Z",
+          "txStartedRelMs": 35.78,
+          "readStartedRelMs": 40.09,
+          "readEndedRelMs": 44.5,
+          "txEndedRelMs": 44.54,
+          "committed": true,
           "value": 100,
-          "readMs": 0.58
+          "row": {
+            "id": 21328,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-23",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 4.42
         },
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:56.896Z",
+          "txStartedRelMs": 35.7,
+          "readStartedRelMs": 40.2,
+          "readEndedRelMs": 44.54,
+          "txEndedRelMs": 44.67,
+          "committed": true,
           "value": 100,
-          "readMs": 0.48
+          "row": {
+            "id": 21328,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-23",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 4.33
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 8.76,
       "consistent": true,
       "converged": true,
-      "totalMs": 31.24,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 61.88,
       "trial": 3
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:56.927Z",
+      "endedAt": "2026-12-05T08:33:57.012Z",
       "level": "READ COMMITTED",
       "placement": "P2",
       "placementLabel": "two fragment readers",
       "crossNode": false,
-      "orderId": 20091,
+      "orderId": 21329,
+      "expected": {
+        "id": 21329,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-24",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.006Z",
+          "txStartedRelMs": 80.28,
+          "readStartedRelMs": 80.86,
+          "readEndedRelMs": 81.56,
+          "txEndedRelMs": 81.59,
+          "committed": true,
           "value": 100,
-          "readMs": 0.65
+          "row": {
+            "id": 21329,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-24",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.7
         },
         {
           "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.006Z",
+          "txStartedRelMs": 80.17,
+          "readStartedRelMs": 80.97,
+          "readEndedRelMs": 81.58,
+          "txEndedRelMs": 81.65,
+          "committed": true,
           "value": 100,
-          "readMs": 0.58
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 24.24,
-      "trial": 4
-    },
-    {
-      "case": 1,
-      "level": "READ COMMITTED",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20092,
-      "readers": [
-        {
-          "node": "even",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
-          "readMs": 0.59
-        },
-        {
-          "node": "even",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
-          "readMs": 0.49
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 24.91,
-      "trial": 5
-    },
-    {
-      "case": 1,
-      "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20093,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
-          "readMs": 3.08
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
-          "readMs": 3.03
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 46.5,
-      "trial": 1
-    },
-    {
-      "case": 1,
-      "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20094,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
-          "readMs": 0.65
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
-          "readMs": 0.59
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 54.76,
-      "trial": 2
-    },
-    {
-      "case": 1,
-      "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20095,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
-          "readMs": 0.67
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
+          "row": {
+            "id": 21329,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-24",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.62
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.31,
       "consistent": true,
       "converged": true,
-      "totalMs": 24.88,
-      "trial": 3
-    },
-    {
-      "case": 1,
-      "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20096,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
-          "readMs": 0.54
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "READ COMMITTED",
-          "value": 100,
-          "readMs": 0.47
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 26.32,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 84.63,
       "trial": 4
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:57.012Z",
+      "endedAt": "2026-12-05T08:33:57.049Z",
       "level": "READ COMMITTED",
-      "placement": "P3",
-      "placementLabel": "two central readers",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
       "crossNode": false,
-      "orderId": 20097,
+      "orderId": 21330,
+      "expected": {
+        "id": 21330,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-25",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
-          "node": "central",
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.044Z",
+          "txStartedRelMs": 33.27,
+          "readStartedRelMs": 33.73,
+          "readEndedRelMs": 34.39,
+          "txEndedRelMs": 34.41,
+          "committed": true,
           "value": 100,
-          "readMs": 0.52
+          "row": {
+            "id": 21330,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-25",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.67
         },
         {
-          "node": "central",
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
           "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.044Z",
+          "txStartedRelMs": 33.19,
+          "readStartedRelMs": 33.81,
+          "readEndedRelMs": 34.41,
+          "txEndedRelMs": 34.46,
+          "committed": true,
           "value": 100,
-          "readMs": 0.47
+          "row": {
+            "id": 21330,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-25",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.59
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.14,
       "consistent": true,
       "converged": true,
-      "totalMs": 23.12,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 37.17,
       "trial": 5
     },
     {
       "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20098,
+      "startedAt": "2026-12-05T08:33:57.049Z",
+      "endedAt": "2026-12-05T08:33:57.084Z",
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21331,
+      "expected": {
+        "id": 21331,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-26",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.078Z",
+          "txStartedRelMs": 29.62,
+          "readStartedRelMs": 30.19,
+          "readEndedRelMs": 30.97,
+          "txEndedRelMs": 30.97,
+          "committed": true,
           "value": 100,
-          "readMs": 0.54
+          "row": {
+            "id": 21331,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-26",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.78
         },
         {
-          "node": "even",
-          "confirmedIsolation": "REPEATABLE READ",
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.078Z",
+          "txStartedRelMs": 29.7,
+          "readStartedRelMs": 30.28,
+          "readEndedRelMs": 30.95,
+          "txEndedRelMs": 31.03,
+          "committed": true,
           "value": 100,
-          "readMs": 0.45
+          "row": {
+            "id": 21331,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-26",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.67
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.27,
       "consistent": true,
       "converged": true,
-      "totalMs": 26.21,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 34.23,
       "trial": 1
     },
     {
       "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20099,
+      "startedAt": "2026-12-05T08:33:57.084Z",
+      "endedAt": "2026-12-05T08:33:57.121Z",
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21332,
+      "expected": {
+        "id": 21332,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-27",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.117Z",
+          "txStartedRelMs": 34.24,
+          "readStartedRelMs": 34.82,
+          "readEndedRelMs": 35.43,
+          "txEndedRelMs": 35.46,
+          "committed": true,
           "value": 100,
-          "readMs": 0.5
+          "row": {
+            "id": 21332,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-27",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.61
         },
         {
-          "node": "odd",
-          "confirmedIsolation": "REPEATABLE READ",
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.117Z",
+          "txStartedRelMs": 34.33,
+          "readStartedRelMs": 34.91,
+          "readEndedRelMs": 35.46,
+          "txEndedRelMs": 35.51,
+          "committed": true,
           "value": 100,
-          "readMs": 0.45
+          "row": {
+            "id": 21332,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-27",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.55
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.13,
       "consistent": true,
       "converged": true,
-      "totalMs": 43.46,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 37.9,
       "trial": 2
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:57.121Z",
+      "endedAt": "2026-12-05T08:33:57.163Z",
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21333,
+      "expected": {
+        "id": 21333,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-28",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.157Z",
+          "txStartedRelMs": 36.46,
+          "readStartedRelMs": 37.01,
+          "readEndedRelMs": 37.75,
+          "txEndedRelMs": 37.78,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21333,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-28",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.74
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.157Z",
+          "txStartedRelMs": 36.38,
+          "readStartedRelMs": 37.1,
+          "readEndedRelMs": 37.78,
+          "txEndedRelMs": 37.85,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21333,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-28",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.67
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.32,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 41.25,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.163Z",
+      "endedAt": "2026-12-05T08:33:57.198Z",
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21334,
+      "expected": {
+        "id": 21334,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-29",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.193Z",
+          "txStartedRelMs": 31.24,
+          "readStartedRelMs": 31.73,
+          "readEndedRelMs": 32.39,
+          "txEndedRelMs": 32.39,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21334,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-29",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.66
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.193Z",
+          "txStartedRelMs": 31.32,
+          "readStartedRelMs": 31.81,
+          "readEndedRelMs": 32.37,
+          "txEndedRelMs": 32.45,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21334,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-29",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.56
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.07,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 35.14,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.198Z",
+      "endedAt": "2026-12-05T08:33:57.229Z",
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21335,
+      "expected": {
+        "id": 21335,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-30",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.224Z",
+          "txStartedRelMs": 26.75,
+          "readStartedRelMs": 27.33,
+          "readEndedRelMs": 27.92,
+          "txEndedRelMs": 27.93,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21335,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-30",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.6
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "READ COMMITTED",
+          "txOpenedAt": "2026-12-05T08:33:57.224Z",
+          "txStartedRelMs": 26.83,
+          "readStartedRelMs": 27.41,
+          "readEndedRelMs": 27.9,
+          "txEndedRelMs": 27.98,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21335,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-30",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.49
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.1,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 30.83,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.229Z",
+      "endedAt": "2026-12-05T08:33:57.266Z",
       "level": "REPEATABLE READ",
       "placement": "P1",
       "placementLabel": "central + fragment readers",
       "crossNode": true,
-      "orderId": 20100,
+      "orderId": 21336,
+      "expected": {
+        "id": 21336,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-31",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.260Z",
+          "txStartedRelMs": 32.56,
+          "readStartedRelMs": 33.26,
+          "readEndedRelMs": 33.8,
+          "txEndedRelMs": 33.83,
+          "committed": true,
           "value": 100,
+          "row": {
+            "id": 21336,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-31",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.54
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.260Z",
+          "txStartedRelMs": 32.66,
+          "readStartedRelMs": 33.35,
+          "readEndedRelMs": 33.83,
+          "txEndedRelMs": 33.89,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21336,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-31",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.48
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.17,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 37.35,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.266Z",
+      "endedAt": "2026-12-05T08:33:57.303Z",
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21337,
+      "expected": {
+        "id": 21337,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-32",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.298Z",
+          "txStartedRelMs": 33.14,
+          "readStartedRelMs": 33.66,
+          "readEndedRelMs": 34.41,
+          "txEndedRelMs": 34.42,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21337,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-32",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.75
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.298Z",
+          "txStartedRelMs": 33.23,
+          "readStartedRelMs": 33.74,
+          "readEndedRelMs": 34.38,
+          "txEndedRelMs": 34.48,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21337,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-32",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.64
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.19,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 37.26,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.303Z",
+      "endedAt": "2026-12-05T08:33:57.352Z",
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21338,
+      "expected": {
+        "id": 21338,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-33",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.347Z",
+          "txStartedRelMs": 44.44,
+          "readStartedRelMs": 45.08,
+          "readEndedRelMs": 45.79,
+          "txEndedRelMs": 45.8,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21338,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-33",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.71
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.347Z",
+          "txStartedRelMs": 44.58,
+          "readStartedRelMs": 45.17,
+          "readEndedRelMs": 45.78,
+          "txEndedRelMs": 45.86,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21338,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-33",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.61
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.22,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 48.45,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.352Z",
+      "endedAt": "2026-12-05T08:33:57.391Z",
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21339,
+      "expected": {
+        "id": 21339,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-34",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.385Z",
+          "txStartedRelMs": 33.96,
+          "readStartedRelMs": 34.59,
+          "readEndedRelMs": 35.56,
+          "txEndedRelMs": 35.57,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21339,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-34",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.97
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.385Z",
+          "txStartedRelMs": 34.07,
+          "readStartedRelMs": 34.67,
+          "readEndedRelMs": 35.54,
+          "txEndedRelMs": 35.63,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21339,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-34",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.87
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.5,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 39.61,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.392Z",
+      "endedAt": "2026-12-05T08:33:57.426Z",
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21340,
+      "expected": {
+        "id": 21340,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-35",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.421Z",
+          "txStartedRelMs": 30.62,
+          "readStartedRelMs": 31.16,
+          "readEndedRelMs": 31.73,
+          "txEndedRelMs": 31.75,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21340,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-35",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.57
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.421Z",
+          "txStartedRelMs": 30.7,
+          "readStartedRelMs": 31.23,
+          "readEndedRelMs": 31.75,
+          "txEndedRelMs": 31.81,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21340,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-35",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.52
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.05,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 34.47,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.426Z",
+      "endedAt": "2026-12-05T08:33:57.457Z",
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21341,
+      "expected": {
+        "id": 21341,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-36",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.452Z",
+          "txStartedRelMs": 26.87,
+          "readStartedRelMs": 27.31,
+          "readEndedRelMs": 27.93,
+          "txEndedRelMs": 27.95,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21341,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-36",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.62
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.452Z",
+          "txStartedRelMs": 26.71,
+          "readStartedRelMs": 27.39,
+          "readEndedRelMs": 27.95,
+          "txEndedRelMs": 28.01,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21341,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-36",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.56
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.08,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 30.66,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.457Z",
+      "endedAt": "2026-12-05T08:33:57.504Z",
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21342,
+      "expected": {
+        "id": 21342,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-37",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.489Z",
+          "txStartedRelMs": 35.57,
+          "readStartedRelMs": 36.46,
+          "readEndedRelMs": 37.43,
+          "txEndedRelMs": 37.45,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21342,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-37",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.97
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.489Z",
+          "txStartedRelMs": 35.44,
+          "readStartedRelMs": 36.71,
+          "readEndedRelMs": 37.45,
+          "txEndedRelMs": 37.63,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21342,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-37",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.75
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.88,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 47.61,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.504Z",
+      "endedAt": "2026-12-05T08:33:57.561Z",
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21343,
+      "expected": {
+        "id": 21343,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-38",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.548Z",
+          "txStartedRelMs": 45.47,
+          "readStartedRelMs": 47.11,
+          "readEndedRelMs": 48.16,
+          "txEndedRelMs": 48.16,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21343,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-38",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1.05
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.548Z",
+          "txStartedRelMs": 45.34,
+          "readStartedRelMs": 47.25,
+          "readEndedRelMs": 48.1,
+          "txEndedRelMs": 48.31,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21343,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-38",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.85
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 2.69,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 56.55,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.561Z",
+      "endedAt": "2026-12-05T08:33:57.599Z",
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21344,
+      "expected": {
+        "id": 21344,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-39",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.594Z",
+          "txStartedRelMs": 34.49,
+          "readStartedRelMs": 35,
+          "readEndedRelMs": 35.54,
+          "txEndedRelMs": 35.57,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21344,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-39",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.54
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.595Z",
+          "txStartedRelMs": 34.56,
+          "readStartedRelMs": 35.07,
+          "readEndedRelMs": 35.57,
+          "txEndedRelMs": 35.63,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21344,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-39",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.49
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.01,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 38.09,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.599Z",
+      "endedAt": "2026-12-05T08:33:57.631Z",
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21345,
+      "expected": {
+        "id": 21345,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-40",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.626Z",
+          "txStartedRelMs": 28.33,
+          "readStartedRelMs": 28.86,
+          "readEndedRelMs": 29.48,
+          "txEndedRelMs": 29.48,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21345,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-40",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.62
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.626Z",
+          "txStartedRelMs": 28.41,
+          "readStartedRelMs": 28.95,
+          "readEndedRelMs": 29.46,
+          "txEndedRelMs": 29.54,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21345,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-40",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.52
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.07,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 32.02,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.631Z",
+      "endedAt": "2026-12-05T08:33:57.664Z",
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21346,
+      "expected": {
+        "id": 21346,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-41",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.660Z",
+          "txStartedRelMs": 30.05,
+          "readStartedRelMs": 30.45,
+          "readEndedRelMs": 30.98,
+          "txEndedRelMs": 31.01,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21346,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-41",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.54
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.660Z",
+          "txStartedRelMs": 29.98,
+          "readStartedRelMs": 30.52,
+          "readEndedRelMs": 31,
+          "txEndedRelMs": 31.06,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21346,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-41",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.48
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 0.96,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 33.38,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.664Z",
+      "endedAt": "2026-12-05T08:33:57.698Z",
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21347,
+      "expected": {
+        "id": 21347,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-42",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.692Z",
+          "txStartedRelMs": 28.99,
+          "readStartedRelMs": 29.95,
+          "readEndedRelMs": 30.78,
+          "txEndedRelMs": 30.8,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21347,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-42",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.83
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.692Z",
+          "txStartedRelMs": 29.32,
+          "readStartedRelMs": 30.03,
+          "readEndedRelMs": 30.8,
+          "txEndedRelMs": 30.87,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21347,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-42",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.77
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.48,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 33.93,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.698Z",
+      "endedAt": "2026-12-05T08:33:57.733Z",
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21348,
+      "expected": {
+        "id": 21348,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-43",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.729Z",
+          "txStartedRelMs": 31.16,
+          "readStartedRelMs": 31.69,
+          "readEndedRelMs": 32.28,
+          "txEndedRelMs": 32.29,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21348,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-43",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.59
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.729Z",
+          "txStartedRelMs": 31.25,
+          "readStartedRelMs": 31.77,
+          "readEndedRelMs": 32.27,
+          "txEndedRelMs": 32.34,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21348,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-43",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.5
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.04,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 34.63,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.733Z",
+      "endedAt": "2026-12-05T08:33:57.766Z",
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21349,
+      "expected": {
+        "id": 21349,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-44",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.761Z",
+          "txStartedRelMs": 28.82,
+          "readStartedRelMs": 29.22,
+          "readEndedRelMs": 29.78,
+          "txEndedRelMs": 29.78,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21349,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-44",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.56
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.761Z",
+          "txStartedRelMs": 28.73,
+          "readStartedRelMs": 29.29,
+          "readEndedRelMs": 29.76,
+          "txEndedRelMs": 29.84,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21349,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-44",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.47
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 0.96,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 32.67,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.766Z",
+      "endedAt": "2026-12-05T08:33:57.798Z",
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two central readers",
+      "crossNode": false,
+      "orderId": 21350,
+      "expected": {
+        "id": 21350,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-45",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.794Z",
+          "txStartedRelMs": 28.89,
+          "readStartedRelMs": 29.36,
+          "readEndedRelMs": 29.94,
+          "txEndedRelMs": 29.97,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21350,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-45",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.58
+        },
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "REPEATABLE READ",
+          "txOpenedAt": "2026-12-05T08:33:57.794Z",
+          "txStartedRelMs": 28.81,
+          "readStartedRelMs": 29.44,
+          "readEndedRelMs": 29.97,
+          "txEndedRelMs": 30.05,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21350,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-45",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.53
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.08,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 32.64,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.798Z",
+      "endedAt": "2026-12-05T08:33:57.834Z",
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21351,
+      "expected": {
+        "id": 21351,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-46",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.828Z",
+          "txStartedRelMs": 30.38,
+          "readStartedRelMs": 30.83,
+          "readEndedRelMs": 31.33,
+          "txEndedRelMs": 31.98,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21351,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-46",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.49
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.828Z",
+          "txStartedRelMs": 30.46,
+          "readStartedRelMs": 30.9,
+          "readEndedRelMs": 31.97,
+          "txEndedRelMs": 32.04,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21351,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-46",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 1.08
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.52,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 35.95,
+      "trial": 1
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.834Z",
+      "endedAt": "2026-12-05T08:33:57.873Z",
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21352,
+      "expected": {
+        "id": 21352,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-47",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.868Z",
+          "txStartedRelMs": 34.9,
+          "readStartedRelMs": 35.53,
+          "readEndedRelMs": 36.21,
+          "txEndedRelMs": 36.21,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21352,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-47",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.67
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.868Z",
+          "txStartedRelMs": 34.97,
+          "readStartedRelMs": 35.6,
+          "readEndedRelMs": 36.18,
+          "txEndedRelMs": 36.27,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21352,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-47",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.58
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 1.24,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 38.81,
+      "trial": 2
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.873Z",
+      "endedAt": "2026-12-05T08:33:57.904Z",
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21353,
+      "expected": {
+        "id": 21353,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-48",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.899Z",
+          "txStartedRelMs": 27.02,
+          "readStartedRelMs": 27.49,
+          "readEndedRelMs": 28.04,
+          "txEndedRelMs": 28.06,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21353,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-48",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.54
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.899Z",
+          "txStartedRelMs": 27.08,
+          "readStartedRelMs": 27.56,
+          "readEndedRelMs": 28.06,
+          "txEndedRelMs": 28.12,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21353,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-48",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.49
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 0.98,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 30.79,
+      "trial": 3
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.904Z",
+      "endedAt": "2026-12-05T08:33:57.946Z",
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21354,
+      "expected": {
+        "id": 21354,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-49",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.941Z",
+          "txStartedRelMs": 37.63,
+          "readStartedRelMs": 38.17,
+          "readEndedRelMs": 38.69,
+          "txEndedRelMs": 38.71,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21354,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-49",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.52
+        },
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.941Z",
+          "txStartedRelMs": 37.72,
+          "readStartedRelMs": 38.24,
+          "readEndedRelMs": 38.71,
+          "txEndedRelMs": 38.77,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21354,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-49",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.47
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 0.99,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 41.72,
+      "trial": 4
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.946Z",
+      "endedAt": "2026-12-05T08:33:57.977Z",
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "central + fragment readers",
+      "crossNode": true,
+      "orderId": 21355,
+      "expected": {
+        "id": 21355,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-50",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.973Z",
+          "txStartedRelMs": 28.13,
+          "readStartedRelMs": 28.63,
+          "readEndedRelMs": 29.16,
+          "txEndedRelMs": 29.18,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21355,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-50",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.53
+        },
+        {
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:57.973Z",
+          "txStartedRelMs": 28.2,
+          "readStartedRelMs": 28.7,
+          "readEndedRelMs": 29.18,
+          "txEndedRelMs": 29.23,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21355,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-50",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.48
+        }
+      ],
+      "overlapped": true,
+      "overlapWindowMs": 0.98,
+      "consistent": true,
+      "converged": true,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 31.52,
+      "trial": 5
+    },
+    {
+      "case": 1,
+      "startedAt": "2026-12-05T08:33:57.977Z",
+      "endedAt": "2026-12-05T08:33:58.014Z",
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21356,
+      "expected": {
+        "id": 21356,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-51",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
+      "readers": [
+        {
+          "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.009Z",
+          "txStartedRelMs": 32.51,
+          "readStartedRelMs": 33.09,
+          "readEndedRelMs": 33.75,
+          "txEndedRelMs": 33.77,
+          "committed": true,
+          "value": 100,
+          "row": {
+            "id": 21356,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-51",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.66
         },
         {
           "node": "even",
-          "confirmedIsolation": "REPEATABLE READ",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.009Z",
+          "txStartedRelMs": 32.59,
+          "readStartedRelMs": 33.17,
+          "readEndedRelMs": 33.77,
+          "txEndedRelMs": 33.83,
+          "committed": true,
           "value": 100,
-          "readMs": 0.58
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 32.34,
-      "trial": 3
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20101,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.53
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.47
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 26.11,
-      "trial": 4
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20102,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.64
-        },
-        {
-          "node": "even",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.58
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 25.18,
-      "trial": 5
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20103,
-      "readers": [
-        {
-          "node": "odd",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
+          "row": {
+            "id": 21356,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-51",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.6
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.49
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.18,
       "consistent": true,
       "converged": true,
-      "totalMs": 24.09,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 36.98,
       "trial": 1
     },
     {
       "case": 1,
-      "level": "REPEATABLE READ",
+      "startedAt": "2026-12-05T08:33:58.014Z",
+      "endedAt": "2026-12-05T08:33:58.054Z",
+      "level": "SERIALIZABLE",
       "placement": "P2",
       "placementLabel": "two fragment readers",
       "crossNode": false,
-      "orderId": 20104,
+      "orderId": 21357,
+      "expected": {
+        "id": 21357,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-52",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
-          "node": "even",
-          "confirmedIsolation": "REPEATABLE READ",
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.047Z",
+          "txStartedRelMs": 34.12,
+          "readStartedRelMs": 34.77,
+          "readEndedRelMs": 35.43,
+          "txEndedRelMs": 35.45,
+          "committed": true,
           "value": 100,
-          "readMs": 0.53
+          "row": {
+            "id": 21357,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-52",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.66
         },
         {
-          "node": "even",
-          "confirmedIsolation": "REPEATABLE READ",
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
+          "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.047Z",
+          "txStartedRelMs": 34.19,
+          "readStartedRelMs": 34.85,
+          "readEndedRelMs": 35.45,
+          "txEndedRelMs": 35.51,
+          "committed": true,
           "value": 100,
-          "readMs": 0.44
+          "row": {
+            "id": 21357,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-52",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.6
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.26,
       "consistent": true,
       "converged": true,
-      "totalMs": 24.01,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 39.21,
       "trial": 2
     },
     {
       "case": 1,
-      "level": "REPEATABLE READ",
+      "startedAt": "2026-12-05T08:33:58.054Z",
+      "endedAt": "2026-12-05T08:33:58.088Z",
+      "level": "SERIALIZABLE",
       "placement": "P2",
       "placementLabel": "two fragment readers",
       "crossNode": false,
-      "orderId": 20105,
-      "readers": [
-        {
-          "node": "odd",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.53
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.48
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 22.85,
-      "trial": 3
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20106,
+      "orderId": 21358,
+      "expected": {
+        "id": 21358,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-53",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "even",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.49
-        },
-        {
-          "node": "even",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.44
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 25.29,
-      "trial": 4
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20107,
-      "readers": [
-        {
-          "node": "odd",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.44
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.39
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 24.23,
-      "trial": 5
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20108,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.55
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.49
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 22.77,
-      "trial": 1
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20109,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.67
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.62
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 32.66,
-      "trial": 2
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20110,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.52
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.44
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 25.15,
-      "trial": 3
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20111,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.55
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.49
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 25.82,
-      "trial": 4
-    },
-    {
-      "case": 1,
-      "level": "REPEATABLE READ",
-      "placement": "P3",
-      "placementLabel": "two central readers",
-      "crossNode": false,
-      "orderId": 20112,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.58
-        },
-        {
-          "node": "central",
-          "confirmedIsolation": "REPEATABLE READ",
-          "value": 100,
-          "readMs": 0.53
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 23.09,
-      "trial": 5
-    },
-    {
-      "case": 1,
-      "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20113,
-      "readers": [
-        {
-          "node": "central",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.083Z",
+          "txStartedRelMs": 30.41,
+          "readStartedRelMs": 31.09,
+          "readEndedRelMs": 31.67,
+          "txEndedRelMs": 31.67,
+          "committed": true,
           "value": 100,
-          "readMs": 0.54
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.46
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 22.96,
-      "trial": 1
-    },
-    {
-      "case": 1,
-      "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20114,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
+          "row": {
+            "id": 21358,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-53",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.58
         },
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.083Z",
+          "txStartedRelMs": 30.49,
+          "readStartedRelMs": 31.18,
+          "readEndedRelMs": 31.65,
+          "txEndedRelMs": 31.73,
+          "committed": true,
           "value": 100,
-          "readMs": 0.42
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 31.22,
-      "trial": 2
-    },
-    {
-      "case": 1,
-      "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20115,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
+          "row": {
+            "id": 21358,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-53",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.48
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.46
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.18,
       "consistent": true,
       "converged": true,
-      "totalMs": 22.86,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 34.63,
       "trial": 3
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:58.088Z",
+      "endedAt": "2026-12-05T08:33:58.120Z",
       "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20116,
+      "placement": "P2",
+      "placementLabel": "two fragment readers",
+      "crossNode": false,
+      "orderId": 21359,
+      "expected": {
+        "id": 21359,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-54",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
-          "node": "central",
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 429,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.116Z",
+          "txStartedRelMs": 28.39,
+          "readStartedRelMs": 28.9,
+          "readEndedRelMs": 29.53,
+          "txEndedRelMs": 29.55,
+          "committed": true,
           "value": 100,
-          "readMs": 0.85
+          "row": {
+            "id": 21359,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-54",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.63
         },
         {
-          "node": "even",
+          "node": "odd",
+          "dbName": "roadrunner_shard_odd",
+          "connectionId": 428,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.116Z",
+          "txStartedRelMs": 28.46,
+          "readStartedRelMs": 28.99,
+          "readEndedRelMs": 29.55,
+          "txEndedRelMs": 29.62,
+          "committed": true,
           "value": 100,
-          "readMs": 0.77
+          "row": {
+            "id": 21359,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-54",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.56
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.09,
       "consistent": true,
       "converged": true,
-      "totalMs": 23.68,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 32.26,
       "trial": 4
     },
     {
       "case": 1,
-      "level": "SERIALIZABLE",
-      "placement": "P1",
-      "placementLabel": "central + fragment readers",
-      "crossNode": true,
-      "orderId": 20117,
-      "readers": [
-        {
-          "node": "central",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.64
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.67
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 27.7,
-      "trial": 5
-    },
-    {
-      "case": 1,
+      "startedAt": "2026-12-05T08:33:58.120Z",
+      "endedAt": "2026-12-05T08:33:58.162Z",
       "level": "SERIALIZABLE",
       "placement": "P2",
       "placementLabel": "two fragment readers",
       "crossNode": false,
-      "orderId": 20118,
+      "orderId": 21360,
+      "expected": {
+        "id": 21360,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-55",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 428,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.157Z",
+          "txStartedRelMs": 37.87,
+          "readStartedRelMs": 38.51,
+          "readEndedRelMs": 39.19,
+          "txEndedRelMs": 39.22,
+          "committed": true,
           "value": 100,
-          "readMs": 0.5
+          "row": {
+            "id": 21360,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-55",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.69
         },
         {
           "node": "even",
+          "dbName": "roadrunner_shard_even",
+          "connectionId": 429,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.157Z",
+          "txStartedRelMs": 37.94,
+          "readStartedRelMs": 38.61,
+          "readEndedRelMs": 39.21,
+          "txEndedRelMs": 39.28,
+          "committed": true,
           "value": 100,
-          "readMs": 0.44
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 29.19,
-      "trial": 1
-    },
-    {
-      "case": 1,
-      "level": "SERIALIZABLE",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20119,
-      "readers": [
-        {
-          "node": "odd",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.76
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
+          "row": {
+            "id": 21360,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-55",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.61
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.28,
       "consistent": true,
       "converged": true,
-      "totalMs": 24.09,
-      "trial": 2
-    },
-    {
-      "case": 1,
-      "level": "SERIALIZABLE",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20120,
-      "readers": [
-        {
-          "node": "even",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.6
-        },
-        {
-          "node": "even",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.51
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 52.08,
-      "trial": 3
-    },
-    {
-      "case": 1,
-      "level": "SERIALIZABLE",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20121,
-      "readers": [
-        {
-          "node": "odd",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.55
-        },
-        {
-          "node": "odd",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.46
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 23.75,
-      "trial": 4
-    },
-    {
-      "case": 1,
-      "level": "SERIALIZABLE",
-      "placement": "P2",
-      "placementLabel": "two fragment readers",
-      "crossNode": false,
-      "orderId": 20122,
-      "readers": [
-        {
-          "node": "even",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 1
-        },
-        {
-          "node": "even",
-          "confirmedIsolation": "SERIALIZABLE",
-          "value": 100,
-          "readMs": 0.91
-        }
-      ],
-      "consistent": true,
-      "converged": true,
-      "totalMs": 25.3,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 41.89,
       "trial": 5
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:58.162Z",
+      "endedAt": "2026-12-05T08:33:58.196Z",
       "level": "SERIALIZABLE",
       "placement": "P3",
       "placementLabel": "two central readers",
       "crossNode": false,
-      "orderId": 20123,
+      "orderId": 21361,
+      "expected": {
+        "id": 21361,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-56",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.190Z",
+          "txStartedRelMs": 29.09,
+          "readStartedRelMs": 29.47,
+          "readEndedRelMs": 30.02,
+          "txEndedRelMs": 30.02,
+          "committed": true,
           "value": 100,
-          "readMs": 0.64
+          "row": {
+            "id": 21361,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-56",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.55
         },
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.191Z",
+          "txStartedRelMs": 29.02,
+          "readStartedRelMs": 29.55,
+          "readEndedRelMs": 30,
+          "txEndedRelMs": 30.08,
+          "committed": true,
           "value": 100,
-          "readMs": 0.55
+          "row": {
+            "id": 21361,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-56",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.45
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 0.93,
       "consistent": true,
       "converged": true,
-      "totalMs": 41.79,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 33.31,
       "trial": 1
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:58.196Z",
+      "endedAt": "2026-12-05T08:33:58.228Z",
       "level": "SERIALIZABLE",
       "placement": "P3",
       "placementLabel": "two central readers",
       "crossNode": false,
-      "orderId": 20124,
+      "orderId": 21362,
+      "expected": {
+        "id": 21362,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-57",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.223Z",
+          "txStartedRelMs": 28.67,
+          "readStartedRelMs": 29.1,
+          "readEndedRelMs": 29.7,
+          "txEndedRelMs": 29.71,
+          "committed": true,
           "value": 100,
-          "readMs": 0.57
+          "row": {
+            "id": 21362,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-57",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.61
         },
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.223Z",
+          "txStartedRelMs": 28.6,
+          "readStartedRelMs": 29.17,
+          "readEndedRelMs": 29.68,
+          "txEndedRelMs": 29.76,
+          "committed": true,
           "value": 100,
-          "readMs": 0.49
+          "row": {
+            "id": 21362,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-57",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.51
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.04,
       "consistent": true,
       "converged": true,
-      "totalMs": 62.04,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 32.25,
       "trial": 2
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:58.228Z",
+      "endedAt": "2026-12-05T08:33:58.260Z",
       "level": "SERIALIZABLE",
       "placement": "P3",
       "placementLabel": "two central readers",
       "crossNode": false,
-      "orderId": 20125,
+      "orderId": 21363,
+      "expected": {
+        "id": 21363,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-58",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.255Z",
+          "txStartedRelMs": 27.78,
+          "readStartedRelMs": 28.3,
+          "readEndedRelMs": 28.92,
+          "txEndedRelMs": 28.92,
+          "committed": true,
           "value": 100,
-          "readMs": 0.57
+          "row": {
+            "id": 21363,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-58",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.62
         },
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.255Z",
+          "txStartedRelMs": 27.72,
+          "readStartedRelMs": 28.37,
+          "readEndedRelMs": 28.9,
+          "txEndedRelMs": 28.98,
+          "committed": true,
           "value": 100,
-          "readMs": 0.52
+          "row": {
+            "id": 21363,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-58",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.53
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.14,
       "consistent": true,
       "converged": true,
-      "totalMs": 29.94,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 31.95,
       "trial": 3
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:58.260Z",
+      "endedAt": "2026-12-05T08:33:58.290Z",
       "level": "SERIALIZABLE",
       "placement": "P3",
       "placementLabel": "two central readers",
       "crossNode": false,
-      "orderId": 20126,
+      "orderId": 21364,
+      "expected": {
+        "id": 21364,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-59",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.285Z",
+          "txStartedRelMs": 26.42,
+          "readStartedRelMs": 26.89,
+          "readEndedRelMs": 27.47,
+          "txEndedRelMs": 27.47,
+          "committed": true,
           "value": 100,
-          "readMs": 0.57
+          "row": {
+            "id": 21364,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-59",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.58
         },
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.285Z",
+          "txStartedRelMs": 26.33,
+          "readStartedRelMs": 26.96,
+          "readEndedRelMs": 27.44,
+          "txEndedRelMs": 27.52,
+          "committed": true,
           "value": 100,
+          "row": {
+            "id": 21364,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-59",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
           "readMs": 0.48
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.05,
       "consistent": true,
       "converged": true,
-      "totalMs": 24.54,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 29.83,
       "trial": 4
     },
     {
       "case": 1,
+      "startedAt": "2026-12-05T08:33:58.290Z",
+      "endedAt": "2026-12-05T08:33:58.329Z",
       "level": "SERIALIZABLE",
       "placement": "P3",
       "placementLabel": "two central readers",
       "crossNode": false,
-      "orderId": 20127,
+      "orderId": 21365,
+      "expected": {
+        "id": 21365,
+        "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-60",
+        "userId": 1,
+        "deliveryDate": "2026-12-01",
+        "deliveryRiderId": 100
+      },
       "readers": [
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 429,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.324Z",
+          "txStartedRelMs": 35.05,
+          "readStartedRelMs": 35.5,
+          "readEndedRelMs": 36.36,
+          "txEndedRelMs": 36.39,
+          "committed": true,
           "value": 100,
-          "readMs": 0.54
+          "row": {
+            "id": 21365,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-60",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.86
         },
         {
           "node": "central",
+          "dbName": "roadrunner_central",
+          "connectionId": 428,
           "confirmedIsolation": "SERIALIZABLE",
+          "txOpenedAt": "2026-12-05T08:33:58.324Z",
+          "txStartedRelMs": 34.98,
+          "readStartedRelMs": 35.59,
+          "readEndedRelMs": 36.39,
+          "txEndedRelMs": 36.46,
+          "committed": true,
           "value": 100,
-          "readMs": 0.49
+          "row": {
+            "id": 21365,
+            "orderNumber": "MCO2-TEST-mxa5om2r-m28-c1-60",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 100
+          },
+          "matchesExpected": true,
+          "readMs": 0.8
         }
       ],
+      "overlapped": true,
+      "overlapWindowMs": 1.34,
       "consistent": true,
       "converged": true,
-      "totalMs": 23.55,
+      "placedCorrectly": true,
+      "valid": true,
+      "totalMs": 39.18,
       "trial": 5
     }
   ],
