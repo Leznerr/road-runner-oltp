@@ -513,3 +513,137 @@ test('#16 live transactional outbox durability: rollback, post-commit interrupti
     }
   }
 });
+
+test('#17 live partial and REPLICATION_DIVERGED writes preserve target values and keep freshness unverified across restarts', async () => {
+  const recovery = createRecoveryManager({ config, poolManager, logger: { log() {}, error() {} } });
+  const fresh = createReadRouter({ config, poolManager, catchUp: recovery.catchUpStatus });
+  const coord = createTransactionCoordinator({ config, poolManager, replicationManager: replication, recoveryManager: recovery });
+  recovery.attachCoordinator(coord);
+
+  const createdA = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-pdivA`,
+    userId: 10,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const createdB = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-pdivB`,
+    userId: 10,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const idA = createdA.order.id;
+  const idB = createdB.order.id;
+  const fragA = getRecordPlacement(idA).fragmentNode;
+  const fragB = getRecordPlacement(idB).fragmentNode;
+
+  try {
+    // Deficiency 1 (central -> fragment): partial update with drifted non-assigned column (deliveryRiderId = 999).
+    await poolManager.execute(fragA, 'UPDATE Orders SET deliveryRiderId = 999 WHERE id = ?', [idA]);
+    const resA = await coord.updateOrder(idA, { userId: 22 }, { servingNode: 'central' });
+    assert.equal(resA.replication.status, 'failed');
+    assert.equal(resA.replication.code, 'REPLICATION_DIVERGED');
+    assert.deepEqual(resA.replication.divergedColumns, ['deliveryRiderId']);
+    assert.equal(resA.recovery.logged, true);
+    assert.deepEqual((await recovery.catchUpStatus([fragA])).catchingUp, [fragA]);
+
+    // Deficiency 2: replay classifies partial divergence as skipped_stale / partially_applied, never applied or current.
+    const replayA = (await recovery.replayPendingOperations({ targetNode: fragA })).results[0];
+    assert.equal(replayA.applied, 0);
+    assert.equal(replayA.alreadyApplied, 0);
+    assert.equal(replayA.partiallyApplied, 1);
+    assert.equal((await copiesOf(idA))[fragA].deliveryRiderId, 999, 'target column must not be overwritten');
+    assert.deepEqual((await recovery.catchUpStatus([fragA])).unverified, [fragA]);
+
+    // Restarted peer RecoveryManager instance also reports unverified on both direct catchUpStatus and readRouter.
+    const restartedRecovery = createRecoveryManager({ config: { ...config, nodeId: fragA }, poolManager, logger: { log() {}, error() {} } });
+    const restartedReader = createReadRouter({ config: { ...config, nodeId: fragA }, poolManager, catchUp: restartedRecovery.catchUpStatus });
+    assert.deepEqual((await restartedRecovery.catchUpStatus(['central', fragA])).unverified, ['central', fragA]);
+    assert.equal((await restartedReader.getOrder(idA)).freshness, 'unverified');
+
+    // Bidirectional check (fragment -> central): REPLICATION_DIVERGED when assigned column already matched on central.
+    await poolManager.execute('central', 'UPDATE Orders SET userId = 22, deliveryRiderId = 888 WHERE id = ?', [idB]);
+    const resB = await coord.updateOrder(idB, { userId: 22 }, { servingNode: fragB });
+    assert.equal(resB.replication.status, 'failed');
+    assert.equal(resB.replication.code, 'REPLICATION_DIVERGED');
+    assert.equal((await fresh.getOrder(idB)).freshness, 'catching-up');
+    const replayB = (await recovery.replayPendingOperations({ targetNode: 'central' })).results[0];
+    assert.equal(replayB.applied, 0);
+    assert.equal(replayB.alreadyApplied, 0);
+    assert.equal(replayB.partiallyApplied, 1);
+    assert.equal((await copiesOf(idB)).central.deliveryRiderId, 888);
+    assert.equal((await restartedReader.getOrder(idB)).freshness, 'unverified');
+  } finally {
+    for (const id of [idA, idB]) {
+      for (const node of ['central', 'odd', 'even']) {
+        await poolManager.execute(node, 'DELETE FROM RecoveryLog WHERE order_id = ?', [id]).catch(() => {});
+      }
+    }
+  }
+});
+
+test('#17 live recordIfMissed logging failure survives manager restart and propagates across app instances', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-int-unlogged-'));
+  const unloggedStatePath = path.join(tmpDir, 'unlogged.json');
+
+  const created = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-unlogged`,
+    userId: 10,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const { id } = created.order;
+  const { fragmentNode } = getRecordPlacement(id);
+
+  try {
+    const failingPoolManager = {
+      ...poolManager,
+      query: async (n, sql, p, opts) => {
+        if (String(sql).includes('RecoveryLog')) {
+          throw Object.assign(new Error('OUTBOX_UNAVAILABLE'), { code: 'DB_UNAVAILABLE' });
+        }
+        return poolManager.query(n, sql, p, opts);
+      },
+      execute: async (n, sql, p) => {
+        if (String(sql).includes('RecoveryLog')) {
+          throw Object.assign(new Error('OUTBOX_UNAVAILABLE'), { code: 'DB_UNAVAILABLE' });
+        }
+        return poolManager.execute(n, sql, p);
+      },
+    };
+    const brokenRec = createRecoveryManager({
+      config: { ...config, recovery: { ...config.recovery, intervalMs: 0, unloggedStatePath } },
+      poolManager: failingPoolManager,
+      logger: { log() {}, error() {} },
+    });
+    const missed = await brokenRec.recordIfMissed({
+      mutation: { op: 'update', id, sourceNode: 'central', before: created.order, after: { ...created.order, deliveryRiderId: 777 } },
+      failover: false,
+      replication: { status: 'failed', code: 'DB_UNAVAILABLE' },
+    });
+    assert.equal(missed.logged, false);
+    assert.deepEqual((await brokenRec.catchUpStatus([fragmentNode])).unverified, [fragmentNode]);
+
+    // Simulated restart on healthy DB pools syncs durable marker into MySQL RecoveryLog.
+    const restartedRec = createRecoveryManager({
+      config: { ...config, recovery: { ...config.recovery, intervalMs: 0, unloggedStatePath } },
+      poolManager,
+      logger: { log() {}, error() {} },
+    });
+    assert.deepEqual((await restartedRec.catchUpStatus([fragmentNode])).unverified, [fragmentNode]);
+
+    // Another app instance reading from live MySQL without disk marker also sees unverified.
+    const peerRec = createRecoveryManager({ config: { ...config, nodeId: fragmentNode }, poolManager, logger: { log() {}, error() {} } });
+    const peerReader = createReadRouter({ config: { ...config, nodeId: fragmentNode }, poolManager, catchUp: peerRec.catchUpStatus });
+    assert.deepEqual((await peerRec.catchUpStatus([fragmentNode])).unverified, [fragmentNode]);
+    assert.equal((await peerReader.getOrder(id)).freshness, 'unverified');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    for (const node of ['central', 'odd', 'even']) {
+      await poolManager.execute(node, 'DELETE FROM RecoveryLog WHERE order_id = ?', [id]).catch(() => {});
+    }
+  }
+});

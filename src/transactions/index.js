@@ -684,6 +684,22 @@ function createTransactionCoordinator({
         outcome && VALID_NODE_IDS.includes(outcome.targetNode) ? outcome.targetNode : undefined;
       const action =
         outcome && REPLICATION_ACTIONS.has(outcome.action) ? outcome.action : undefined;
+      const columns = Array.isArray(outcome && outcome.columns)
+        ? Object.freeze(outcome.columns.filter((c) => typeof c === 'string'))
+        : undefined;
+      const divergedColumns = Array.isArray(outcome && outcome.divergedColumns)
+        ? Object.freeze(outcome.divergedColumns.filter((c) => typeof c === 'string'))
+        : undefined;
+      if (divergedColumns && divergedColumns.length > 0) {
+        return Object.freeze({
+          status: 'failed',
+          code: 'REPLICATION_DIVERGED',
+          ...(targetNode ? { targetNode } : {}),
+          ...(action ? { action } : {}),
+          ...(columns && columns.length > 0 ? { columns } : {}),
+          divergedColumns,
+        });
+      }
       return Object.freeze({
         status: 'applied',
         ...(targetNode ? { targetNode } : {}),
@@ -810,12 +826,23 @@ function createTransactionCoordinator({
         };
       }
       if (typeof recoveryManager.updateStagedReason === 'function') {
-        const finalReason = reason || (tx.failover ? 'fragment_unreachable_failover' : 'replication_failed');
+        const finalReason =
+          reason ||
+          (replication.code === 'REPLICATION_DIVERGED'
+            ? 'replication_diverged'
+            : tx.failover
+              ? 'fragment_unreachable_failover'
+              : 'replication_failed');
         await recoveryManager.updateStagedReason(staged, finalReason);
       }
       return { replication, recovery: staged };
     }
-    const recovery = await recordMissedWrite(mutation, tx, replication, reason);
+    const recovery = await recordMissedWrite(
+      mutation,
+      tx,
+      replication,
+      reason || (replication.code === 'REPLICATION_DIVERGED' ? 'replication_diverged' : undefined)
+    );
     return { replication, recovery };
   }
 

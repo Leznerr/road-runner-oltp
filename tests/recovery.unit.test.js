@@ -770,3 +770,68 @@ test('#16/#17 recordIfMissed returning { logged: false } marks target unverified
   c.nodes.central.up = true;
   assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: ['central'] });
 });
+
+test('#17 replay preserves newer non-assigned values and keeps unexplained non-assigned drift unverified', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ userId: 22, deliveryRiderId: 100 }));
+  c.nodes.odd.orders.set(7, order7({ userId: 22, deliveryRiderId: 999 }));
+  await m.logMissedWrite({
+    op: 'update',
+    id: 7,
+    before: order7({ userId: 10, deliveryRiderId: 100 }),
+    after: order7({ userId: 22, deliveryRiderId: 100 }),
+    assignedColumns: ['userId'],
+    sourceNode: 'central',
+    targetNode: 'odd',
+    reason: 'replication_diverged',
+  });
+  const replay = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(replay.applied, 0);
+  assert.equal(replay.alreadyApplied, 0);
+  assert.equal(replay.partiallyApplied, 1);
+  assert.deepEqual(replay.details[0].unresolvedColumns, ['deliveryRiderId']);
+  assert.equal(c.nodes.odd.orders.get(7).deliveryRiderId, 999, 'newer/drifted target column must not be overwritten');
+  assert.equal(c.nodes.central.log[0].status, 'skipped_stale');
+  assert.deepEqual(await m.catchUpStatus(['central', 'odd']), { catchingUp: [], unverified: ['central', 'odd'] });
+});
+
+test('#17 unlogged missed-write failure persists across manager restart and syncs to RecoveryLog on recovery', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-unlogged-'));
+  const unloggedStatePath = path.join(tmpDir, 'unlogged.json');
+  try {
+    const c = createFakeCluster();
+    const mgrOpts = {
+      config: { nodeId: 'central', recovery: { intervalMs: 0, unloggedStatePath } },
+      poolManager: c.poolManager,
+      logger: silent,
+    };
+    c.nodes.central.up = false;
+    c.nodes.even.up = false;
+    const m1 = createRecoveryManager(mgrOpts);
+    const rec = await m1.recordIfMissed({
+      mutation: { op: 'update', id: 8, before: row(8, 1), after: row(8, 2), sourceNode: 'central' },
+      failover: false,
+      replication: { status: 'failed', code: 'DB_UNAVAILABLE' },
+    });
+    assert.equal(rec.logged, false);
+    assert.equal(fs.existsSync(unloggedStatePath), true);
+
+    // Restart while DB is still unreachable -> restarted instance still marks target unverified.
+    const mRestartedDown = createRecoveryManager(mgrOpts);
+    assert.deepEqual(await mRestartedDown.catchUpStatus(['even']), { catchingUp: [], unverified: ['even'] });
+
+    // Once DB recovers -> catchUpStatus flushes durable skipped_stale entry to RecoveryLog so peer instances see unverified too.
+    c.nodes.central.up = true;
+    c.nodes.even.up = true;
+    assert.deepEqual(await mRestartedDown.catchUpStatus(['even']), { catchingUp: [], unverified: ['even'] });
+    assert.equal(fs.existsSync(unloggedStatePath), false);
+    const peerWithoutDiskFile = makeManager(c);
+    assert.deepEqual(await peerWithoutDiskFile.catchUpStatus(['even']), { catchingUp: [], unverified: ['even'] });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

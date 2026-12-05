@@ -249,7 +249,7 @@ test('order reads expose the answering copy, missing fragments and freshness in 
 });
 
 test('console order editor builds safe write payloads, validates inputs, and checks write results', async () => {
-  const { writeIssue, writePayload, readWriteResult } = await import('../public/js/orders.mjs');
+  const { writeIssue, writePayload, readWriteResult, replicationText, writeOutcomeText } = await import('../public/js/orders.mjs');
   const { explainFailure, RequestFailure } = await import('../public/js/api.mjs');
   const form = (values) => new URLSearchParams(values);
 
@@ -289,6 +289,18 @@ test('console order editor builds safe write payloads, validates inputs, and che
     status: 'failed',
     code: 'ECONNREFUSED',
   });
+  const diverged = readWriteResult({
+    order,
+    meta,
+    replication: { status: 'failed', code: 'REPLICATION_DIVERGED', divergedColumns: ['deliveryRiderId'] },
+  });
+  assert.deepEqual(diverged.replication, {
+    status: 'failed',
+    code: 'REPLICATION_DIVERGED',
+    divergedColumns: ['deliveryRiderId'],
+  });
+  assert.match(replicationText(diverged.replication), /diverged in deliveryRiderId/i);
+  assert.match(writeOutcomeText(diverged.meta, diverged.replication), /remains diverged in deliveryRiderId/i);
   for (const bad of [
     { order, meta: { ...meta, writeNode: 'mars' }, replication: { status: 'pending' } },
     { order, meta: { ...meta, attempts: 0 }, replication: { status: 'pending' } },
