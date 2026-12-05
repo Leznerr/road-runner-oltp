@@ -3,7 +3,7 @@
 **Road Runner** is a distributed order and delivery management system developed for **STADVDB MCO2 (Group 2)**.
 
 ### Current Implementation Status
-*Last updated: 2026-12-04 (`main` @ PR #39).*
+*Last updated: 2026-12-04 (`main` @ `2c6eff4`, PRs #40 and #41 merged).*
 
 | Area | Owner | Status |
 |---|---|---|
@@ -13,10 +13,10 @@
 | Add / edit / delete orders (`POST`/`PATCH`/`DELETE /api/orders`) | B | **Complete.** Writes work from any node. Node 1 allocates global IDs and enforces global `orderNumber` uniqueness. If a fragment database is unreachable, edits and deletes fail over to Node 1. |
 | Concurrency control: strict 2PL with Node 1 as the global lock manager | B | **Complete.** Per-order `GET_LOCK` locks are taken in a fixed order, deadlocks are retried only after a confirmed rollback, and a commit with an uncertain outcome is never retried. Writers queue in memory and lock sessions are capped, so concurrent writes cannot exhaust the Node 1 connection pool. Every wait for a pooled connection is time-limited (`DB_ACQUIRE_TIMEOUT_MS`). See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md). |
 | Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C | **Harness complete** (`npm run test:concurrency`), wired to Role C replication (`src/replication`) and Role D recovery (`src/recovery`). Local 5-trial runs and Case 3 control group are in [validation/concurrency/](validation/concurrency/summary_local.md) *(earlier `f08ffdf` Case 1/2 logs used the stand-in replicator before Role C integration; current `48c1932`+ runs use Role C's active replication and Role D recovery)*. Graded CCS Cloud runs are pending. |
-| Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`) | A / C | **Complete.** Reads work from any node through `src/access`: Node 1 first, then fragments when Node 1 is unreachable, setting `X-Read-Source`, `X-Read-Missing`, and `X-Read-Freshness` (`current` \| `catching-up` \| `unverified`, staying `unverified` on unresolved recovery conflicts). `public/js/orders.mjs` displays partial/stale/unverified warnings in `#orders`. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md) §4–§5. |
+| Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`) | A / C | **Core implemented; #17 consistency fixes pending.** Reads work from any node through `src/access`: Node 1 first, then fragments when Node 1 is unreachable, setting `X-Read-Source`, `X-Read-Missing`, and `X-Read-Freshness` (`current` \| `catching-up` \| `unverified`, staying `unverified` on unresolved recovery conflicts and `catching-up` while in-flight mutations stage in `RecoveryLog`). Remaining #17 items: shared/restart-consistent handling for failed outbox logs (`unloggedTargets`), and preventing diverged non-assigned columns or `REPLICATION_DIVERGED` replays from reporting `current`. `public/js/orders.mjs` displays warnings in `#orders`. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md) §4–§5. |
 | Text reports (`GET /api/reports`) | A | **Complete.** Summary, integrity, and delivery `text/plain` reports are implemented across all three instances, deduplicating logical orders, checking placement/replicas, and identifying partial/unavailable datasets cleanly (`200`, `400`, `503`). |
-| Two-way replication (`replicateMutation`) | C | **Complete.** Every committed insert, update and delete is applied to the other copy (central ↔ parity fragment) inside the writer's global lock, idempotently and as a column delta, so redeliveries are no-ops and a stale copy cannot roll back newer values. Writes report `replication: "applied"` or `"failed"`. The Replication page lists recent propagations. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md). |
-| Failure recovery and catch-up of missed writes | D | **Complete (#16).** `RecoveryLog` outbox tracking (`sql/04_recovery_log.sql`) stages in-flight mutations inside the local source transaction, survives post-commit replication/logging failures, exposes lock-verified ordered replay (`GET /api/recovery/status`, `POST /api/recovery/replay`), supports DML-only cloud peer probing (`SELECT 1`), records partial/stale conflict accounting, and provides a live `#recovery` UI screen across all three instances. |
+| Two-way replication (`replicateMutation`) | C | **Merged (#15 closed); remaining divergence visibility tracked under #17.** Every committed insert, update and delete replicates to the other copy (central ↔ parity fragment) inside the writer's global lock, honors `assignedColumns`, and rejects unapplied no-op divergence (`REPLICATION_DIVERGED`). Under #17, non-assigned `divergedColumns` on partial updates still need exposure in write responses and durable `RecoveryLog` retention (including during `REPLICATION_DIVERGED` replay) without overwriting newer values. The Replication page lists recent propagations. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md). |
+| Failure recovery and catch-up of missed writes | D | **Core & UI merged (PR #41); #16 durability test integration & #17 coordination pending.** `RecoveryLog` outbox tracking (`sql/04_recovery_log.sql`) stages `in_flight` mutations inside the local source transaction, survives post-commit replication/logging failures, exposes lock-verified ordered replay (`GET /api/recovery/status`, `POST /api/recovery/replay`), supports DML-only cloud peer probing (`SELECT 1`), records partial/stale conflict accounting, and provides a live `#recovery` UI screen across all three instances. |
 | Deploying the Express app to the three CCS Cloud VMs | All | **Pending** |
 
 ---
@@ -148,7 +148,8 @@ Errors always use `{ "error": { "code", "message", "details" } }`. Routes that a
 **What a successful write returns:**
 - `order` (or `deleted`), and `placement`;
 - `meta`: `writeNode`, `isolationLevel`, `attempts`, `lockWaitMs`, `txMs`;
-- `replication`: `{ status: "applied", targetNode, action }` once the other copy holds the change (`action` is `inserted`, `updated`, `deleted` or `already-applied`), or `{ status: "failed", code }` when the commit stands but propagation failed and recovery must replay it.
+- `replication`: `{ status: "applied", targetNode, action }` once the other copy holds the change (`action` is `inserted`, `updated`, `deleted` or `already-applied`), `{ status: "pending", code: "QUEUED_BEHIND_PENDING" }` when older missed writes are already pending for the order, or `{ status: "failed", code }` when the commit stands but live propagation failed;
+- `recovery` (when missed, queued behind pending work, or unsettled): `{ logged: true, logNode, seq, targetNode }` (with `settled: false` when post-commit outbox settlement fails), or `{ logged: false, targetNode, code }` if fallback logging fails.
 
 **Status `409`:**
 - `CONFLICT`: a duplicate `orderNumber`, or a lock conflict that still failed after the bounded retries.
@@ -258,6 +259,8 @@ See [docs/TECHNICAL_DEFENSE.md](docs/TECHNICAL_DEFENSE.md) for the complete data
   - **Write authority and concurrency control:** strict 2PL with Node 1 as the lock manager.
 
   See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md) §3.
-- **Still open, tracked in §8 of the design doc:**
-  - write failover and durable recovery logs when Node 1 is down (D).
+- **Remaining open integration items before CCS Cloud deployment (#19–#20):**
+  - surfacing/retaining unresolved `divergedColumns` on partial replication and `REPLICATION_DIVERGED` replay (#17);
+  - making unloggable fallback freshness tracking consistent across instances and restarts (#17);
+  - permanent live MySQL durability integration tests (#16) and final `#18` / `#28` sign-off.
 - **Resolved by C (2026-12-02):** replication semantics (see [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md)), and reads use `TX_ISOLATION_LEVEL`.

@@ -299,7 +299,7 @@ test('#15 live assignedColumns repairs pre-diverged target when writing the valu
   assert.equal(copies[fragmentNode].deliveryRiderId, 1);
 });
 
-test('#15/#16/#17 live in-tx staged propagation keeps freshness catching-up until replicate finishes and survives settlement error', async () => {
+test('#15/#16/#17 live in-tx staged propagation keeps freshness catching-up until replicate finishes', async () => {
   const recovery = createRecoveryManager({ config, poolManager, logger: { log() {}, error() {} } });
   const fresh = createReadRouter({ config, poolManager, catchUp: recovery.catchUpStatus });
 
@@ -350,6 +350,163 @@ test('#15/#16/#17 live in-tx staged propagation keeps freshness catching-up unti
     const afterRead = await fresh.getOrder(id);
     assert.equal(afterRead.order.deliveryRiderId, 55);
     assert.equal(afterRead.freshness, 'current');
+  } finally {
+    for (const node of ['central', 'odd', 'even']) {
+      await poolManager.execute(node, 'DELETE FROM RecoveryLog WHERE order_id = ?', [id]).catch(() => {});
+    }
+  }
+});
+
+test('#16 live transactional outbox durability: rollback, post-commit interruption, app restart, settlement failure, and queued replay', async () => {
+  const created = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-durability`,
+    userId: 10,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 1,
+  });
+  const { id } = created.order;
+  const { fragmentNode } = getRecordPlacement(id);
+  const quiet = { log() {}, error() {} };
+
+  const countLogs = async () => {
+    let total = 0;
+    for (const node of ['central', 'odd', 'even']) {
+      const [rows] = await poolManager.query(node, 'SELECT COUNT(*) AS n FROM RecoveryLog WHERE order_id = ?', [id]);
+      total += Number(rows[0].n);
+    }
+    return total;
+  };
+
+  try {
+    // 1. Transaction rollback leaves Orders unchanged and stages zero RecoveryLog entries.
+    const realRec = createRecoveryManager({ config: { ...config, nodeId: fragmentNode }, poolManager, logger: quiet });
+    const rollCoord = createTransactionCoordinator({
+      config: { ...config, nodeId: fragmentNode },
+      poolManager,
+      replicationManager: replication,
+      recoveryManager: realRec,
+    });
+    await assert.rejects(
+      rollCoord.updateOrder(id, { deliveryRiderId: 111 }, {
+        servingNode: fragmentNode,
+        hooks: { afterWrite: async () => { throw new Error('INJECTED_ROLLBACK'); } },
+      })
+    );
+    assert.equal(await countLogs(), 0);
+    assert.equal((await copiesOf(id))[fragmentNode].deliveryRiderId, 1);
+
+    // 2. Post-commit interruption before propagate finishes leaves raw in_flight; a restarted instance replays it cleanly.
+    const crashErr = new Error('SIMULATED_POST_COMMIT_CRASH');
+    const preCrashCoord = createTransactionCoordinator({
+      config: { ...config, nodeId: fragmentNode },
+      poolManager,
+      replicationManager: { status: 'active', async replicateMutation() { throw crashErr; } },
+      recoveryManager: {
+        ...realRec,
+        async updateStagedReason() { throw crashErr; },
+      },
+    });
+    await assert.rejects(
+      preCrashCoord.updateOrder(id, { deliveryRiderId: 222 }, { servingNode: fragmentNode }),
+      (err) => err === crashErr
+    );
+    const [rawRows] = await poolManager.query(fragmentNode, 'SELECT status, reason FROM RecoveryLog WHERE order_id = ?', [id]);
+    assert.deepEqual(rawRows.map((r) => [r.status, r.reason]), [['pending', 'in_flight']]);
+    assert.equal((await copiesOf(id)).central.deliveryRiderId, 1);
+
+    const restartedRec = createRecoveryManager({ config, poolManager, logger: quiet });
+    const restartedCoord = createTransactionCoordinator({
+      config,
+      poolManager,
+      replicationManager: replication,
+      recoveryManager: restartedRec,
+    });
+    restartedRec.attachCoordinator(restartedCoord);
+    const restartedReader = createReadRouter({ config, poolManager, catchUp: restartedRec.catchUpStatus });
+
+    assert.equal((await restartedReader.getOrder(id)).freshness, 'catching-up');
+    const restartReplay = await restartedRec.replayPendingOperations({ targetNode: 'central' });
+    assert.equal(restartReplay.results[0].applied, 1);
+    assert.equal((await copiesOf(id)).central.deliveryRiderId, 222);
+    assert.equal((await restartedReader.getOrder(id)).freshness, 'current');
+
+    // 3. Outbox settlement failure keeps pending entry durable, queues subsequent writes behind it, and reconciles on replay.
+    const failSettleRec = {
+      ...realRec,
+      async settleStagedPending() { return false; },
+    };
+    const settleCoord = createTransactionCoordinator({
+      config: { ...config, nodeId: fragmentNode },
+      poolManager,
+      replicationManager: replication,
+      recoveryManager: failSettleRec,
+    });
+    const unsettled = await settleCoord.updateOrder(id, { deliveryRiderId: 333 }, { servingNode: fragmentNode });
+    assert.equal(unsettled.replication.status, 'applied');
+    assert.equal(unsettled.recovery.logged, true);
+    assert.equal(unsettled.recovery.settled, false);
+
+    const queued = await restartedCoord.updateOrder(id, { userId: 44 }, { servingNode: fragmentNode });
+    assert.deepEqual(queued.replication, { status: 'pending', code: 'QUEUED_BEHIND_PENDING' });
+    assert.equal(queued.recovery.logged, true);
+    assert.equal((await restartedReader.getOrder(id)).freshness, 'catching-up');
+
+    const finalReplay = await restartedRec.replayPendingOperations({ targetNode: 'central' });
+    assert.equal(finalReplay.results[0].status, 'completed');
+    assert.equal(finalReplay.results[0].alreadyApplied, 1);
+    assert.equal(finalReplay.results[0].applied, 1);
+
+    const converged = await copiesOf(id);
+    assert.deepEqual(converged.central, converged[fragmentNode]);
+    assert.equal(converged.central.userId, 44);
+    assert.equal(converged.central.deliveryRiderId, 333);
+    assert.equal((await restartedReader.getOrder(id)).freshness, 'current');
+
+    // 4. Mid-transaction session loss / uncertain outcome never writes RecoveryLog or counts toward applied recovery.
+    const countAppliedInStatus = async () => {
+      const status = await restartedRec.getStatus();
+      return status.logs.reduce(
+        (sum, log) => sum + (log.counts || []).filter((c) => c.status === 'applied').reduce((a, c) => a + c.count, 0),
+        0
+      );
+    };
+    const appliedBeforeKill = await countAppliedInStatus();
+    const lockName = `rr:order:${id}`;
+    await assert.rejects(
+      restartedCoord.updateOrder(id, { deliveryRiderId: 777 }, {
+        servingNode: fragmentNode,
+        hooks: {
+          afterWrite: async () => {
+            const [[holder]] = await poolManager.execute(fragmentNode, 'SELECT IS_USED_LOCK(?) AS holder', [lockName]);
+            await poolManager.query(fragmentNode, `KILL ${Number(holder.holder)}`);
+          },
+        },
+      })
+    );
+    assert.equal((await copiesOf(id))[fragmentNode].deliveryRiderId, 333);
+    assert.equal((await copiesOf(id)).central.deliveryRiderId, 333);
+    assert.equal(await countAppliedInStatus(), appliedBeforeKill);
+
+    // 5. Unresolved stale conflicts are recorded as skipped_stale and never counted as applied recovery.
+    await poolManager.execute('central', 'UPDATE Orders SET deliveryRiderId = 999 WHERE id = ?', [id]);
+    const unresolved = await restartedRec.logMissedWrite({
+      op: 'update',
+      id,
+      before: { ...converged.central },
+      after: { ...converged.central, deliveryRiderId: 555, assignedColumns: ['deliveryRiderId'] },
+      sourceNode: fragmentNode,
+      targetNode: 'central',
+    });
+    const conflictReplay = await restartedRec.replayPendingOperations({ targetNode: 'central' });
+    assert.equal(conflictReplay.results[0].applied, 0);
+    assert.equal(conflictReplay.results[0].skippedStale, 1);
+    assert.equal(await countAppliedInStatus(), appliedBeforeKill);
+    const afterConflictStatus = await restartedRec.getStatus();
+    assert.equal(
+      afterConflictStatus.logs.find((l) => l.logNode === unresolved.logNode).counts.some((c) => c.status === 'skipped_stale'),
+      true
+    );
+    assert.equal((await restartedReader.getOrder(id)).freshness, 'unverified');
   } finally {
     for (const node of ['central', 'odd', 'even']) {
       await poolManager.execute(node, 'DELETE FROM RecoveryLog WHERE order_id = ?', [id]).catch(() => {});

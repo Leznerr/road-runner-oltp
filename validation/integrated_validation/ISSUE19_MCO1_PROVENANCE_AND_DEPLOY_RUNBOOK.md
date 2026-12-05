@@ -10,10 +10,10 @@
 | **Live CCS Cloud Parity (`2026-12-04`)** | `roadrunner_central`, `roadrunner_shard_odd`, `roadrunner_shard_even` | Read-only 128-bit content XOR across `(id, orderNumber, userId, DATE_FORMAT(deliveryDate,'%Y-%m-%d'), deliveryRiderId)` | **Central:** `20,000` rows (`1..20000`, `10k` odd / `10k` even), XOR `(3629039007578785580, 15517693662732792289)` matches local `Orders` `1..20000` verbatim.<br>**Odd:** `10,000` rows (`1..19999`), XOR `(13835231348736137841, 13295059985066158084)`.<br>**Even:** `10,000` rows (`2..20000`), XOR `(17463958953913294173, 8059304466020850149)`.<br>**Parity:** `odd ^ even == central` (`true` / `true`). |
 
 ## 2. Release Blockers Preventing Immediate Issue #19 Execution
-Do **not** deploy to `stadvdb-s01-02-server0..2` until these remaining dependencies clear:
-1. **`#16` Recovery UI placeholder (Jose / Jomi):** Replace `"Crash recovery is not implemented"` in `public/index.html:296` with working `#recovery` UI connected to `GET /api/recovery/status` and `POST /api/recovery/replay`.
-2. **`#28` AI Compliance & Instructor Clearance (Renzel / Team + Instructor):** Obtain/record instructor authorization/remediation for prior out-of-scope AI solution code noted in `docs/GENAI_USAGE.md`, and complete member authorship records.
-3. **Issue Sign-offs & Closure (`#14`, `#15`, `#16`, `#17`, `#18`):** Complete owner/peer verification and close `#14–#18` on the release commit.
+Do **not** deploy to `stadvdb-s01-02-server0..2` until these remaining dependencies clear (`#14` and `#15` are closed on GitHub; `#recovery` UI and DML-only `ensureTable` compatibility are merged in `main` @ `2c6eff4`):
+1. **`#16` Recovery Validation Sign-off (Jose / Jomi):** Review and merge permanent live MySQL durability regression coverage (rollback, uncertain/killed session, post-commit interruption, restart recovery, settlement failure, and `skipped_stale` accounting) and close `#16`.
+2. **`#17` Consistency & Freshness Fixes (Sunny):** Surface/retain residual `divergedColumns` (including `REPLICATION_DIVERGED` replay), replace process-local `unloggedTargets` so freshness stays consistent across all 3 instances and restarts, and close `#17`.
+3. **`#18` & `#28` Release Gates (Renzel / Team + Instructor):** Re-run full `#18` validation against the final merged commit, obtain instructor authorization/remediation under `#28`, and close `#18`.
 
 ## 3. Exact Copy-Paste Execution Sequence Once Blockers Clear
 

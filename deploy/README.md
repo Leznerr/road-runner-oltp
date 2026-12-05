@@ -2,7 +2,7 @@
 
 ## 1. Pre-Deployment Release Gates (Verify ALL Before Running)
 Do **not** run deployment or database migrations until every mandatory release blocker is closed and authorized:
-- Issue `#14` (central lock failure), `#15` (replication), `#16` (recovery replay + `#recovery` UI + `src/recovery/index.js` `ensureTable` compatibility under non-DDL `roadrunner_peer`), `#17` (transparent reads + `X-Read-Missing` UI warning), `#18` (local validation sign-off), and `#28` (AI compliance & instructor authorization/remediation) must be resolved.
+- Issue `#16` (permanent live durability integration test PR; note `#recovery` UI, in-tx `RecoveryLog` staging, and DML-only `ensureTable` `SELECT 1` probing are already merged on `main` @ `2c6eff4`), `#17` (cross-instance/restart freshness consistency and residual non-assigned `divergedColumns` retention), `#18` (final integrated validation sign-off after `#16`/`#17` land), and `#28` (AI rules compliance & instructor authorization/remediation) must be resolved.
 - Do **not** reset, truncate, or drop existing `Orders` tables (`20,000` / `10,000` / `10,000` canonical baseline).
 
 ### Critical Compatibility Note: `roadrunner_peer` & `RecoveryLog` (`Error 1142`)
