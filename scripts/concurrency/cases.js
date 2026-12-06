@@ -788,11 +788,29 @@ async function runReadsDuringWriteCase(ctx, level, placementSpec) {
  * W1 holds its transaction open so W2 must wait on the global lock. A placement
  * may pair an update with a delete (`ops`); the default is two updates.
  */
+/** The five Orders fields in a comparable form; null for a missing (or partial) row. */
+function orderRow(r) {
+  if (!r || r.id === undefined || r.id === null) return null;
+  return {
+    id: Number(r.id),
+    orderNumber: String(r.orderNumber),
+    userId: Number(r.userId),
+    deliveryDate: String(r.deliveryDate).slice(0, 10),
+    deliveryRiderId: Number(r.deliveryRiderId),
+  };
+}
+
+function sameOrderRow(a, b) {
+  return JSON.stringify(orderRow(a)) === JSON.stringify(orderRow(b));
+}
+
 function expectedCase3(ops, initial, values) {
   if (ops[0] === 'update' && ops[1] === 'update') {
+    const base = orderRow(initial);
     return {
       exists: true,
       deliveryRiderId: values[1],
+      row: base ? { ...base, deliveryRiderId: values[1] } : null,
       outcomes: ['committed', 'committed'],
       text: `both commit in order; both copies hold deliveryRiderId ${values[1]}`,
     };
@@ -811,10 +829,60 @@ function expectedCase3(ops, initial, values) {
   };
 }
 
+/** Every copy must equal the expected row in all five fields (or be absent when the row should not exist). */
 function checkCopies(copies, expected) {
-  return Object.values(copies).every((row) =>
-    expected.exists ? row !== null && Number(row.deliveryRiderId) === expected.deliveryRiderId : row === null
-  );
+  return Object.values(copies).every((row) => {
+    if (!expected.exists) return row === null;
+    if (row === null) return false;
+    return expected.row ? sameOrderRow(row, expected.row) : Number(row.deliveryRiderId) === expected.deliveryRiderId;
+  });
+}
+
+/**
+ * Re-derives a Case 3 trial's verdict from its recorded fields, so stored runs can be
+ * re-scored. PASS needs every check, including overlap, equal copies and commit order.
+ */
+function judgeCase3Trial(r) {
+  const writers = Array.isArray(r.writers) ? r.writers : [];
+  const committed = writers.filter((w) => w.outcome === 'committed');
+  const kind =
+    committed.length === 2
+      ? 'both-committed'
+      : committed.length === 1 && writers.some((w) => w.outcome === 'rejected')
+        ? 'expected-rejection'
+        : 'failed';
+  const crossNodeCommit = kind === 'both-committed' && committed[0].writeNode !== committed[1].writeNode;
+  const commits = Array.isArray(r.globalCommits) ? r.globalCommits : [];
+  const commitTimes = commits.map((c) => Date.parse(c.committedAt));
+  const commitOrderCorrect =
+    Array.isArray(r.commitOrder) &&
+    r.commitOrder.join('>') === 'W1>W2' &&
+    JSON.stringify(commits.map((c) => `${c.op}@${c.sourceNode}`)) ===
+      JSON.stringify(committed.map((w) => `${w.op}@${w.writeNode}`)) &&
+    commitTimes.every((t, i) => i === 0 || t >= commitTimes[i - 1]);
+  const checks = {
+    serialized: r.serialized === true,
+    noLostUpdate: r.lostUpdate === false,
+    copiesCorrect: r.converged === true,
+    copiesEqual: r.copiesEqual === true,
+    placedCorrectly: r.placedCorrectly === true,
+    outcomesAsExpected: r.outcomesAsExpected === true,
+    replicationApplied: r.replicationApplied === true,
+    isolationConfirmed: r.isolationConfirmed === true,
+    overlapped: r.overlapped === true,
+    commitOrderCorrect,
+    initialCopiesEqual: !(r.initial && r.initial.copiesEqual === false),
+  };
+  const failedChecks = Object.keys(checks).filter((k) => !checks[k]);
+  return {
+    kind,
+    crossNodeCommit,
+    commitOrderCorrect,
+    fiveFieldsChecked: Boolean(r.expected && r.expected.row !== undefined && r.finalRows),
+    checks,
+    failedChecks,
+    pass: failedChecks.length === 0,
+  };
 }
 
 function writeCall(ctx, op, id, value, opts) {
@@ -917,7 +985,8 @@ async function runConcurrentWritesCase(ctx, level, placementSpec, parity = null)
   const otherFragment = placement.fragmentNode === 'odd' ? 'even' : 'odd';
   const [otherRows] = await ctx.poolManager.execute(otherFragment, 'SELECT id FROM Orders WHERE id = ?', [row.id]);
   const placedCorrectly = otherRows.length === 0;
-  const expected = expectedCase3(ops, row, values);
+  const initialRow = orderRow(initialCopies.central) || orderRow(row);
+  const expected = expectedCase3(ops, initialRow, values);
   const finalCopies = Object.fromEntries(
     Object.entries(copies).map(([node, r]) => [node, r ? Number(r.deliveryRiderId) : null])
   );
@@ -935,8 +1004,9 @@ async function runConcurrentWritesCase(ctx, level, placementSpec, parity = null)
   const correctCopies = checkCopies(copies, expected);
 
   const isolationConfirmed = writers.every((w) => w.outcome !== 'committed' || w.confirmedIsolation === level);
+  const initialCopiesEqual = Object.values(initialCopies).every((c) => sameOrderRow(c, initialRow));
 
-  return {
+  const result = {
     case: 3,
     level,
     placement: placementSpec.id,
@@ -952,25 +1022,31 @@ async function runConcurrentWritesCase(ctx, level, placementSpec, parity = null)
     ops,
     initial: {
       deliveryRiderId: row.deliveryRiderId,
+      row: initialRow,
+      copiesEqual: initialCopiesEqual,
       copies: Object.fromEntries(
         Object.entries(initialCopies).map(([node, r]) => [node, r ? Number(r.deliveryRiderId) : null])
       ),
     },
     writers,
     commitOrder,
-    expected: { exists: expected.exists, deliveryRiderId: expected.deliveryRiderId ?? null, text: expected.text },
+    expected: {
+      exists: expected.exists,
+      deliveryRiderId: expected.deliveryRiderId ?? null,
+      row: expected.row ?? null,
+      text: expected.text,
+    },
     finalCopies,
+    finalRows: Object.fromEntries(Object.entries(copies).map(([node, r]) => [node, orderRow(r)])),
     serialized,
     lostUpdate,
     copiesEqual: copiesConverged(copies),
     converged: correctCopies,
     outcomesAsExpected,
     replicationApplied,
-    pass:
-      serialized && !lostUpdate && correctCopies && placedCorrectly && outcomesAsExpected && replicationApplied &&
-      isolationConfirmed,
     totalMs: elapsedMs(startedAt),
   };
+  return { ...result, ...judgeCase3Trial(result) };
 }
 
 const INCREMENTS = Object.freeze([1, 10]);
@@ -1091,6 +1167,8 @@ module.exports = {
   runUncoordinatedWritesCase,
   expectedCase3,
   checkCopies,
+  judgeCase3Trial,
+  orderRow,
   sameOrderRow,
   measureTxOverlap,
   delay,

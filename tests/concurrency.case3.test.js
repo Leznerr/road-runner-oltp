@@ -4,6 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { takeFixture } = require('../scripts/concurrency/fixtures');
+const { judgeCase3Trial, expectedCase3, checkCopies } = require('../scripts/concurrency/cases');
+const { judgePostcheck } = require('../scripts/concurrency/postcheck');
+const { rescoreRuns } = require('../scripts/concurrency/rescore');
 const { createIsolationProbe } = require('../scripts/concurrency/probe');
 const { aggregateCaseRuns, aggregateSameNodeRuns, case3Coverage, buildCase3TestRecords } = require('../scripts/concurrency/report');
 const { checkTrial, expectationsFor } = require('../scripts/concurrency/verify');
@@ -76,6 +79,8 @@ function case3Run(extra = {}) {
     crossNode: true,
     ops: ['update', 'update'],
     pass: true,
+    kind: 'both-committed',
+    crossNodeCommit: true,
     serialized: true,
     lostUpdate: false,
     converged: true,
@@ -93,23 +98,28 @@ test('Case 3 report keeps same-node runs out of the cross-node table and counts 
     case3Run({ fragment: 'even' }),
     case3Run({ placement: 'P3', crossNode: false }),
     case3Run({ placement: 'P4', ops: ['update', 'delete'] }),
+    case3Run({ placement: 'P6', ops: ['delete', 'update'], kind: 'expected-rejection', crossNodeCommit: false }),
     { level: RC, placement: 'P5', fragment: 'odd', trial: 1, error: { code: 'ER_LOCK_WAIT_TIMEOUT', message: 'x' }, pass: false },
   ];
   const table = aggregateCaseRuns(3, runs);
-  assert.equal(table.rows.length, 4, 'P1 odd, P1 even, P4 odd, and the errored P5 odd');
+  assert.equal(table.rows.length, 5, 'P1 odd, P1 even, P4 odd, P6 odd, and the errored P5 odd');
   assert.equal(table.rows.find((r) => r[1] === 'P5')[8], '0/1');
   assert.equal(aggregateSameNodeRuns(runs).rows.length, 1);
 
   const { header, rows } = case3Coverage(runs);
   const row = Object.fromEntries(header.map((h, i) => [h, rows[0][i]]));
-  assert.equal(row['Cross-node trials passed'], '3/3');
-  assert.equal(row.Odd, 2);
+  assert.equal(row['Cross-node trials passed'], '4/4');
+  assert.equal(row['Both committed on different nodes'], 3);
+  assert.equal(row['Expected rejection'], 1);
+  assert.equal(row.Odd, 3);
   assert.equal(row.Even, 1);
   assert.equal(row['update/delete'], 1);
-  assert.equal(row['delete/update'], 0);
+  assert.equal(row['delete/update'], 1);
   assert.equal(row.Directions, 'central→fragment, fragment→central');
   assert.equal(row['Errored trials'], 1);
-  assert.equal(row['≥3 valid cross-node'], 'yes');
+  assert.equal(row['≥3 cross-node commits'], 'yes');
+  const fewCommits = case3Coverage(runs.map((r) => (r.placement === 'P4' ? { ...r, crossNodeCommit: false } : r)));
+  assert.equal(fewCommits.rows[0][fewCommits.header.indexOf('≥3 cross-node commits')], 'no', 'rejections do not count toward ≥3');
 });
 
 test('Case 3 records name the fragment and show the confirmed isolation level', () => {
@@ -190,4 +200,126 @@ test('HTTP options: local needs loopback URLs, cloud needs --allow-remote and al
 test('harness option --keep-fixtures is parsed', () => {
   assert.equal(parseHarnessOptions(['--case', '3', '--keep-fixtures']).keepFixtures, true);
   assert.equal(parseHarnessOptions(['--case', '3']).keepFixtures, false);
+});
+
+const INITIAL_ROW = { id: 20001, orderNumber: 'MCO2-TEST-tag-c3-1', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 };
+
+function judgedTrial(extra = {}) {
+  const writers = [
+    { op: 'update', writeNode: 'central', outcome: 'committed', replication: 'applied', value: 1100, sawBefore: 100, confirmedIsolation: RC },
+    { op: 'update', writeNode: 'odd', outcome: 'committed', replication: 'applied', value: 2100, sawBefore: 1100, confirmedIsolation: RC },
+  ];
+  return {
+    writers,
+    commitOrder: ['W1', 'W2'],
+    globalCommits: [
+      { op: 'update', sourceNode: 'central', committedAt: '2026-12-06T00:00:00.100Z' },
+      { op: 'update', sourceNode: 'odd', committedAt: '2026-12-06T00:00:00.400Z' },
+    ],
+    initial: { row: INITIAL_ROW, copiesEqual: true },
+    expected: { exists: true, deliveryRiderId: 2100, row: { ...INITIAL_ROW, deliveryRiderId: 2100 } },
+    finalRows: { central: { ...INITIAL_ROW, deliveryRiderId: 2100 }, odd: { ...INITIAL_ROW, deliveryRiderId: 2100 } },
+    serialized: true,
+    lostUpdate: false,
+    converged: true,
+    copiesEqual: true,
+    placedCorrectly: true,
+    outcomesAsExpected: true,
+    replicationApplied: true,
+    isolationConfirmed: true,
+    overlapped: true,
+    ...extra,
+  };
+}
+
+test('judgeCase3Trial: PASS needs overlap, equal copies and the right global commit order', () => {
+  const ok = judgeCase3Trial(judgedTrial());
+  assert.deepEqual({ pass: ok.pass, kind: ok.kind, cross: ok.crossNodeCommit, five: ok.fiveFieldsChecked }, { pass: true, kind: 'both-committed', cross: true, five: true });
+
+  assert.deepEqual(judgeCase3Trial(judgedTrial({ overlapped: false })).failedChecks, ['overlapped']);
+  assert.deepEqual(judgeCase3Trial(judgedTrial({ copiesEqual: false })).failedChecks, ['copiesEqual']);
+  const swapped = judgedTrial();
+  swapped.globalCommits = [...swapped.globalCommits].reverse();
+  assert.deepEqual(judgeCase3Trial(swapped).failedChecks, ['commitOrderCorrect']);
+  assert.deepEqual(judgeCase3Trial(judgedTrial({ initial: { row: INITIAL_ROW, copiesEqual: false } })).failedChecks, ['initialCopiesEqual']);
+
+  const sameNode = judgedTrial();
+  sameNode.writers = sameNode.writers.map((w) => ({ ...w, writeNode: 'central' }));
+  sameNode.globalCommits = sameNode.globalCommits.map((c) => ({ ...c, sourceNode: 'central' }));
+  assert.equal(judgeCase3Trial(sameNode).crossNodeCommit, false);
+
+  const rejection = judgeCase3Trial(judgedTrial({
+    writers: [
+      { op: 'delete', writeNode: 'odd', outcome: 'committed', replication: 'applied', confirmedIsolation: RC },
+      { op: 'update', writeNode: null, outcome: 'rejected', code: 'NOT_FOUND' },
+    ],
+    globalCommits: [{ op: 'delete', sourceNode: 'odd', committedAt: '2026-12-06T00:00:00.100Z' }],
+  }));
+  assert.deepEqual({ kind: rejection.kind, cross: rejection.crossNodeCommit, pass: rejection.pass }, { kind: 'expected-rejection', cross: false, pass: true });
+});
+
+test('five-field comparison catches a copy that differs outside deliveryRiderId', () => {
+  const expected = expectedCase3(['update', 'update'], INITIAL_ROW, [1100, 2100]);
+  assert.deepEqual(expected.row, { ...INITIAL_ROW, deliveryRiderId: 2100 });
+  const good = { ...INITIAL_ROW, deliveryRiderId: 2100 };
+  assert.equal(checkCopies({ central: good, odd: good }, expected), true);
+  assert.equal(checkCopies({ central: good, odd: { ...good, deliveryDate: '2026-12-02' } }, expected), false);
+  assert.equal(checkCopies({ central: good, odd: { ...good, userId: 2 } }, expected), false);
+});
+
+test('verify: compares all five fields when the report recorded the expected row', () => {
+  const want = { ...INITIAL_ROW, deliveryRiderId: 2100 };
+  const run = { level: RC, placement: 'P1', fragment: 'odd', trial: 1, orderId: 20001, expected: { exists: true, deliveryRiderId: 2100, row: want } };
+  const ok = checkTrial(run, { central: want, odd: want, even: null }, 'tag');
+  assert.equal(ok.pass, true);
+  assert.equal(ok.fiveFieldsChecked, true);
+  const drifted = checkTrial(run, { central: want, odd: { ...want, userId: 7 }, even: null }, 'tag');
+  assert.deepEqual(drifted.problems, ['odd differs from the expected row in userId']);
+});
+
+test('HTTP judge: classifies both-committed and expected rejections, and builds the five-field row', () => {
+  const update = (value, sawBefore, writeNode) => ({ op: 'update', value, sawBefore, outcome: 'committed', writeNode });
+  const both = judgeHttpTrial(['update', 'update'], 100, [update(1100, 100, 'central'), update(2100, 1100, 'odd')], INITIAL_ROW);
+  assert.equal(both.kind, 'both-committed');
+  assert.equal(both.crossNodeCommit, true);
+  assert.deepEqual(both.expected.row, { ...INITIAL_ROW, deliveryRiderId: 2100 });
+  const rejected = judgeHttpTrial(['delete', 'update'], 100, [
+    { op: 'delete', value: null, sawBefore: 100, outcome: 'committed', writeNode: 'odd' },
+    { op: 'update', value: 2100, outcome: 'rejected', code: 'NOT_FOUND', sawBefore: null },
+  ], INITIAL_ROW);
+  assert.deepEqual({ kind: rejected.kind, cross: rejected.crossNodeCommit }, { kind: 'expected-rejection', cross: false });
+});
+
+test('HTTP and harness options accept --app-commit and --output-name', () => {
+  const http = parseHttpOptions(['--app-commit', 'b1ad49b', '--output-name', 'case3_cloud_http_retest']);
+  assert.deepEqual({ app: http.appCommit, name: http.outputName }, { app: 'b1ad49b', name: 'case3_cloud_http_retest' });
+  assert.throws(() => parseHttpOptions(['--output-name', '../x']), /output-name/);
+  assert.equal(parseHarnessOptions(['--case', '3', '--output-name', 'case3_cloud_retest']).outputName, 'case3_cloud_retest');
+});
+
+test('postcheck: flags checksum drift, leftovers, unsettled recovery and unhealthy apps', () => {
+  const clean = {
+    fragments: { odd: { count: 2, checksum: '9', wrongParity: 0 }, even: { count: 1, checksum: '4', wrongParity: 0 } },
+    central: { odd: { count: 2, checksum: '9' }, even: { count: 1, checksum: '4' } },
+    leftovers: { central: 0, odd: 0, even: 0 },
+    allocator: { nextId: 4, maxId: 3 },
+    recovery: { hasFailure: false, pendingOrFailed: 0, unresolvedConflicts: 0, unreachableLogs: [], catchingUpNodes: [] },
+    health: [{ node: 'odd', status: 'healthy', nodeId: 'odd' }],
+  };
+  assert.equal(judgePostcheck(clean).pass, true);
+  const failing = (patch) => judgePostcheck({ ...clean, ...patch }).checks.filter((c) => !c.pass).map((c) => c.name);
+  assert.deepEqual(failing({ fragments: { ...clean.fragments, even: { count: 1, checksum: '5', wrongParity: 0 } } }), ['central even rows = even fragment rows (all five fields)']);
+  assert.deepEqual(failing({ leftovers: { central: 1, odd: 0, even: 0 } }), ['no test fixtures left']);
+  assert.deepEqual(failing({ recovery: { ...clean.recovery, hasFailure: true, pendingOrFailed: 1 } }), ['RecoveryLog settled']);
+  assert.deepEqual(failing({ health: [{ node: 'odd', status: 'healthy', nodeId: 'even' }] }), ['odd app healthy']);
+});
+
+test('rescore re-judges stored trials and leaves errored and baseline runs alone', () => {
+  const errored = { level: RC, error: 'ER_LOCK_WAIT_TIMEOUT', pass: false, writers: [] };
+  const baseline = { mode: 'uncoordinated', pass: false };
+  const [judged, err, base] = rescoreRuns([{ ...judgedTrial({ overlapped: false }), pass: true }, errored, baseline]);
+  assert.equal(judged.pass, false, 'a stored PASS that misses a check is overturned');
+  assert.deepEqual(judged.failedChecks, ['overlapped']);
+  assert.equal(err, errored);
+  assert.equal(base, baseline);
 });

@@ -7,8 +7,9 @@
  *   npm run test:concurrency:verify -- --report validation/concurrency/case3_local.json [--cleanup]
  *
  * For every trial it reads the order straight from central, odd and even and checks
- * that central and the home fragment hold the expected final value (or that the row
- * is gone from both), and that the row never appears on the wrong fragment.
+ * that central and the home fragment hold the expected final row, all five fields when the
+ * report recorded them (or that the row is gone from both), and that it never appears on
+ * the wrong fragment.
  * Needs a report made with --keep-fixtures. --cleanup then removes the run's fixtures.
  * Remote databases need --target cloud --allow-remote, exactly like the harness.
  */
@@ -20,6 +21,7 @@ const { loadConfig } = require('../../src/config');
 const { createPoolManager, getRecordPlacement } = require('../../src/db');
 const { FIXTURE_PREFIX, removeFixtures } = require('./fixtures');
 const { LEVEL_CODES, markdownTable } = require('./report');
+const { orderRow } = require('./cases');
 const { assertAuthorizedTarget } = require('./run');
 
 const NODES = Object.freeze(['central', 'odd', 'even']);
@@ -53,11 +55,17 @@ function expectationsFor(run) {
     expected.central = value;
     expected[fragmentNode] = value;
   }
-  return { fragmentNode, wrongFragment, expected };
+  const expectedRow = run.mode !== 'uncoordinated' && run.expected.exists && run.expected.row ? run.expected.row : null;
+  return { fragmentNode, wrongFragment, expected, expectedRow };
+}
+
+function differingFields(row, want) {
+  const got = orderRow(row);
+  return Object.keys(want).filter((k) => String(got[k]) !== String(want[k]));
 }
 
 function checkTrial(run, rows, runTag) {
-  const { fragmentNode, wrongFragment, expected } = expectationsFor(run);
+  const { fragmentNode, wrongFragment, expected, expectedRow } = expectationsFor(run);
   const problems = [];
   for (const node of NODES) {
     const row = rows[node];
@@ -71,6 +79,9 @@ function checkTrial(run, rows, runTag) {
       problems.push(`${node} still has the row (${got})`);
     } else if (want !== null && want !== undefined && got !== Number(want)) {
       problems.push(`${node} has ${row ? got : 'no row'}, expected ${want}`);
+    } else if (expectedRow && row && node !== wrongFragment) {
+      const fields = differingFields(row, expectedRow);
+      if (fields.length) problems.push(`${node} differs from the expected row in ${fields.join(', ')}`);
     }
   }
   return {
@@ -79,6 +90,8 @@ function checkTrial(run, rows, runTag) {
     homeFragment: fragmentNode,
     expected,
     actual: Object.fromEntries(NODES.map((n) => [n, rows[n] ? Number(rows[n].deliveryRiderId) : null])),
+    actualRows: Object.fromEntries(NODES.map((n) => [n, orderRow(rows[n])])),
+    fiveFieldsChecked: Boolean(expectedRow) || !(run.expected && run.expected.exists),
     pass: problems.length === 0,
     problems,
   };
@@ -93,7 +106,7 @@ async function readRows(poolManager, orderId) {
   for (const node of NODES) {
     const [found] = await poolManager.execute(
       node,
-      'SELECT id, orderNumber, deliveryRiderId FROM Orders WHERE id = ?',
+      'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ?',
       [orderId]
     );
     rows[node] = found[0] || null;
@@ -113,16 +126,20 @@ function writeVerification(reportPath, report, results, verifiedAt) {
       '',
       `Verified ${verifiedAt} on fresh connections to central, odd and even (runTag \`${report.environment.runTag}\`). ` +
         `Run generated ${report.environment.generatedAt} from commit \`${report.environment.gitCommit}\`.`,
-      `${passed}/${results.length} trials verified.`,
+      `${passed}/${results.length} trials verified. ` +
+        `${results.filter((r) => r.fiveFieldsChecked).length}/${results.length} compared all five Orders fields ` +
+        '(id, orderNumber, userId, deliveryDate, deliveryRiderId) or confirmed the row is absent; ' +
+        'the rest predate five-field recording and were checked on deliveryRiderId and orderNumber only.',
       '',
       markdownTable(
-        ['Trial', 'Order', 'Home fragment', 'Expected (central / home / wrong)', 'Actual central / odd / even', 'Result'],
+        ['Trial', 'Order', 'Home fragment', 'Expected (central / home / wrong)', 'Actual central / odd / even', 'Five fields', 'Result'],
         results.map((r) => [
           r.id,
           r.orderId,
           r.homeFragment,
           `${cell(r.expected.central)} / ${cell(r.expected[r.homeFragment])} / absent`,
           NODES.map((n) => cell(r.actual[n])).join(' / '),
+          r.fiveFieldsChecked ? 'yes' : 'no',
           r.pass ? 'Pass' : `Fail: ${r.problems.join('; ')}`,
         ])
       ),

@@ -14,17 +14,19 @@
  * and op pair (update/update, update/delete, delete/update) it creates a fixture
  * through the central app, fires both requests together, and records which node
  * wrote, the serial order the global lock produced, commits/rejections, replication,
- * and what all three apps then read. Fixtures are kept: check them with
+ * and the full row all three apps then read. Fixtures are kept: check them with
  * `npm run test:concurrency:verify -- --report <this report> --cleanup`.
  */
 
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { performance } = require('node:perf_hooks');
 const { parseArgs } = require('node:util');
 const { isLoopbackHost } = require('../../src/config');
 const { FIXTURE_PREFIX } = require('./fixtures');
-const { OUTPUT_DIR, markdownTable } = require('./report');
+const { OUTPUT_DIR, REPLICATION_SEMANTICS, formatOrderRow, markdownTable } = require('./report');
+const { orderRow, sameOrderRow } = require('./cases');
 
 const NODES = Object.freeze(['central', 'odd', 'even']);
 const LOCAL_URLS = Object.freeze({
@@ -50,6 +52,8 @@ function parseHttpOptions(argv) {
       'allow-remote': { type: 'boolean', default: false },
       rounds: { type: 'string', default: '1' },
       'timeout-ms': { type: 'string', default: '15000' },
+      'app-commit': { type: 'string', default: '' },
+      'output-name': { type: 'string', default: '' },
     },
     strict: true,
   });
@@ -58,7 +62,18 @@ function parseHttpOptions(argv) {
   if (!Number.isInteger(rounds) || rounds < 1 || rounds > 10) throw new Error('--rounds must be 1..10');
   const timeoutMs = Number(values['timeout-ms']);
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 60000) throw new Error('--timeout-ms must be 1000..60000');
-  return { target: values.target, allowRemote: values['allow-remote'], rounds, timeoutMs };
+  if (values['app-commit'] && !/^[0-9a-f]{7,40}$/.test(values['app-commit'])) throw new Error('--app-commit must be a git hash');
+  if (values['output-name'] && !/^[a-z0-9_]{1,60}$/.test(values['output-name'])) {
+    throw new Error('--output-name must be 1..60 of a-z, 0-9 and _');
+  }
+  return {
+    target: values.target,
+    allowRemote: values['allow-remote'],
+    rounds,
+    timeoutMs,
+    appCommit: values['app-commit'] || null,
+    outputName: values['output-name'] || null,
+  };
 }
 
 function resolveAppUrls(env, options) {
@@ -145,7 +160,7 @@ async function timedWrite(urls, app, op, orderId, value, timeoutMs, origin) {
  * Works out the serial order the writes took from what each one saw, and the
  * result a serial execution in that order must leave behind.
  */
-function judgeHttpTrial(ops, initial, writers) {
+function judgeHttpTrial(ops, initial, writers, initialRow = null) {
   const [a, b] = writers;
   const committed = writers.filter((w) => w.outcome === 'committed');
   const failed = writers.filter((w) => w.outcome === 'failed');
@@ -170,9 +185,17 @@ function judgeHttpTrial(ops, initial, writers) {
     : {
         exists: true,
         deliveryRiderId: serialized ? writers[order[1]].value : null,
-        text: 'both commit; the copies hold the value of the write the lock admitted second',
+        row: serialized && initialRow ? { ...initialRow, deliveryRiderId: writers[order[1]].value } : null,
+        text: 'both commit; every copy holds the original row with the deliveryRiderId of the write the lock admitted second',
       };
-  return { order, serialized, expected };
+  const kind =
+    committed.length === 2
+      ? 'both-committed'
+      : committed.length === 1 && writers.some((w) => w.outcome === 'rejected')
+        ? 'expected-rejection'
+        : 'failed';
+  const crossNodeCommit = kind === 'both-committed' && committed[0].writeNode !== committed[1].writeNode;
+  return { order, serialized, expected, kind, crossNodeCommit };
 }
 
 async function readThroughApps(urls, orderId, timeoutMs) {
@@ -183,6 +206,7 @@ async function readThroughApps(urls, orderId, timeoutMs) {
       reads[node] = {
         status: res.status,
         value: res.status === 200 && res.body ? Number(res.body.deliveryRiderId) : null,
+        row: res.status === 200 ? orderRow(res.body) : null,
         source: res.headers ? res.headers.get('x-read-source') : null,
       };
     } catch (err) {
@@ -225,16 +249,19 @@ async function runHttpTrial(ctx, parity, pair, ops, round) {
   const fragmentNode = parity;
   const apps = pair.apps.map((role) => appFor(role, fragmentNode));
   const initial = Number(order.deliveryRiderId);
+  const initialRow = orderRow(order);
   const values = [initial + 1000, initial + 2000];
   const origin = performance.now();
   const startedAt = new Date().toISOString();
   const writers = await Promise.all(
     ops.map((op, i) => timedWrite(ctx.urls, apps[i], op, order.id, values[i], ctx.timeoutMs, origin))
   );
-  const { order: serialOrder, serialized, expected } = judgeHttpTrial(ops, initial, writers);
+  const { order: serialOrder, serialized, expected, kind, crossNodeCommit } = judgeHttpTrial(ops, initial, writers, initialRow);
   const appReads = await readThroughApps(ctx.urls, order.id, ctx.timeoutMs);
   const readsAsExpected = NODES.every((node) =>
-    expected.exists ? appReads[node].value === expected.deliveryRiderId : appReads[node].status === 404
+    expected.exists
+      ? appReads[node].status === 200 && expected.row !== null && sameOrderRow(appReads[node].row, expected.row)
+      : appReads[node].status === 404
   );
   const replicationApplied = writers.every((w) => w.outcome !== 'committed' || w.replication === 'applied');
   const overlapped = writers[0].startedMs < writers[1].endedMs && writers[1].startedMs < writers[0].endedMs;
@@ -250,9 +277,11 @@ async function runHttpTrial(ctx, parity, pair, ops, round) {
     orderId: order.id,
     ops,
     startedAt,
-    initial: { deliveryRiderId: initial },
+    initial: { deliveryRiderId: initial, row: initialRow },
     writers,
     crossNode: apps[0] !== apps[1],
+    kind,
+    crossNodeCommit,
     overlapped,
     serialOrder: serialOrder ? serialOrder.map((i) => `W${i + 1}`) : null,
     serialized,
@@ -260,7 +289,8 @@ async function runHttpTrial(ctx, parity, pair, ops, round) {
     appReads,
     readsAsExpected,
     replicationApplied,
-    pass: serialized && readsAsExpected && replicationApplied && overlapped,
+    fiveFieldsChecked: true,
+    pass: serialized && kind !== 'failed' && readsAsExpected && replicationApplied && overlapped,
   };
 }
 
@@ -270,37 +300,44 @@ function describeHttpWriter(w) {
   return `${head}: committed on ${w.writeNode} at ${w.isolationLevel}, saw ${w.sawBefore}, lock wait ${w.lockWaitMs} ms, ⇒ ${w.replicatedTo || w.replication}`;
 }
 
-function writeHttpReport({ target, environment, health, runs }) {
+function writeHttpReport({ target, environment, health, runs, outputName = null }) {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  const base = path.join(OUTPUT_DIR, `case3_${target}_http`);
+  const base = path.join(OUTPUT_DIR, outputName || `case3_${target}_http`);
   fs.writeFileSync(`${base}.json`, JSON.stringify({ case: 3, mode: 'http', target, environment, health, runs }, null, 2) + '\n');
   const passed = runs.filter((r) => r.pass).length;
   const cell = (read) => (read.status === 200 ? read.value : read.status === 404 ? 'absent' : `HTTP ${read.status}`);
+  const kindLabel = { 'both-committed': 'both committed', 'expected-rejection': 'expected rejection', failed: 'failed' };
+  const crossCommits = runs.filter((r) => r.pass && r.crossNodeCommit).length;
+  const rejections = runs.filter((r) => r.pass && r.kind === 'expected-rejection').length;
   fs.writeFileSync(
     `${base}.md`,
     [
       `# Case 3 through the deployed apps (${target})`,
       '',
-      `Generated ${environment.generatedAt}; runTag \`${environment.runTag}\`. Apps answered /health as ` +
+      `Generated ${environment.generatedAt} from harness commit \`${environment.harnessCommit || 'unknown'}\` against ` +
+        `deployed app commit \`${environment.deployedAppCommit || 'not recorded'}\`; runTag \`${environment.runTag}\`. Apps answered /health as ` +
         `${health.map((h) => `${h.node} → nodeId ${h.nodeId} (${h.status})`).join(', ')}.`,
       'Both writes of a trial leave the client together, to two different app processes; each app runs the real ' +
-        'write path (global lock on Node 1, local transaction at its own TX_ISOLATION_LEVEL, eager replication). ' +
-        'The serial order is derived from what each write saw. "Reads" are GET /api/orders/:id through each app afterwards.',
-      `${passed}/${runs.length} trials passed.`,
+        `write path (global lock on Node 1, local transaction at its own TX_ISOLATION_LEVEL, then ${REPLICATION_SEMANTICS}). ` +
+        'The serial order is derived from what each write saw. "Reads" are GET /api/orders/:id through each app afterwards, ' +
+        'compared on all five fields (id, orderNumber, userId, deliveryDate, deliveryRiderId).',
+      `${passed}/${runs.length} trials passed: ${crossCommits} with both writes committed on different nodes, ` +
+        `${rejections} where the update was correctly rejected after the delete (expected rejection).`,
       '',
       markdownTable(
-        ['Trial', 'Order', 'Initial', 'W1', 'W2', 'Serial order', 'Expected', 'Reads central / odd / even', 'Pass'],
+        ['Trial', 'Order', 'Initial', 'W1', 'W2', 'Outcome', 'Serial order', 'Expected', 'Reads central / odd / even', 'Pass'],
         runs.map((r) =>
           r.error
-            ? [r.testId, '—', '—', '—', '—', '—', '—', `${r.error.code}: ${r.error.message}`, 'Fail']
+            ? [r.testId, '—', '—', '—', '—', '—', '—', '—', `${r.error.code}: ${r.error.message}`, 'Fail']
             : [
                 r.testId,
                 r.orderId,
-                r.initial.deliveryRiderId,
+                r.initial.row ? formatOrderRow(r.initial.row) : r.initial.deliveryRiderId,
                 describeHttpWriter(r.writers[0]),
                 describeHttpWriter(r.writers[1]),
+                `${kindLabel[r.kind] || '—'}${r.crossNodeCommit ? ' on different nodes' : ''}`,
                 r.serialOrder ? r.serialOrder.join(' → ') : 'not serializable',
-                r.expected.exists ? r.expected.deliveryRiderId ?? 'unknown' : 'absent',
+                r.expected.exists ? (r.expected.row ? formatOrderRow(r.expected.row) : r.expected.deliveryRiderId ?? 'unknown') : 'absent',
                 NODES.map((n) => cell(r.appReads[n])).join(' / '),
                 r.pass ? 'Pass' : 'Fail',
               ]
@@ -310,6 +347,14 @@ function writeHttpReport({ target, environment, health, runs }) {
     ].join('\n')
   );
   return { markdownPath: `${base}.md`, passed };
+}
+
+function gitHead() {
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  } catch {
+    return null;
+  }
 }
 
 async function runHttpWrites(options) {
@@ -329,7 +374,17 @@ async function runHttpWrites(options) {
     sequence: 0,
     spares: { odd: [], even: [] },
   };
-  const environment = { generatedAt: new Date().toISOString(), runTag: ctx.runTag, keepFixtures: true, rounds: options.rounds };
+  const harnessCommitFull = gitHead();
+  const environment = {
+    generatedAt: new Date().toISOString(),
+    harnessCommit: harnessCommitFull ? harnessCommitFull.slice(0, 7) : null,
+    harnessCommitFull,
+    deployedAppCommit: options.appCommit,
+    replication: REPLICATION_SEMANTICS,
+    runTag: ctx.runTag,
+    keepFixtures: true,
+    rounds: options.rounds,
+  };
   const runs = [];
   for (let round = 1; round <= options.rounds; round += 1) {
     for (const parity of ['odd', 'even']) {
@@ -348,7 +403,7 @@ async function runHttpWrites(options) {
       }
     }
   }
-  const { markdownPath, passed } = writeHttpReport({ target: options.target, environment, health, runs });
+  const { markdownPath, passed } = writeHttpReport({ target: options.target, environment, health, runs, outputName: options.outputName });
   console.log(`\n${passed}/${runs.length} trials passed; written to ${markdownPath}`);
   console.log(`Fixtures kept for runTag ${ctx.runTag}. Next: npm run test:concurrency:verify -- --report ${path.relative(process.cwd(), markdownPath.replace(/\.md$/, '.json'))} --cleanup`);
   if (passed !== runs.length) process.exitCode = 1;

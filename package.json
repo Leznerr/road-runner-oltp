@@ -27,6 +27,8 @@
     "test:concurrency": "node scripts/concurrency/run.js",
     "test:concurrency:verify": "node scripts/concurrency/verify.js",
     "test:concurrency:http": "node scripts/concurrency/http-writes.js",
+    "test:concurrency:postcheck": "node scripts/concurrency/postcheck.js",
+    "test:concurrency:rescore": "node scripts/concurrency/rescore.js",
     "test:concurrency:summary": "node scripts/concurrency/summary.js",
     "migrate:central": "node scripts/migrate-central.js",
     "migrate:recovery": "node scripts/migrate-recovery.js",

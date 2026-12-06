@@ -71,6 +71,7 @@ function parseHarnessOptions(argv) {
       'app-commit': { type: 'string', default: '' },
       baseline: { type: 'boolean', default: false },
       'keep-fixtures': { type: 'boolean', default: false },
+      'output-name': { type: 'string', default: '' },
     },
     strict: true,
   });
@@ -94,6 +95,9 @@ function parseHarnessOptions(argv) {
   if (!Number.isInteger(seed) || seed < 1) throw new Error('--seed must be a positive integer');
   if (values['bench-only'] && !values.bench) throw new Error('--bench-only requires --bench');
   if (values.baseline && caseNumber !== 3) throw new Error('--baseline applies to --case 3 only');
+  if (values['output-name'] && !/^[a-z0-9_]{1,60}$/.test(values['output-name'])) {
+    throw new Error('--output-name must be 1..60 of a-z, 0-9 and _');
+  }
 
   return {
     caseNumber,
@@ -112,6 +116,7 @@ function parseHarnessOptions(argv) {
     seed,
     baseline: values.baseline,
     keepFixtures: values['keep-fixtures'],
+    outputName: values['output-name'] || null,
   };
 }
 
@@ -526,6 +531,7 @@ async function runHarness(options, deps = {}) {
           benchmarks,
           preservedBenchmarks,
           repeat: options.repeat,
+          basename: options.outputName,
         });
         console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
         if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
