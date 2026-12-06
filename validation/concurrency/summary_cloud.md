@@ -24,7 +24,5 @@ Each cell is "trials showing the effect / trials". Case 2 columns describe the r
 
 - **Statistical caution:** One-standard-deviation overlap is a tie-breaking heuristic only, not a formal statistical equivalence proof, and does not imply universal superiority outside this workload.
 - **Coverage gate (Cases 1–3):** PASS (236 valid cross-node trials across Cases 1–3 × 4 levels, min 3/cell, >= 36 required, 0 invalid)
-- **Recovery gate (cloud):** BLOCKED: incomplete cases (FR-1: 0/3, FR-2: 0/3, FR-3: 0/3, FR-4: 0/3); Issue #23 cloud recovery evidence missing.
-- **Readiness verdict (cloud):** BLOCKED
-
-> **Provisional heuristic only:** Final system sign-off is **BLOCKED** until all three concurrency cases (≥ 3 valid cross-node repetitions per case × 4 isolation levels) and all four cloud recovery cases (FR-1 through FR-4 / Issue #23) are complete and verified.
+- **Recovery gate (cloud):** PASS (14 unique cloud case records across 7 run(s); 32 reconciled missed writes; 3 interrupted-recovery proof(s); FR-3/4 fragments: even+odd; 2 historical initial-attempt archive(s) preserved; FR-1: 3/3, FR-2: 3/3, FR-3: 4/3, FR-4: 4/3; 0 active unresolved/failed records).
+- **Readiness verdict (cloud):** PASS

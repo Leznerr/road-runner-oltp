@@ -2,18 +2,18 @@
 
 - **Issue:** `Leznerr/road-runner-oltp#24` (`MCO2-13 [DEV][P0] Select final isolation level and verify technical readiness`)
 - **Owner:** Max Chavez (`@mbchavez27`, with deployment configuration verification across all three CCS Cloud VMs)
-- **Evaluated Repository Baseline:** `c1e4c2b` (`origin/main`) + scoped `summary.js` / `report.js` cross-case & recovery gate fixes
-- **Deployed CCS Cloud Commit (`server0..2`):** `b1ad49b` (unchanged across all cloud experiments and runtime checks)
+- **Evaluated Repository Baseline:** `dc502fb` (`origin/main` after PR `#53` merge) + hardened `scripts/concurrency/summary.js` recovery readiness gate, regression tests (`tests/concurrency.report.test.js`), and Issue `#24` readiness documentation
+- **Deployed CCS Cloud Commit (`server0..2`):** `b1ad49b` (unchanged across all cloud concurrency, recovery experiments, and final health/integrity checks)
 - **Rubric Scope:** `R01–R05`, `R09–R11` (`MCO2_EXEMPLARY_RUBRIC.md`)
 
 ---
 
-## 1. Executive Verdict: Conditional Isolation Selection (`READ COMMITTED`) / Final Sign-Off **BLOCKED** by Issue #23
+## 1. Executive Verdict: Final Isolation Selection (`READ COMMITTED`) — Technical Readiness **PASS**
 
-- **Recommended & Verified Deployed Isolation Level:** **`READ COMMITTED`** (already active across all three deployed cloud applications `central`, `odd`, `even` at `b1ad49b`; no restart or config change required).
-- **Final System Readiness Sign-Off Status:** **BLOCKED — DO NOT CLOSE ISSUE #24.**
-  - Prerequisite **Issues `#12`–`#22` are `CLOSED`** with complete CCS Cloud concurrency, deployment, CRUD, and data-integrity evidence (`236` primary cross-node SQL trials + `40` Case 3 five-field retests + `68` live HTTP trials + `20` rotated 30s benchmarks).
-  - **Mandatory Blocker (`Issue #23` / `MCO2-12`):** Issue **`#23` (`Run all four cloud recovery cases`) remains `OPEN`** with **`0/12` graded cloud recovery records** (`FR-1`, `FR-2`, `FR-3`, `FR-4` × `3` cloud repetitions) in `validation/recovery/` or `validation/cloud/`. Only local Docker recovery baselines (`validation/recovery/*_local.txt`, explicitly tagged `not cloud evidence`) and one `#19` bidirectional outage smoke check (`cloud_phase5_6_results.json`) exist. Per Issue `#24` prerequisites, final technical sign-off cannot proceed until `#23` is completed, independently verified, and merged.
+- **Selected & Verified Deployed Isolation Level:** **`READ COMMITTED`** (active across all three deployed CCS Cloud VMs `central`, `odd`, `even` at `b1ad49b`; no restart or configuration change needed).
+- **Final Technical Readiness Verdict:** **`PASS`** (all technical gates across `#12`–`#24` satisfied; keeping PR `#52` and Issue `#24` **`OPEN`** pending Maxy's `@mbchavez27` acceptance of the final isolation selection and teammate merge approval).
+  - **Concurrency Gate (Cases 1–3, `#20`–`#22`):** `236` primary cross-node SQL trials across Cases 1–3 × 4 levels (`≥ 36` minimum, `≥ 3` per cell, `0` invalid) + `32` supplemental Case 3 five-field cross-node retests (`40` total incl. same-node controls) + `68` live deployed-app HTTP trials + `20` rotated 30s benchmarks (`728.42 ± 48.65` confirmed tx/s for `READ COMMITTED`).
+  - **Recovery Gate (`FR-1..FR-4`, `#23`):** **`CLOSED`** (`dc502fb`) with **`14/14` passing unique cloud recovery case records across `7` paired runs** (`FR-1: 3/3`, `FR-2: 3/3`, `FR-3: 4/3`, `FR-4: 4/3`), covering both replication directions and both fragments (`even+odd`), **`32/32` reconciled missed writes**, **`3/3` interrupted-recovery proofs**, and `0` active unresolved/failed records (with `2` preserved `initial_attempt_*` diagnostic archives).
 
 ---
 
@@ -21,12 +21,12 @@
 
 | Issue | Title / Scope | GitHub State | Raw Evidence Inspected | Gate Status |
 |---|---|---|---|---|
-| `#12`–`#18` | Reports, Order ID high-water mark, central/fragment failover, `assignedColumns`, transactional outbox durability, freshness UI, local integrated validation | **`CLOSED`** | `tests/` (`206` unit, `25` integration), `validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md` | **PASS** |
-| `#19` | CCS Cloud 3-VM deployment, TLS peers, additive migrations (`RecoveryLog`, `OrderIdAllocator`), `20,000/10,000/10,000` parity, live CRUD/UI & outage smoke | **`CLOSED`** | `validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md`, `cloud_phase5_6_results.json` | **PASS** (note: recovery test in `#19` was smoke-level only) |
+| `#12`–`#18` | Reports, Order ID high-water mark, central/fragment failover, `assignedColumns`, transactional outbox durability, freshness UI, local integrated validation | **`CLOSED`** | `tests/` (`211` unit, `25` integration), `validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md` | **PASS** |
+| `#19` | CCS Cloud 3-VM deployment, TLS peers, additive migrations (`RecoveryLog`, `OrderIdAllocator`), `20,000/10,000/10,000` parity, live CRUD/UI & outage smoke | **`CLOSED`** | `validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md`, `cloud_phase5_6_results.json` | **PASS** |
 | `#20` | Case 1 CCS Cloud (concurrent read/read) | **`CLOSED`** | `validation/concurrency/case1_cloud.json`, `case1_http_cloud.json`, `validation/cloud/issue20/` | **PASS** |
 | `#21` | Case 2 CCS Cloud (concurrent read/write + 20 rotated 30s benchmarks) | **`CLOSED`** | `validation/concurrency/case2_cloud.json`, `case2_http_cloud.json`, `validation/cloud/issue21/` | **PASS** |
 | `#22` | Case 3 CCS Cloud (concurrent write/write + 5-field SQL/HTTP retests + postcheck) | **`CLOSED`** | `validation/concurrency/case3_cloud.json`, `case3_cloud_retest.json`, `case3_cloud_http*.json`, `case3_cloud_postcheck.json`, `validation/cloud/issue22/` | **PASS** |
-| **`#23`** | **Run all four cloud recovery cases (`FR-1`..`FR-4`, 12 min cloud records)** | **`OPEN`** | `validation/recovery/` contains **only 7 local Docker files** (`central_outage_local.txt`, `fr1_fr2_local_run1..3.txt`, `fr3_fr4_local_run1..3.txt`); **0 graded cloud `FR-1..FR-4` logs exist** | **BLOCKED** |
+| **`#23`** | **Run all four cloud recovery cases (`FR-1`..`FR-4`, 12 min cloud records)** | **`CLOSED`** (`dc502fb`) | `validation/cloud/issue23/recovery_cloud_records.json`, `ISSUE23_CLOUD_RECOVERY_REPORT.md`, `validation/recovery/fr1_fr2_cloud_run1..3.txt`, `fr3_fr4_cloud_run1..4.txt`: **`14/14` unique cloud records across `7` paired runs (`FR-1: 3/3`, `FR-2: 3/3`, `FR-3: 4/3`, `FR-4: 4/3`), `32/32` missed writes reconciled, `3/3` interrupted proofs, `odd+even` fragments covered** | **PASS** |
 
 ---
 
@@ -42,7 +42,7 @@ All numbers below come directly from [issue24_audit.json](issue24_audit.json) pa
 | **Supplemental 5-Field SQL Retest** | — | — | — | `32` cross-node (`24` commit + `8` rej) | `32` (`40` incl. `P3`) | Separate retest (not double-counted) |
 | **Deployed-App HTTP Trials** | `20` | `24` | `12` (`7` both-commit + `5` rej) | `12` (`10` both-commit + `2` rej) | `68` | Separate multi-app proof |
 | **Throughput Benchmarks (30s Rotated)** | — | `20` (`437,673` ops) + `20` preserved prior | — | — | `20` active (`40` incl. preserved) | Benchmark pool |
-| **Graded Cloud Recovery (`FR-1..FR-4`)** | — | — | — | — | **`0 / 12` (`#19` smoke only)** | **BLOCKED (`#23` open)** |
+| **Graded Cloud Recovery (`FR-1..FR-4`)** | — | — | — | — | **`14 / 12` min (`7` paired runs; `32/32` reconciled writes; `3/3` interrupted proofs)** | **PASS (`#23` closed)** |
 
 > **Anomalies vs. Consistency Guarantees:** Expected weaker-level anomalies (`READ UNCOMMITTED` `10/10` same-copy dirty reads; `READ COMMITTED` `40/40` non-repeatable reads; `REPEATABLE READ` `40/40` intra-tx older-replica MVCC snapshots; `SERIALIZABLE` `10/10` writer-copy reader blocking and `6/6` uncoordinated `P3` deadlocks) confirm experimental sensitivity and are never counted as cross-node consistency guarantees.
 
@@ -77,7 +77,7 @@ All numbers below come directly from [issue24_audit.json](issue24_audit.json) pa
 - **Exact Math Verified:** Every `mean ± sd` matches the `5` raw rotated runs in `case2_cloud.json` (e.g., `READ COMMITTED`: `[779.7, 779.4, 713.4, 695.0, 674.6]` -> `mean = 728.42`, sample `sd = 48.6510`; `REPEATABLE READ`: `[790.7, 760.6, 746.9, 683.8, 656.7]` -> `mean = 727.74`, `sd = 55.6513`). Every run executed identically (`8` workers × `30s` × `20` parity-balanced fixtures, `--seed 20261206`, `committedSignals === replicatedSignals === 130,861`, `fallbackCommits = 0`).
 - **Why SD ≈ 49–56 tx/s:** Across all four levels, throughput drifted monotonically from Round 1 (~`780–791` tx/s) to Round 5 (~`648–675` tx/s) under sustained VM load; execution-order rotation across `5` rounds balanced that shared drift evenly across isolation levels.
 - **DB-Successful Reads vs. Accepted Confirmed Reads (`bench.js` / `report.js` / `summary.js`):** Benchmark reporting now separates **DB-successful reads** (`dbSuccessfulReads`: non-error SQL row responses returned by MySQL — `76,808` `RU`, `76,837` `RC`, `76,547` `RR`, `76,620` `SER`) from **accepted confirmed-consistent benchmark reads** (`acceptedConfirmedReads`: `74,381` `RU`, `76,789` `RC`, `76,498` `RR`, `75,504` `SER`) counted in `confirmedConsistentTps` after excluding `uncommittedOrPreCommitReads` (`2,427` `RU`, `48` `RC`, `49` `RR`, `1,116` `SER`), `staleReads`, `staleBehindFailedReplicationReads`, `failedOrAbortedWriteReads`, and `unknownValueReads`.
-- **Strengthened `scripts/concurrency/summary.js` & `report.js` Gates:** `summary.js` combines Cases 1, 2, and 3 correctness gates in `selectIsolationLevel(...)`, enforces **`assessCrossNodeCoverage`** across all `3` concurrency cases × `4` isolation levels (`>= 3` valid cross-node repetitions per cell, `>= 36` minimum, `0` invalid cross-node runs; CCS Cloud has `236` valid cross-node records), parses actual `FR-1..FR-4` log/JSON pass checks inside **`assessRecoveryReadiness(target)`** rather than filename presence alone (currently **`Recovery gate (cloud): BLOCKED`** with `FR-1: 0/3, FR-2: 0/3, FR-3: 0/3, FR-4: 0/3`), and verifies negative gate behavior in `tests/concurrency.report.test.js` (`206/206` passing).
+- **Strengthened `scripts/concurrency/summary.js` & `report.js` Gates:** `summary.js` combines Cases 1, 2, and 3 correctness gates in `selectIsolationLevel(...)`, enforces **`assessCrossNodeCoverage`** across all `3` concurrency cases × `4` isolation levels (`>= 3` valid cross-node repetitions per cell, `>= 36` minimum, `0` invalid cross-node runs; CCS Cloud has `236` valid cross-node records), parses real `FR-1..FR-4` JSON + text records inside **`assessRecoveryReadiness(target)`** with JSON/text deduplication by unique `runId`, strict `target === 'cloud'` and `deployedAppCommit` checks, 6-field `duringPendingOutbox` validation, nested `interruptionTrace` and settled `afterAllLogs` checks, cleanup verification, `even+odd` FR-3/FR-4 symmetry, and clean isolation of historical `initial_attempt_*` diagnostic archives — yielding **`Recovery gate (cloud): PASS`** (`FR-1: 3/3`, `FR-2: 3/3`, `FR-3: 4/3`, `FR-4: 4/3`, `32` reconciled missed writes, `3` interrupted proofs, `0` active unresolved/failed records) — and verifies negative readiness gates in `tests/concurrency.report.test.js` (`211/211` unit passing).
 
 ---
 
@@ -93,7 +93,7 @@ All numbers below come directly from [issue24_audit.json](issue24_audit.json) pa
    - **Application-level global locking (`GET_LOCK` `rr:*` on `central` + home fragment):** Sole source of cross-site write serialization (`160/160` coordinated Case 3 serialized vs `48/48` cross-copy lost updates in uncoordinated baseline).
    - **Source transaction commit (`runLocalTx`):** Makes mutations durable locally on `writeNode` before cross-node propagation begins.
    - **Post-commit synchronous propagation (`Role C`):** Runs under the held `rr:*` locks after local commit and before returning HTTP `200`/`201` (not atomic across both databases).
-   - **Temporary replica lag & recovery (`Role D`):** Reads hitting the peer copy between source commit and target propagation (`1,925` `replicaLagReads` under `RC`) observe prior committed state briefly (`X-Read-Freshness` / transactional outbox staging); unreachable-peer or diverged writes persist in `RecoveryLog` for catch-up replay. **Note:** Recovery under `READ COMMITTED` is locally verified (`7` Docker records) and cloud-smoke tested (`#19`), awaiting full 12-record cloud confirmation under `#23`.
+   - **Temporary replica lag & recovery (`Role D`):** Reads hitting the peer copy between source commit and target propagation (`1,925` `replicaLagReads` under `RC`) observe prior committed state briefly (`X-Read-Freshness` / transactional outbox staging); unreachable-peer or diverged writes persist in `RecoveryLog` for catch-up replay and are now verified end-to-end on CCS Cloud under Issue `#23` (`14/14` passing records, `32/32` reconciled missed writes, `3/3` interrupted-recovery proofs across `READ COMMITTED`).
 
 ---
 
@@ -107,30 +107,31 @@ No configuration change or VM restart was needed because all three deployed CCS 
   - **Live InnoDB Behavioral Proof (`withTransactionOnManager` at `READ COMMITTED`):** On all three VMs (`central`, `odd`, `even`), reading `rider=100` then committing a sibling update (`201`, `202`, `203`) yielded immediate updated reads inside the same transaction (`nonRepeatableReadObserved = true`), directly confirming per-transaction `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` enforcement on MySQL `8.0.46`.
 - **Live Deployed-App Smoke (`cloud_targeted_smoke.json` / [cloud_targeted_smoke_raw.txt](cloud_targeted_smoke_raw.txt)):**
   - Verified `meta.isolationLevel === "READ COMMITTED"` on `POST`, `PATCH` (`central->odd` & `odd->central`), concurrent `PATCH` (`central` vs `even` converged identically to `601`), `DELETE` (`404` on all 3 apps), and transparent `GET` (`X-Read-Source: central`, `X-Read-Freshness: current`) across `:3001`, `:3002`, `:3003`.
-- **Final Integrity & Regression Verification:**
-  - `npm run verify:cloud -- --allow-remote --check-migrations` ([cloud_final_verify_nodes.txt](cloud_final_verify_nodes.txt)): `ALL_THREE_NODES_VERIFIED`, `central` = `20,000`, `odd` = `10,000`, `even` = `10,000`, `0` overlaps, `20,000/20,000` byte-exact, `OrderIdAllocator=PRESENT(nextId=21381)`, `RecoveryLog` = `0` entries on all 3 VMs.
-  - `npm test` ([local_unit_regression.txt](local_unit_regression.txt)): **`206/206` passing**; `npm run test:integration` ([local_integration_regression.txt](local_integration_regression.txt)): **`25/25` passing**.
+- **Final Integrity & Regression Verification (Post-`#23` Merge):**
+  - `npm run verify:cloud -- --allow-remote --check-migrations` ([cloud_final_verify_nodes.txt](cloud_final_verify_nodes.txt)): `ALL_THREE_NODES_VERIFIED`, `REQUIRED_MIGRATIONS_PRESENT`, `central` = `20,000`, `odd` = `10,000`, `even` = `10,000`, `0` overlaps, `20,000/20,000` byte-exact, `OrderIdAllocator=PRESENT(nextId=21457)`.
+  - Read-only CCS Cloud postcheck + live `/health` + `/api/orders/1` freshness probes ([cloud_final_postcheck.json](cloud_final_postcheck.json)): **`17/17` checks PASS** (`odd`/`even` wrong-parity `0`, CRC32 five-field parity checksums exact at `2036143353` odd and `2896506645` even, `0` `MCO2-TEST-%` leftovers, `nextId=21457 > maxId=20000`, `0` `RecoveryLog` rows across all 3 VMs, `mysql` + `roadrunner` active @ `b1ad49b`, `TX_ISOLATION_LEVEL=READ COMMITTED`, all 3 `/health` endpoints `healthy`, `GET /api/orders/1` `200 OK` with `X-Read-Source` & `X-Read-Freshness`).
+  - `npm test` ([local_unit_regression.txt](local_unit_regression.txt)): **`211/211` passing**; `npm run test:integration` ([local_integration_regression.txt](local_integration_regression.txt)): **`25/25` passing**; `npm run test:concurrency:summary -- --target cloud` ([summary_cloud.md](../../concurrency/summary_cloud.md)): **`Readiness verdict (cloud): PASS`**.
 
 ---
 
-## 7. Final Technical Readiness Gate (`PASS / FAIL / BLOCKED`)
+## 7. Final Technical Readiness Gate (`PASS`)
 
 | Required Behavior (`#12–#24`) | Verdict | Basis / Evidence |
 |---|---|---|
-| Three separate accessible cloud VMs & live apps at agreed commit (`b1ad49b`) | **PASS** | `server0` (`:3001`), `server1` (`:3002`), `server2` (`:3003`) `active`/`enabled`, `/health` `200`, `b1ad49b` |
-| Correct 5-col schema, canonical placement, `20,000/10,000/10,000` exact reconstruction | **PASS** | `cloud_final_verify_nodes.txt` + `case3_cloud_postcheck.json` (`20,000/20,000` identical, CRC32 parity exact) |
-| Zero misplaced records, zero leftover fixtures, monotonic `OrderIdAllocator`, required migrations present | **PASS** | `OrderIdAllocator nextId=21381 > maxId=20000`, `0` wrong-parity rows, `0` `MCO2-TEST-%` leftovers |
+| Three separate accessible cloud VMs & live apps at agreed commit (`b1ad49b`) | **PASS** | `server0` (`:3001`), `server1` (`:3002`), `server2` (`:3003`) `active`/`enabled`, `/health` `200`, `b1ad49b` ([cloud_final_postcheck.json](cloud_final_postcheck.json)) |
+| Correct 5-col schema, canonical placement, `20,000/10,000/10,000` exact reconstruction | **PASS** | `cloud_final_verify_nodes.txt` + `cloud_final_postcheck.json` (`20,000/20,000` identical, CRC32 parity exact) |
+| Zero misplaced records, zero leftover fixtures, monotonic `OrderIdAllocator`, required migrations present | **PASS** | `OrderIdAllocator nextId=21457 > maxId=20000`, `0` wrong-parity rows, `0` `MCO2-TEST-%` leftovers |
 | Concurrency matrix (`≥ 36` valid cross-node records across Cases 1–3 × 4 levels) & isolation selection (`READ COMMITTED`) | **PASS** | `236` primary cross-node SQL + `32` Case 3 retest + `68` HTTP + `20` 30s benchmarks (`summary_cloud.md`, `issue24_audit.json`) |
 | No silent lost committed writes, false success responses, or wrong placement under healthy operation (`READ COMMITTED`) | **PASS** | Cases 2 & 3 SQL/HTTP + `cloud_targeted_smoke.json` (`160/160` SQL + `24/24` HTTP serialized, `0` lost updates) |
-| Unit & multi-node integration regressions passing | **PASS** | `206/206` unit + `25/25` local Docker MySQL integration tests passing after final code edit (including negative gate tests) |
-| **Zero unresolved missed writes & verified 4-case cloud recovery (`FR-1`..`FR-4`, Issue `#23`)** | **BLOCKED** | Currently `0` unsettled `RecoveryLog` entries, **but Issue `#23` (`FR-1..FR-4` × 3 = `12` min cloud recovery records) is `OPEN` and unexecuted** |
-| **Overall Issue #24 Final Sign-Off & Production Readiness Closure** | **BLOCKED** | Pending Issue `#23` cloud recovery completion & independent review, then Issue `#24` final review & merge |
+| Unit & multi-node integration regressions passing | **PASS** | `211/211` unit + `25/25` local Docker MySQL integration tests passing after final code edit (including negative gate tests) |
+| Zero unresolved missed writes & verified 4-case cloud recovery (`FR-1`..`FR-4`, Issue `#23`) | **PASS** | Issue `#23` closed (`dc502fb`); `14/14` unique cloud records (`FR-1: 3/3`, `FR-2: 3/3`, `FR-3: 4/3 [even+odd]`, `FR-4: 4/3 [even+odd]`), `32/32` reconciled missed writes, `3/3` interrupted proofs, `0` active unresolved/failed rows (`RecoveryLog` currently empty on all 3 VMs) |
+| **Overall Issue #24 Technical Readiness Gate (`R01–R05`, `R09–R11`)** | **PASS** | All technical acceptance criteria complete & verified; kept `OPEN` only for human acceptance & PR `#52` merge |
 
 ---
 
-## 8. Remaining Blockers & Handoff
+## 8. Review Gate & Handoff
 
-- **Immediate Blocker Before Closing `#24`:** Execute and verify all four CCS Cloud recovery cases (`FR-1`, `FR-2`, `FR-3`, `FR-4` × `3` repetitions = `12` records, plus overlapping outage writes, rollback/abort, and recovery interruption) under **Issue `#23`** against the `b1ad49b` (`READ COMMITTED`) deployment, then re-run `npm run test:concurrency:summary -- --target cloud` and postcheck to promote the readiness gate from `BLOCKED` to `PASS`.
+- **Human Acceptance Gate Before Closing `#24`:** Technical validation is **complete (`PASS`)** with `READ COMMITTED` already live on `b1ad49b`. Keep **Issue `#24`** and **PR `#52`** **`OPEN`** until Maxy (`@mbchavez27`) accepts the final `READ COMMITTED` isolation selection and teammate review approves/merges PR `#52`.
 - **Handoff Notes (`#25` Report / `#26` Tests / `#27` Presentation):**
   - Use [summary_cloud.md](../../concurrency/summary_cloud.md) and Section 4 above for the 4-level comparison (`714.46 ± 51.42`, `728.42 ± 48.65`, `727.74 ± 55.65`, `719.70 ± 51.32` confirmed tx/s) while keeping the non-equivalence caveat and architectural attribution (global locking + post-commit synchronous propagation) intact.
-  - Keep Issue `#24` **OPEN** until `#23` closes cleanly, Maxy (`@mbchavez27`) approves the final selection, and teammate review merges this PR.
+  - Use [ISSUE23_CLOUD_RECOVERY_REPORT.md](../issue23/ISSUE23_CLOUD_RECOVERY_REPORT.md) and `validation/cloud/issue23/recovery_cloud_records.json` for the `14/14` cloud recovery & `32/32` reconciliation metrics.

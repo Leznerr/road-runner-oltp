@@ -1,6 +1,6 @@
 # Road Runner — Replication & Transparent Access Design (Role C)
 
-> **Status:** Implemented, unit-tested (`180/180`), integration-tested (`25/25`) against the local Docker nodes, and locally validated at `main` @ `5347fec` (Cases 1–3 with Role C active replication & Role D recovery, plus Issue #17 outage/freshness/divergence checks). **Cloud deployment (`#19`) and graded runs on CCS Cloud (`#20–#24`) remain pending** (§10).
+> **Status:** Implemented, unit-tested, integration-tested (`25/25`), deployed on all three CCS Cloud VMs (`b1ad49b`), and cloud-validated across Case 3 (`#22`: `120` original SQL + `72` controls + `40` 5-field retests + `24` live cross-app HTTP runs), recovery (`#23`), and final `READ COMMITTED` readiness (`#24` / [`summary_cloud.md`](../validation/concurrency/summary_cloud.md)). Local development runs (`case3_local.*`) remain preserved below.
 > **Owner:** Role C (Data Sync + Access).
 > **Reviewers:** Role A (Servers + Basic App), Role B (Transactions + Concurrency), Role D (Failure + Recovery).
 > **Feeds:** Report §3 (shared with B), together with [CONCURRENCY_DESIGN.md](CONCURRENCY_DESIGN.md).
@@ -393,7 +393,7 @@ Local isolation cannot see the other site. Correctness across copies comes from 
 | Access to all records from any node | §5, `src/access/index.js`, the HTTP test for 503 when every copy is down, and the transparent-search integration test. |
 | 12 write/write tests | `case3_local.md`: 5 placements × 4 levels × 5 trials (updates and deletes), plus the control group (§6.4–6.5); per-trial records in `case3_local_records.{md,csv}`. |
 | Matching central/fragment records | "Copies correct" 100/100 in Case 3 (both copies hold the expected final state); row-for-row comparisons in the integration tests; `npm run verify:nodes` reports `ALL_THREE_NODES_VERIFIED` afterwards. |
-| Still required for full marks | The same runs on the **deployed CCS Cloud system**, and a student-written report §3. |
+| CCS Cloud verification | Graded CCS Cloud Case 3 completed (`case3_cloud.md`: `120/120` pass + `72` controls; `case3_cloud_retest.md`: `40/40` 5-field pass; `case3_cloud_http*.md`: `24/24` live multi-app HTTP pass), post-run `20,000/10,000/10,000` parity verified (`ALL_THREE_NODES_VERIFIED`), and consolidated into `summary_cloud.md`. |
 
 ---
 
@@ -433,7 +433,7 @@ Files that stay unchanged: `sql/01_schema.sql`, `datasets/*`, and the recovery i
 
 ## 10. Limitations
 
-- **Cloud evidence is pending.** All numbers above are from three Docker nodes on one laptop. The rubric requires the runs on the three CCS Cloud VMs. Network latency between VMs adds to every lock wait and propagation, so the absolute times will grow.
+- **Cross-VM network latency & in-flight propagation window (observed on CCS Cloud):** Over remote CCS Cloud TLS links (`server0 ↔ server1 ↔ server2`), lock acquisition and Role C post-commit propagation span real network RTTs (unlike loopback Docker runs). Under the `30 s` `READ COMMITTED` cloud benchmark (`8 workers`, `case2_cloud.json`), `1,925` reads hit the peer replica inside the brief post-commit propagation lag window before replication completed (`replicaLagReads`), confirming why `confirmedConsistentTps` distinguishes committed visibility from pre-signal (`48`) or lag observations while durable `in_flight` outbox staging ensures `X-Read-Freshness` never falsely reports `current`.
 - **No atomic commitment.** A source commit followed by a failed propagation leaves the copies different until recovery (D) replays the change. 2PC would avoid that window, but a down participant would then block writes, and the project favours availability.
 - **The replication log is in memory.** The Replication page shows the last 200 propagations of one app instance, and the log resets on restart. Durable missed-write tracking is Role D's responsibility.
 - **Node 1 is a single point of coordination.** Without it there is no global lock, so writes return `503` (CONCURRENCY_DESIGN §8 Q2). Reads keep working from the fragments.

@@ -1,0 +1,278 @@
+{
+  "checkedAt": "2026-12-06T15:29:28.108Z",
+  "deployedCommit": "b1ad49ba1ef29d60a3c9099272024ea932adb8df",
+  "txIsolationConfigured": "READ COMMITTED",
+  "mysqlDefaultSessionIsolation": {
+    "central": "REPEATABLE-READ",
+    "odd": "REPEATABLE-READ",
+    "even": "REPEATABLE-READ"
+  },
+  "counts": {
+    "central": 20000,
+    "odd": 10000,
+    "even": 10000
+  },
+  "leftovers": {
+    "central": 0,
+    "odd": 0,
+    "even": 0
+  },
+  "central": {
+    "odd": {
+      "count": 10000,
+      "checksum": "2036143353"
+    },
+    "even": {
+      "count": 10000,
+      "checksum": "2896506645"
+    }
+  },
+  "fragments": {
+    "odd": {
+      "count": 10000,
+      "checksum": "2036143353",
+      "wrongParity": 0
+    },
+    "even": {
+      "count": 10000,
+      "checksum": "2896506645",
+      "wrongParity": 0
+    }
+  },
+  "allocator": {
+    "maxId": 20000,
+    "nextId": 21457
+  },
+  "recoveryRows": {
+    "central": {
+      "total": 0,
+      "unsettled": 0
+    },
+    "odd": {
+      "total": 0,
+      "unsettled": 0
+    },
+    "even": {
+      "total": 0,
+      "unsettled": 0
+    }
+  },
+  "recoveryStatus": {
+    "servedBy": "central",
+    "logs": [
+      {
+        "logNode": "central",
+        "reachable": true,
+        "counts": []
+      },
+      {
+        "logNode": "odd",
+        "reachable": true,
+        "counts": []
+      },
+      {
+        "logNode": "even",
+        "reachable": true,
+        "counts": []
+      }
+    ]
+  },
+  "catchUpStatus": {
+    "catchingUp": [],
+    "unverified": []
+  },
+  "checks": [
+    {
+      "name": "odd fragment holds only odd ids",
+      "pass": true
+    },
+    {
+      "name": "even fragment holds only even ids",
+      "pass": true
+    },
+    {
+      "name": "central odd rows = odd fragment rows (all five fields)",
+      "pass": true
+    },
+    {
+      "name": "central even rows = even fragment rows (all five fields)",
+      "pass": true
+    },
+    {
+      "name": "no test fixtures left",
+      "pass": true
+    },
+    {
+      "name": "OrderIdAllocator ahead of every id",
+      "pass": true
+    },
+    {
+      "name": "RecoveryLog settled on all nodes",
+      "pass": true
+    },
+    {
+      "name": "TX_ISOLATION_LEVEL=READ COMMITTED configured",
+      "pass": true
+    },
+    {
+      "name": "central app healthy",
+      "pass": true
+    },
+    {
+      "name": "odd app healthy",
+      "pass": true
+    },
+    {
+      "name": "even app healthy",
+      "pass": true
+    },
+    {
+      "name": "central VM service active, HEAD b1ad49b, TX_ISOLATION_LEVEL=READ COMMITTED",
+      "pass": true
+    },
+    {
+      "name": "odd VM service active, HEAD b1ad49b, TX_ISOLATION_LEVEL=READ COMMITTED",
+      "pass": true
+    },
+    {
+      "name": "even VM service active, HEAD b1ad49b, TX_ISOLATION_LEVEL=READ COMMITTED",
+      "pass": true
+    },
+    {
+      "name": "central GET /api/orders/1 healthy (central/current)",
+      "pass": true
+    },
+    {
+      "name": "odd GET /api/orders/1 healthy (central/current)",
+      "pass": true
+    },
+    {
+      "name": "even GET /api/orders/1 healthy (central/current)",
+      "pass": true
+    }
+  ],
+  "pass": true,
+  "appHealth": [
+    {
+      "status": "healthy",
+      "application": {
+        "status": "reachable",
+        "nodeId": "central"
+      },
+      "checkedAt": "2026-12-06T15:29:28.163Z",
+      "durationMs": 1,
+      "nodes": [
+        {
+          "id": "central",
+          "status": "reachable",
+          "durationMs": 0
+        },
+        {
+          "id": "odd",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "even",
+          "status": "reachable",
+          "durationMs": 1
+        }
+      ]
+    },
+    {
+      "status": "healthy",
+      "application": {
+        "status": "reachable",
+        "nodeId": "odd"
+      },
+      "checkedAt": "2026-12-06T15:29:28.212Z",
+      "durationMs": 1,
+      "nodes": [
+        {
+          "id": "central",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "odd",
+          "status": "reachable",
+          "durationMs": 0
+        },
+        {
+          "id": "even",
+          "status": "reachable",
+          "durationMs": 1
+        }
+      ]
+    },
+    {
+      "status": "healthy",
+      "application": {
+        "status": "reachable",
+        "nodeId": "even"
+      },
+      "checkedAt": "2026-12-06T15:29:28.263Z",
+      "durationMs": 1,
+      "nodes": [
+        {
+          "id": "central",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "odd",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "even",
+          "status": "reachable",
+          "durationMs": 0
+        }
+      ]
+    }
+  ],
+  "vmRuntimeConfig": [
+    {
+      "node": "central",
+      "gitHead": "b1ad49ba1ef29d60a3c9099272024ea932adb8df",
+      "mysqlActive": true,
+      "roadrunnerActive": true,
+      "txIsolationEnv": "READ COMMITTED"
+    },
+    {
+      "node": "odd",
+      "gitHead": "b1ad49ba1ef29d60a3c9099272024ea932adb8df",
+      "mysqlActive": true,
+      "roadrunnerActive": true,
+      "txIsolationEnv": "READ COMMITTED"
+    },
+    {
+      "node": "even",
+      "gitHead": "b1ad49ba1ef29d60a3c9099272024ea932adb8df",
+      "mysqlActive": true,
+      "roadrunnerActive": true,
+      "txIsolationEnv": "READ COMMITTED"
+    }
+  ],
+  "readProbes": [
+    {
+      "node": "central",
+      "status": "HTTP/1.1 200 OK",
+      "readSource": "central",
+      "readFreshness": "current"
+    },
+    {
+      "node": "odd",
+      "status": "HTTP/1.1 200 OK",
+      "readSource": "central",
+      "readFreshness": "current"
+    },
+    {
+      "node": "even",
+      "status": "HTTP/1.1 200 OK",
+      "readSource": "central",
+      "readFreshness": "current"
+    }
+  ]
+}

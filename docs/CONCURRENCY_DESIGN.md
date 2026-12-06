@@ -1,6 +1,6 @@
 # Road Runner — Transactions & Concurrency Control Design (Role B)
 
-> **Status:** Implemented, unit- and integration-tested, and locally validated on `main` @ `5347fec` (with Role C active replication and Role D transactional outbox/recovery wired). Graded CCS Cloud runs remain pending (`#19–#24`).
+> **Status:** Implemented, unit-tested (`208+` unit tests), integration-tested (`25/25`), deployed on all three CCS Cloud VMs (`b1ad49b`), and validated end-to-end across Cases 1–3 (`#20–#22`), `FR-1..FR-4` cloud recovery (`#23`), and final `READ COMMITTED` readiness (`#24` / `summary_cloud.md`). Preserved local Docker baselines (`5347fec`) remain documented below for reproducibility alongside cloud results.
 > **Owner:** Role B (Transactions + Concurrency).
 > **Reviewers:** Role A (Servers + Basic App), Role C (Data Sync + Access), Role D (Failure + Recovery).
 > **Feeds:** Report §3 (shared with C).
@@ -301,11 +301,12 @@ flowchart TD
 4. **Detection time.** A dead Node 1 host is detected when its connection attempt fails. On the cloud, keep `DB_CONNECT_TIMEOUT_MS` below `LOCK_TIMEOUT_S`, so a write can still switch to degraded mode within its lock budget.
 5. **Cost.** Normal-mode updates and deletes take one extra `GET_LOCK` round trip on the fragment, and one indexed `RecoveryLog` read per copy. Re-measure the throughput benchmark (§6.5) on the cloud.
 
-**Evidence:**
+**Cloud & Local Recovery Evidence:**
 - `tests/transactions.unit.test.js` ("central outage", "lock loss", "queue behind", "catch-up routing")
-- `tests/recovery.unit.test.js` (`hasPendingFor`, reason)
-- `tests/db.integration.test.js` ("integration (central outage)", "integration (lock loss)": live, with real `KILL` of lock sessions)
-- `validation/recovery/fr1_fr2_local_run{1,2,3}.txt`: real `docker compose stop node1-central`, three runs, `npm run test:recovery:central`
+- `tests/recovery.unit.test.js` (`hasPendingFor`, transactional `in_flight` staging, fail-closed cleanup hardening)
+- `tests/db.integration.test.js` and `tests/replication.integration.test.js` (live `KILL` of lock sessions, `in_flight` outbox durability, partial conflict retention)
+- Local development baselines: `validation/recovery/fr1_fr2_local_run{1,2,3}.txt` (`npm run test:recovery:central`) and `validation/recovery/fr3_fr4_local_run{1,2,3}.txt` (`npm run test:recovery:fragment`)
+- Graded CCS Cloud recovery records (`#23` closed): `14/14` passing records (`FR-1: 3/3`, `FR-2: 3/3`, `FR-3: 4/3 [odd+even]`, `FR-4: 4/3 [odd+even]`, `32/32` missed writes reconciled, `3/3` `LOCK_TIMEOUT` interruption/resumption proofs) in `validation/recovery/fr*_cloud_run*.txt` and `validation/cloud/issue23/ISSUE23_CLOUD_RECOVERY_REPORT.md`.
 
 ---
 
@@ -372,9 +373,8 @@ replicationManager.replicateMutation({
 
 ### 5.1 Configuration
 
-- Add an optional `TX_ISOLATION_LEVEL` to `.env.app`, validated by `normalizeIsolationLevel`.
-- It is used by B's write transactions and by A's read transactions.
-- The proposed default is `READ COMMITTED` until the test results are in.
+- `TX_ISOLATION_LEVEL` in `.env.app` / systemd environment (`READ COMMITTED` active on all three CCS Cloud VMs at `b1ad49b`), validated by `normalizeIsolationLevel`.
+- Used identically by Role B write transactions and Role A/C read transactions.
 
 ### 5.2 Expected behavior in Case 2 (one writer, concurrent readers)
 
@@ -399,9 +399,24 @@ Among the consistent levels, pick the one with the **highest mean committed tran
 
 If other consistent levels are within one combined standard deviation of that best mean, they are **statistically tied** with it. Among tied levels, choose the one that **blocks the least**: the mean per run of reader blocked time plus replication held back. Throughput alone hides this cost. In Case 2, SERIALIZABLE readers wait for the writer, and their shared locks delay replication. Any remaining tie goes to the higher mean throughput.
 
-Locally, READ COMMITTED (1,896 ± 40 tx/s), REPEATABLE READ (1,852 ± 37) and SERIALIZABLE (1,838 ± 31) are tied. Their blocking per run is 0, 0 and 1,112 ms, so **READ COMMITTED** is selected. This matches the configured default. The final choice and its justification go into report §3, using the measured data from all three cases.
+On local Compose development runs (`summary_local.md`), `READ COMMITTED` (`1,896 ± 40` tx/s), `REPEATABLE READ` (`1,852 ± 37`), and `SERIALIZABLE` (`1,838 ± 31`) had blocking `0`, `0`, and `1,112 ms`, preliminarily pointing to `READ COMMITTED`.
 
-The rule is implemented in `selectIsolationLevel` (`scripts/concurrency/report.js`) and unit-tested in `tests/concurrency.report.test.js`.
+**Final Graded CCS Cloud Selection ([`summary_cloud.md`](../validation/concurrency/summary_cloud.md), [`ISSUE24_ISOLATION_AND_READINESS_REPORT.md`](../validation/cloud/issue24/ISSUE24_ISOLATION_AND_READINESS_REPORT.md)):**
+
+Across `236` primary cross-node SQL trials (`Cases 1–3`), `32` cross-node 5-field Case 3 retests, `68` live HTTP trials, `20` rotated `30 s` benchmarks (`8 workers × 20 fixtures`, `437,673` ops), and `14` verified cloud recovery records:
+
+| Level | Cases 1–3 Consistency Gate | Confirmed tx/s (`mean ± sd`) | Accepted / DB-OK Reads (Excl.) | Blocking / Run | Outcome |
+|---|---|---:|---:|---:|---|
+| `READ UNCOMMITTED` | Fails (`10/10` same-copy dirty reads) | `714.5 ± 51.4` | `74,381 / 76,808 (2,427)` | `0 ms` | Rejected (inconsistent) |
+| **`READ COMMITTED`** | **Pass** (`0` dirty reads; `10/10` NRR) | **`728.4 ± 48.7`** | **`76,789 / 76,837 (48)`** | **`0 ms`** | **Selected** |
+| `REPEATABLE READ` | Pass (`40` intra-tx older-replica reads) | `727.7 ± 55.7` | `76,498 / 76,547 (49)` | `0 ms` | Tied within 1 SD (`< RC` mean, stale snapshot pinning) |
+| `SERIALIZABLE` | Pass (`10/10` writer-copy reader blocks) | `719.7 ± 51.3` | `75,504 / 76,620 (1,116)` | `1,107 ms` | Highest blocking (`1,007 ms` max repl holdback) |
+
+**Selection rationale & caveats:**
+- **`READ COMMITTED`** is retained across all three CCS Cloud VMs (`TX_ISOLATION_LEVEL=READ COMMITTED`): it prevents dirty reads, avoids intra-transaction snapshot pinning across single-statement REST calls (`40` older-replica reads under `REPEATABLE READ`), avoids shared-lock blocking against concurrent writers/replication (`1,107 ms` mean blocking and `1,116` excluded pre-commit reads under `SERIALIZABLE`), and has full cloud recovery compatibility (`14/14` passing `FR-1..FR-4` records).
+- **Non-equivalence caveat:** One-standard-deviation overlap (`728.4 ± 48.7` vs `727.7 ± 55.7` tx/s) is only a tie-breaking heuristic under this 8-worker workload, not a formal statistical equivalence proof or universal dominance claim; cross-site write serialization is provided by global `GET_LOCK` (`rr:*`) plus post-commit Role C propagation rather than InnoDB isolation alone.
+
+The rule is implemented in `selectIsolationLevel` (`scripts/concurrency/report.js`), combined with cross-node coverage (`assessCrossNodeCoverage`) and cloud recovery verification (`assessRecoveryReadiness`) in `scripts/concurrency/summary.js`, and unit-tested in `tests/concurrency.report.test.js`.
 
 ---
 
@@ -450,8 +465,7 @@ Promise barriers enforce this exact interleaving, so a rerun produces the same s
 - **Case definitions:** Case 1 (A) and Case 3 (C) ship with default placements in `cases.js`, and A and C can adjust them.
 - **Output:** `validation/concurrency/case<N>_<target>.{json,md}`. All cases use identical columns, so the 36-run comparison table is a simple merge.
 - **Replication during runs:**
-  - Until Role C's module leaves `provisional`, the harness uses a **test stand-in replicator** (`scripts/concurrency/replicator.js`). The stand-in idempotently upserts or deletes the other copy, so that reads across copies behave realistically.
-  - The stand-in is never wired into the app. Once C's module is live, the harness uses it automatically, and each report states which one ran.
+  - All local Compose (`5347fec+`) and CCS Cloud runs (`#20–#22`) use Role C's active `src/replication` module directly (confirmed in every report's "Replication during this run: **Role C replication module**" header). The minimal stand-in (`scripts/concurrency/replicator.js`) remains only as an offline test utility fallback.
 - **Benchmark flags:** `--bench [--duration <s>] [--workers <n>] [--hot-rows <n>]`. The defaults are 8 workers and 20 orders. `--hot-rows 1` makes every worker contend for one order.
 - **Local Case 2 results:** [`validation/concurrency/case2_local.md`](../validation/concurrency/case2_local.md). These are development runs only; the graded runs are repeated on CCS Cloud.
 
@@ -511,7 +525,7 @@ Setup: READ COMMITTED, `DB_POOL_LIMIT=10`, 10 s per cell, 70/30 read/write. Each
 | Global concurrency control: algorithm | §3 (strict 2PL with Node 1 as lock manager, write-node rules, global ID and `orderNumber` uniqueness, retry and failure semantics), §4 (contracts with C and D), `src/transactions/index.js`, and 24 coordinator unit tests. Measured: Case 3 shows no lost update and matching copies at every level, and the connection-pressure fix is in §6.5. |
 | Global concurrency control: simulation, "each of the 3 cases" | Case 1 in `case1_local.md`, Case 2 in `case2_local.md`, Case 3 plus the control group in `case3_local.md`, and the combined `summary_local.md`. Method: deterministic schedules (§6.2), 3 placements × 4 levels × 5 trials, and the statistical selection rule (§5.3). |
 | Sound testing of isolation levels | Case 2 shows the textbook anomaly at each level (dirty read under RU, non-repeatable read under RC, stable snapshot under RR, blocking under SER). The Case 3 control group shows lost updates under RU/RC/RR, a deadlock abort under SER, and failure of every level across copies. |
-| Still required for full marks | The same runs on the **deployed CCS Cloud system** (`#19–#24`; Role C's real replication is integrated and already used in local `5347fec` runs). |
+| CCS Cloud evidence completed | All graded CCS Cloud experiments completed (`#19–#24` via `b1ad49b`): `case1_cloud.md` (`15/15`), `case2_cloud.md` (`120` SQL + `20` rotated `30 s` benchmarks), `case3_cloud.md` + `case3_cloud_retest.md` + `72` controls, `68` cross-app HTTP trials, `14/14` recovery records (`FR-1..FR-4`), and consolidated [`summary_cloud.md`](../validation/concurrency/summary_cloud.md). |
 
 ---
 

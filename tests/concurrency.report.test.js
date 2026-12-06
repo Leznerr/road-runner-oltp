@@ -1770,12 +1770,14 @@ function writePassingCloudRecoveryFiles(recoveryDir, { runCount12 = 3, runCount3
     );
   }
   for (let i = 1; i <= runCount34; i += 1) {
+    const frag = i % 2 === 1 ? 'odd' : 'even';
     fs.writeFileSync(
       path.join(recoveryDir, `fr3_fr4_cloud_run${i}.txt`),
       [
         `# Recovery test FR-3 / FR-4 — Run ${i} (CCS Cloud)`,
+        `# Run ID: FR34-CLOUD-RUN${i} | Deployed app commit: b1ad49b | Fragment: ${frag}`,
         '# Result: PASS',
-        '{"targetNode":"even","status":"completed","applied":1,"failed":0,"remaining":0}',
+        `{"targetNode":"${frag}","status":"completed","applied":1,"failed":0,"remaining":0}`,
       ].join('\n')
     );
   }
@@ -1925,8 +1927,109 @@ test('negative readiness gates reject incomplete cross-node coverage, filename s
       buildSummary('cloud', { outDir: outDirBlocked, recoveryDir: recValid, cloudIssue23Dir: path.join(tmpDir, 'none') }),
       'utf8'
     );
-    assert.match(passMd, /Recovery gate \(cloud\):\*\* PASS \(12 verified cloud case records/);
+    assert.match(passMd, /Recovery gate \(cloud\):\*\* PASS \(12 unique cloud case records/);
     assert.match(passMd, /Readiness verdict \(cloud\):\*\* PASS/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('recovery readiness gate prevents JSON/text double counting, enforces runId uniqueness, schema invariants, and fragment symmetry', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+
+  // 1. Live repository Issue #23 + validation/recovery audit: exactly 14 unique case records (no 28x double count!)
+  const repoGate = assessRecoveryReadiness('cloud');
+  assert.equal(repoGate.complete, true);
+  assert.equal(repoGate.uniqueRuns, 7);
+  assert.equal(repoGate.totalCaseRecords, 14);
+  assert.deepEqual(repoGate.casePassCounts, { 'FR-1': 3, 'FR-2': 3, 'FR-3': 4, 'FR-4': 4 });
+  assert.equal(repoGate.totalReconciledMissedWrites, 32);
+  assert.equal(repoGate.interruptedRunsVerified, 3);
+  assert.deepEqual(repoGate.fr34FragmentsCovered, ['even', 'odd']);
+  assert.equal(repoGate.historicalFailures.length, 2);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-rec-dedup-'));
+  try {
+    const makeJsonRecord = (runId, cases, fragment = null, overrides = {}) => ({
+      runId,
+      cases,
+      ...(fragment ? { fragment } : {}),
+      target: 'cloud',
+      deployedAppCommit: 'b1ad49b',
+      passed: true,
+      checks: [{ name: 'verified', pass: true }],
+      extra: {
+        ...(fragment ? { fragment } : { ids: { oddId: 1, evenId: 2, delId: 3 } }),
+        duringPendingOutbox: [{ logNode: 'central', seq: 1, op: 'update', id: 1, sourceNode: 'central', targetNode: fragment || 'odd' }],
+        afterAllLogs: [{ logNode: 'central', seq: 1, op: 'update', id: 1, sourceNode: 'central', targetNode: fragment || 'odd', status: 'applied' }],
+        cleanup: { ok: true, cleaned: true },
+        ...(overrides.extra || {}),
+      },
+      ...overrides,
+    });
+
+    // 2. Same runId in BOTH .txt and .json must be deduplicated into 1 run (NOT 2/3 or 3/3)
+    const recDedup = path.join(tmpDir, 'rec-dedup');
+    const i23Dedup = path.join(tmpDir, 'i23-dedup');
+    writePassingCloudRecoveryFiles(recDedup, { runCount12: 1, runCount34: 0 });
+    fs.mkdirSync(i23Dedup, { recursive: true });
+    fs.writeFileSync(
+      path.join(i23Dedup, 'recovery_cloud_records.json'),
+      JSON.stringify({ target: 'cloud', deployedAppCommit: 'b1ad49b', records: [makeJsonRecord('FR12-CLOUD-RUN1', ['FR-1', 'FR-2'])] })
+    );
+    const dedupGate = assessRecoveryReadiness('cloud', { recoveryDir: recDedup, cloudIssue23Dir: i23Dedup });
+    assert.equal(dedupGate.complete, false);
+    assert.equal(dedupGate.uniqueRuns, 1);
+    assert.equal(dedupGate.casePassCounts['FR-1'], 1, 'equivalent text+JSON pair counted once');
+
+    // 3. Duplicate runId inside JSON fails validation
+    const i23Dup = path.join(tmpDir, 'i23-dup');
+    fs.mkdirSync(i23Dup, { recursive: true });
+    fs.writeFileSync(
+      path.join(i23Dup, 'recovery_cloud_records.json'),
+      JSON.stringify({
+        target: 'cloud',
+        deployedAppCommit: 'b1ad49b',
+        records: [
+          makeJsonRecord('FR12-CLOUD-RUN1', ['FR-1', 'FR-2']),
+          makeJsonRecord('FR12-CLOUD-RUN1', ['FR-1', 'FR-2']),
+          makeJsonRecord('FR12-CLOUD-RUN2', ['FR-1', 'FR-2']),
+        ],
+      })
+    );
+    const dupGate = assessRecoveryReadiness('cloud', { recoveryDir: path.join(tmpDir, 'none'), cloudIssue23Dir: i23Dup });
+    assert.equal(dupGate.complete, false);
+    assert.match(dupGate.detail, /duplicate runId/);
+
+    // 4. passed: false or unresolved afterAllLogs entry or missing fragment symmetry fails
+    const i23Bad = path.join(tmpDir, 'i23-bad');
+    fs.mkdirSync(i23Bad, { recursive: true });
+    fs.writeFileSync(
+      path.join(i23Bad, 'recovery_cloud_records.json'),
+      JSON.stringify({
+        target: 'cloud',
+        deployedAppCommit: 'b1ad49b',
+        records: [
+          makeJsonRecord('FR12-CLOUD-RUN1', ['FR-1', 'FR-2'], null, { passed: false }),
+          makeJsonRecord('FR34-CLOUD-RUN1', ['FR-3', 'FR-4'], 'odd', {
+            extra: {
+              fragment: 'odd',
+              duringPendingOutbox: [{ logNode: 'central', seq: 2, op: 'update', id: 2, sourceNode: 'central', targetNode: 'odd' }],
+              afterAllLogs: [{ logNode: 'central', seq: 2, op: 'update', id: 2, sourceNode: 'central', targetNode: 'odd', status: 'pending' }],
+              cleanup: { ok: true, cleaned: true },
+            },
+          }),
+          makeJsonRecord('FR34-CLOUD-RUN2', ['FR-3', 'FR-4'], 'odd'),
+          makeJsonRecord('FR34-CLOUD-RUN3', ['FR-3', 'FR-4'], 'odd'),
+        ],
+      })
+    );
+    const badGate = assessRecoveryReadiness('cloud', { recoveryDir: path.join(tmpDir, 'none'), cloudIssue23Dir: i23Bad });
+    assert.equal(badGate.complete, false);
+    assert.match(badGate.detail, /passed\/pass !== true/);
+    assert.match(badGate.detail, /unsettled extra\.afterAllLogs/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
