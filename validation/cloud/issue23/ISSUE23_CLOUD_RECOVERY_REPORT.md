@@ -2,9 +2,9 @@
 
 - **Issue:** `Leznerr/road-runner-oltp#23` (`MCO2-12 [DEV][P0] Run all four cloud recovery cases`)
 - **Owners / Coordination:** Jose Simbillo (`@GithubSim13`), Jomi (execution & evidence package targeting R04, R05, R10, R11)
-- **Evaluated Repository Commit Provenance:**
-  - **Deployed CCS Cloud Applications (`server0..2`):** `b1ad49b` (unchanged across all runs; `TX_ISOLATION_LEVEL=READ COMMITTED`, `LOCK_TIMEOUT_S=5`, `DB_CONNECT_TIMEOUT_MS=3000`, TLS peer `verify_identity`)
-  - **Recovery Test Harness:** `scripts/recovery/cloud-recovery.js`, `scripts/recovery/central-outage.js`, `scripts/recovery/fragment-outage.js`
+- **Evaluated Repository & Execution Commit Provenance:**
+  - **Deployed CCS Cloud Applications (`server0..2`):** `b1ad49ba1ef29d60a3c9099272024ea932adb8df` (`b1ad49b`, clean working tree on all three VMs; `TX_ISOLATION_LEVEL=READ COMMITTED`, `LOCK_TIMEOUT_S=5`, `DB_CONNECT_TIMEOUT_MS=3000`, TLS peer `verify_identity`).
+  - **Execution-Time Harness Provenance:** During the `2026-12-06T14:45Z–14:46Z` cloud outage experiments, the checked-out local repository `HEAD` was `c1e4c2b` (`origin/main`) running the newly authored uncommitted working-tree harness scripts (`scripts/recovery/cloud-recovery.js`, `scripts/recovery/central-outage.js`, `scripts/recovery/fragment-outage.js`). Consequently, `recovery_cloud_records.json` and `fr*_cloud_run*.txt` preserve `c1e4c2b` untouched as historical execution provenance. Those scripts and logs were subsequently committed on PR #53 (`350eb0b`), followed by cleanup hardening (`scripts/recovery/cleanup.js`), supplemental auditing (`scripts/recovery/audit-cloud-records.js`), and fresh read-only cloud verification without altering the original experiment records.
 - **Outage Method:** Real MySQL database service outages (`systemctl stop mysql` / `systemctl start mysql`) across all three CCS Cloud VMs (`server0` central, `server1` odd fragment, `server2` even fragment) while leaving `roadrunner.service` web applications running on all three nodes.
 - **Fixture Safety & Cleanup:** Exclusively temporary fixtures prefixed `MCO2-I23-`; all fixture rows and fixture `RecoveryLog` rows removed cleanly after each run (`OrderIdAllocator nextId = 21457 > maxId = 20000`).
 
@@ -58,8 +58,22 @@ All `3 + 4` paired runs were re-executed cleanly afterward and passed every chec
 
 ---
 
-## 5. Post-Recovery Integrity, Health & Regressions
+## 5. Supplemental Independent Audit (`7` Pairs, `32` Missed Writes, `3` Interruptions)
 
-- **`npm run verify:cloud -- --allow-remote --check-migrations`** ([cloud_post_verify.txt](cloud_post_verify.txt)): `ALL_THREE_NODES_VERIFIED` — `20,000` (`central`), `10,000` (`odd`), `10,000` (`even`), `0` overlapping IDs, `20,000/20,000` byte-exact reconstruction, `RecoveryLog=PRESENT`, `OrderIdAllocator=PRESENT(nextId=21457)`, `0` test leftovers.
-- **All 3 Deployed Cloud Apps & MySQL Services (`server0..2`):** `mysql = active`, `roadrunner = active`, `/health` returns `200` `"status":"healthy"` on `central`, `odd`, and `even`.
-- **Local Regressions:** `npm test` ([local_unit_regression.txt](local_unit_regression.txt)) `205/205` passing; `npm run test:integration` ([local_integration_regression.txt](local_integration_regression.txt)) `25/25` passing.
+Without modifying `recovery_cloud_records.json` or `validation/recovery/fr*_cloud_run*.txt`, [scripts/recovery/audit-cloud-records.js](../../../scripts/recovery/audit-cloud-records.js) independently audited every preserved outage/recovery pair ([supplemental_audit.json](supplemental_audit.json)):
+
+- **Reconstructed 5-Field Verification (`7 / 7` pairs, `14 / 14` case records):** Reconstructed expected `{id, orderNumber, userId, deliveryDate, deliveryRiderId}` states from `beforeOutage` baselines and test inputs (`501/502`, `601`, `insert` `{100, 2026-12-10, 10}`, `703/704`, and `null` deletions), matching `afterAllRows` across `central`, `odd`, and `even` with `null` on opposite fragments and deleted records.
+- **Six-Field Missed-Write Outbox Matching (`32 / 32` matched):** Every pending entry in `duringPendingOutbox` (`12` in FR-1/FR-2 + `20` in FR-3/FR-4) matched its exact settled `status = "applied"` record in `afterAllLogs` across `(logNode, seq, op, orderId, sourceNode, targetNode)`, with `0` remaining `pending`, `skipped_stale`, or failed entries.
+- **Interrupted Recovery Verification (`3 / 3` confirmed):** `FR12-CLOUD-RUN2`, `FR34-CLOUD-RUN2`, and `FR34-CLOUD-RUN3` each recorded `stopped_on_error` (`failed = 1`, `remaining >= 1`, `attempts = 1` persisted on `pending` rows) followed by clean resumption (`status = "completed"`, `failed = 0`, `remaining = 0`).
+- **Fail-Closed Cleanup Hardening (`PR #53` follow-up):** [scripts/recovery/cleanup.js](../../../scripts/recovery/cleanup.js), `central-outage.js`, `fragment-outage.js`, and `cloud-recovery.js` scope deletes strictly to the current run's verified `ids` + unique `runTag`, refuse deletion if any check failed, restoration failed, or unresolved `RecoveryLog` rows remain, preserve failed diagnostic snapshots before exiting, and are regression-tested in `tests/recovery.unit.test.js`.
+
+---
+
+## 6. Fresh Read-Only Cloud Verification, Integrity, Health & Regressions
+
+- **Fresh 3-VM Cluster & Service Snapshot ([fresh_cloud_verification.json](fresh_cloud_verification.json)):**
+  - All 3 CCS Cloud VMs (`central`, `odd`, `even`) verified clean at deployed commit `b1ad49ba1ef29d60a3c9099272024ea932adb8df` (`b1ad49b`), `mysql = active`, `roadrunner = active`.
+  - Live `/health` on `:3001`, `:3002`, `:3003`: `"status": "healthy"` (`central`, `odd`, `even` all `reachable`); `/api/recovery/status`: `0` pending/unresolved backlog.
+  - Direct DB query across all 3 nodes: `central = 20,000`, `odd = 10,000`, `even = 10,000`; `0` remaining Issue `#23` fixtures (`MCO2-I23-%`, `MCO2-FR12-%`, `MCO2-FR34-%`); `0` `RecoveryLog` unresolved rows (`pending`/`skipped_stale`/`failed`); `OrderIdAllocator nextId = 21457 > 20000`.
+- **`npm run verify:cloud -- --allow-remote --check-migrations`** ([cloud_post_verify.txt](cloud_post_verify.txt)): `ALL_THREE_NODES_VERIFIED` — `20,000 / 10,000 / 10,000`, `0` overlapping IDs, `20,000/20,000` byte-exact reconstruction, `REQUIRED_MIGRATIONS_PRESENT`.
+- **Local Regressions:** `npm test` ([local_unit_regression.txt](local_unit_regression.txt)) and `npm run test:integration` ([local_integration_regression.txt](local_integration_regression.txt)) passing after final edits (`git diff --check` clean).

@@ -1,0 +1,203 @@
+{
+  "capturedAt": "2026-12-06T15:01:57.775Z",
+  "vmServices": {
+    "central": {
+      "fullCommit": "b1ad49ba1ef29d60a3c9099272024ea932adb8df",
+      "shortCommit": "b1ad49b",
+      "cleanWorkingTree": true,
+      "mysql": "active",
+      "roadrunner": "active"
+    },
+    "odd": {
+      "fullCommit": "b1ad49ba1ef29d60a3c9099272024ea932adb8df",
+      "shortCommit": "b1ad49b",
+      "cleanWorkingTree": true,
+      "mysql": "active",
+      "roadrunner": "active"
+    },
+    "even": {
+      "fullCommit": "b1ad49ba1ef29d60a3c9099272024ea932adb8df",
+      "shortCommit": "b1ad49b",
+      "cleanWorkingTree": true,
+      "mysql": "active",
+      "roadrunner": "active"
+    }
+  },
+  "health": {
+    "central": {
+      "status": "healthy",
+      "application": {
+        "status": "reachable",
+        "nodeId": "central"
+      },
+      "checkedAt": "2026-12-06T15:01:56.557Z",
+      "durationMs": 1,
+      "nodes": [
+        {
+          "id": "central",
+          "status": "reachable",
+          "durationMs": 0
+        },
+        {
+          "id": "odd",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "even",
+          "status": "reachable",
+          "durationMs": 1
+        }
+      ]
+    },
+    "odd": {
+      "status": "healthy",
+      "application": {
+        "status": "reachable",
+        "nodeId": "odd"
+      },
+      "checkedAt": "2026-12-06T15:01:56.647Z",
+      "durationMs": 1,
+      "nodes": [
+        {
+          "id": "central",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "odd",
+          "status": "reachable",
+          "durationMs": 0
+        },
+        {
+          "id": "even",
+          "status": "reachable",
+          "durationMs": 1
+        }
+      ]
+    },
+    "even": {
+      "status": "healthy",
+      "application": {
+        "status": "reachable",
+        "nodeId": "even"
+      },
+      "checkedAt": "2026-12-06T15:01:56.758Z",
+      "durationMs": 2,
+      "nodes": [
+        {
+          "id": "central",
+          "status": "reachable",
+          "durationMs": 2
+        },
+        {
+          "id": "odd",
+          "status": "reachable",
+          "durationMs": 2
+        },
+        {
+          "id": "even",
+          "status": "reachable",
+          "durationMs": 0
+        }
+      ]
+    }
+  },
+  "recoveryHttpStatus": {
+    "central": {
+      "servedBy": "central",
+      "logs": [
+        {
+          "logNode": "central",
+          "reachable": true,
+          "counts": []
+        },
+        {
+          "logNode": "odd",
+          "reachable": true,
+          "counts": []
+        },
+        {
+          "logNode": "even",
+          "reachable": true,
+          "counts": []
+        }
+      ]
+    },
+    "odd": {
+      "servedBy": "odd",
+      "logs": [
+        {
+          "logNode": "central",
+          "reachable": true,
+          "counts": []
+        },
+        {
+          "logNode": "odd",
+          "reachable": true,
+          "counts": []
+        },
+        {
+          "logNode": "even",
+          "reachable": true,
+          "counts": []
+        }
+      ]
+    },
+    "even": {
+      "servedBy": "even",
+      "logs": [
+        {
+          "logNode": "central",
+          "reachable": true,
+          "counts": []
+        },
+        {
+          "logNode": "odd",
+          "reachable": true,
+          "counts": []
+        },
+        {
+          "logNode": "even",
+          "reachable": true,
+          "counts": []
+        }
+      ]
+    }
+  },
+  "dbVerification": {
+    "nodes": {
+      "central": {
+        "ordersCount": 20000,
+        "issue23FixtureCount": 0,
+        "recoveryLogByStatus": [],
+        "unresolvedCount": 0
+      },
+      "odd": {
+        "ordersCount": 10000,
+        "issue23FixtureCount": 0,
+        "recoveryLogByStatus": [],
+        "unresolvedCount": 0
+      },
+      "even": {
+        "ordersCount": 10000,
+        "issue23FixtureCount": 0,
+        "recoveryLogByStatus": [],
+        "unresolvedCount": 0
+      }
+    },
+    "allocatorNextId": 21457
+  },
+  "verifyCloudOutput": [
+    "> road-runner-oltp@0.1.0 verify:cloud",
+    "> node scripts/verify-cloud-nodes.js --allow-remote --check-migrations",
+    "",
+    "[OK] central (roadrunner_central @ 127.0.0.1, tls=disabled): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app' (CREATE=yes) | RecoveryLog=PRESENT, OrderIdAllocator=PRESENT(nextId=21457)",
+    "[OK] odd (roadrunner_shard_odd @ <redacted-host>, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT",
+    "[OK] even (roadrunner_shard_even @ <redacted-host>, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT",
+    "[OK] Cross-instance disjointness verified: 0 overlapping IDs",
+    "[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical",
+    "REQUIRED_MIGRATIONS_PRESENT",
+    "ALL_THREE_NODES_VERIFIED"
+  ]
+}

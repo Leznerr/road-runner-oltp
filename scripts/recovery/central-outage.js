@@ -35,6 +35,7 @@ const { createReplicationManager } = require('../../src/replication');
 const { createRecoveryManager } = require('../../src/recovery');
 const { createTransactionCoordinator } = require('../../src/transactions');
 const { createReadRouter } = require('../../src/access');
+const { cleanupVerifiedRun } = require('./cleanup');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const OUT_DIR = path.join(REPO_ROOT, 'validation', 'recovery');
@@ -160,17 +161,8 @@ async function logEntries(poolManager, ids, { skipUnreachable = false } = {}) {
   return out;
 }
 
-async function cleanup(poolManager, ids) {
-  for (const nodeKey of ['central', 'odd', 'even']) {
-    if (ids.length) {
-      await poolManager
-        .query(nodeKey, `DELETE FROM RecoveryLog WHERE order_id IN (${ids.map(Number).join(',')})`)
-        .catch((err) => {
-          if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
-        });
-    }
-    await poolManager.execute(nodeKey, 'DELETE FROM Orders WHERE orderNumber LIKE ?', [`${FIXTURE_PREFIX}%`]);
-  }
+async function cleanup(poolManager, ids, { runTag, reconciled, restorationOk = true, preserveDir = OUT_DIR } = {}) {
+  return cleanupVerifiedRun({ poolManager, ids, runTag, reconciled, restorationOk, preserveDir });
 }
 
 function fmt(row) {
@@ -192,13 +184,14 @@ async function runCentralOutageScenario(runNo, options, config) {
   const appA = createAppInstance(config);
   const appB = createAppInstance(config);
   const admin = createPoolManager(config);
-  const tag = `${FIXTURE_PREFIX}${Date.now().toString(36)}-`;
+  const tag = `${FIXTURE_PREFIX}${Date.now().toString(36)}-R${runNo}-`;
   const ids = [];
   let centralStopped = false;
+  let restorationOk = true;
+  let cleanupResult = null;
 
   try {
     log(`== Run ${runNo} (${options.target}, outage=${options.outage}) started ${stamp()} ==`);
-    await cleanup(admin, []);
 
     // 1. Fixtures while central is up: one odd, one even, plus one odd delete fixture.
     const fixtures = {};
@@ -298,13 +291,19 @@ async function runCentralOutageScenario(runNo, options, config) {
       pendingDuring.length === 4 && pendingDuring.every((e) => e.target === 'central' && e.logNode !== 'central'));
 
     // 4. Central returns, still missing the writes.
-    if (options.outage === 'docker') {
-      compose('start', log);
-    } else {
-      log(`>>> Start Node 1's MySQL now. Waiting up to ${WAIT_LIMIT_MS / 1000} s for it to come back...`);
+    try {
+      if (options.outage === 'docker') {
+        compose('start', log);
+      } else {
+        log(`>>> Start Node 1's MySQL now. Waiting up to ${WAIT_LIMIT_MS / 1000} s for it to come back...`);
+      }
+      await waitFor(admin, 'central', true, log);
+      centralStopped = false;
+    } catch (restoreErr) {
+      restorationOk = false;
+      check('central service restarted and reachable', 'central reachable', restoreErr.message, false);
+      throw restoreErr;
     }
-    await waitFor(admin, 'central', true, log);
-    centralStopped = false;
     const centralBefore = { odd: await readRow(admin, 'central', oddId), even: await readRow(admin, 'central', evenId) };
     check('central missed the writes (before catch-up)', 'central still rider=10 user=100 on both orders',
       `odd ${fmt(centralBefore.odd)}; even ${fmt(centralBefore.even)}`,
@@ -349,16 +348,35 @@ async function runCentralOutageScenario(runNo, options, config) {
         compose('start', log);
         await waitFor(admin, 'central', true, log);
       } catch (err) {
+        restorationOk = false;
         log(`!! could not restart central: ${err.message}`);
       }
     }
-    await cleanup(admin, ids).catch((err) => log(`!! cleanup failed: ${err.message}`));
+    const reconciled = checks.length > 0 && checks.every((c) => c.pass);
+    try {
+      cleanupResult = await cleanup(admin, ids, {
+        runTag: tag,
+        reconciled,
+        restorationOk,
+        preserveDir: OUT_DIR,
+      });
+      if (!cleanupResult.ok) {
+        check(
+          'post-run restoration and scoped fixture cleanup verified',
+          'reconciled, settled logs, and scoped fixtures removed',
+          cleanupResult.reason || 'cleanup did not succeed',
+          false
+        );
+      }
+    } catch (err) {
+      check('post-run restoration and scoped fixture cleanup verified', 'no cleanup error', err.message, false);
+    }
     await Promise.all([appA.close(), appB.close(), admin.close()]);
   }
 
-  const passed = checks.every((c) => c.pass);
+  const passed = restorationOk && Boolean(cleanupResult && cleanupResult.ok) && checks.every((c) => c.pass);
   log(`== Run ${runNo} ${passed ? 'PASS' : 'FAIL'} (${checks.filter((c) => c.pass).length}/${checks.length} checks) finished ${stamp()} ==`);
-  return { lines, checks, passed };
+  return { lines, checks, passed, cleanupResult };
 }
 
 function gitCommit() {
@@ -410,4 +428,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseOptions, runCentralOutageScenario };
+module.exports = { parseOptions, runCentralOutageScenario, cleanup };

@@ -911,3 +911,224 @@ test('recovery CLI harnesses validate target, outage mode, fragment selection, a
     }
   );
 });
+
+test('recovery cleanup hardening: refuses unresolved/failed/unrestored/unreachable runs, scopes to runTag+ids, and preserves failed evidence', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { cleanupVerifiedRun, inspectRunSettlement } = require('../scripts/recovery/cleanup');
+
+  function makeMockPool({ initialLogs = {}, initialOrders = {}, unreachable = [], throwDeleteOn = null } = {}) {
+    const logs = { central: [...(initialLogs.central || [])], odd: [...(initialLogs.odd || [])], even: [...(initialLogs.even || [])] };
+    const orders = { central: [...(initialOrders.central || [])], odd: [...(initialOrders.odd || [])], even: [...(initialOrders.even || [])] };
+    const calls = [];
+    const exec = async (nodeKey, sql, params = []) => {
+      calls.push({ nodeKey, sql: sql.replace(/\s+/g, ' ').trim(), params });
+      if (unreachable.includes(nodeKey)) {
+        const e = new Error(`${nodeKey} unreachable`);
+        e.code = 'ECONNREFUSED';
+        throw e;
+      }
+      if (throwDeleteOn === nodeKey && /^DELETE/i.test(sql)) {
+        throw new Error(`DELETE_FAILED_${nodeKey}`);
+      }
+      if (sql.includes('FROM RecoveryLog') && /^SELECT COUNT/i.test(sql.trim())) {
+        const m = sql.match(/order_id IN \(([^)]+)\)/);
+        const idSet = new Set(m[1].split(',').map(Number));
+        return [[{ n: logs[nodeKey].filter((r) => idSet.has(r.order_id)).length }]];
+      }
+      if (sql.includes('FROM RecoveryLog') && /^SELECT/i.test(sql.trim())) {
+        const m = sql.match(/order_id IN \(([^)]+)\)/);
+        const idSet = new Set(m[1].split(',').map(Number));
+        return [logs[nodeKey].filter((r) => idSet.has(r.order_id))];
+      }
+      if (/^DELETE FROM RecoveryLog/i.test(sql.trim())) {
+        const m = sql.match(/order_id IN \(([^)]+)\)/);
+        const idSet = new Set(m[1].split(',').map(Number));
+        logs[nodeKey] = logs[nodeKey].filter((r) => !idSet.has(r.order_id));
+        return [{ affectedRows: 1 }];
+      }
+      if (/^DELETE FROM Orders WHERE id IN/i.test(sql.trim())) {
+        const m = sql.match(/id IN \(([^)]+)\)/);
+        const idSet = new Set(m[1].split(',').map(Number));
+        const prefix = String(params[0]).replace(/%$/, '');
+        orders[nodeKey] = orders[nodeKey].filter((o) => !(idSet.has(o.id) && o.orderNumber.startsWith(prefix)));
+        return [{ affectedRows: 1 }];
+      }
+      if (/^SELECT COUNT\(\*\) AS n FROM Orders/i.test(sql.trim())) {
+        const m = sql.match(/id IN \(([^)]+)\)/);
+        const idSet = new Set(m[1].split(',').map(Number));
+        const prefix = String(params[0]).replace(/%$/, '');
+        return [[{ n: orders[nodeKey].filter((o) => idSet.has(o.id) || o.orderNumber.startsWith(prefix)).length }]];
+      }
+      throw new Error(`Unexpected SQL: ${sql}`);
+    };
+    return { query: exec, execute: exec, logs, orders, calls };
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-rec-cleanup-'));
+  try {
+    // 1. Unresolved 'pending' entry prevents deletion and preserves evidence even if reconciled=true
+    const pendingPool = makeMockPool({
+      initialLogs: {
+        odd: [{ seq: 10, op: 'update', order_id: 5001, source_node: 'odd', target_node: 'central', reason: 'outage', status: 'pending', attempts: 1 }],
+      },
+      initialOrders: {
+        central: [{ id: 5001, orderNumber: 'MCO2-FR12-RUN1-0' }, { id: 4999, orderNumber: 'MCO2-FR12-OTHER-0' }],
+        odd: [{ id: 5001, orderNumber: 'MCO2-FR12-RUN1-0' }],
+      },
+    });
+    const pendingRes = await cleanupVerifiedRun({
+      poolManager: pendingPool,
+      ids: [5001],
+      runTag: 'MCO2-FR12-RUN1-',
+      reconciled: true,
+      restorationOk: true,
+      preserveDir: tmpDir,
+    });
+    assert.equal(pendingRes.ok, false);
+    assert.equal(pendingRes.cleaned, false);
+    assert.equal(pendingRes.preserved, true);
+    assert.match(pendingRes.reason, /unresolved RecoveryLog/);
+    assert.equal(pendingPool.logs.odd.length, 1, 'pending RecoveryLog entry must remain untouched');
+    assert.equal(pendingPool.orders.central.length, 2, 'fixtures must remain intact on unresolved run');
+    assert.equal(fs.existsSync(pendingRes.preservedPath), true, 'failed diagnostic file saved before exit');
+
+    // 2. skipped_stale entry blocks cleanup
+    const stalePool = makeMockPool({
+      initialLogs: {
+        central: [{ seq: 20, op: 'update', order_id: 5002, source_node: 'central', target_node: 'even', reason: 'outage', status: 'skipped_stale' }],
+      },
+    });
+    const staleSettlement = await inspectRunSettlement(stalePool, [5002]);
+    assert.equal(staleSettlement.allSettled, false);
+    const staleRes = await cleanupVerifiedRun({
+      poolManager: stalePool,
+      ids: [5002],
+      runTag: 'MCO2-FR34-RUN2-',
+      reconciled: true,
+      restorationOk: true,
+      preserveDir: tmpDir,
+    });
+    assert.equal(staleRes.ok, false);
+    assert.equal(stalePool.logs.central.length, 1);
+
+    // 3. Failed experiment (reconciled=false) or failed restoration (restorationOk=false) cannot pass or delete
+    const failedPool = makeMockPool({
+      initialLogs: { central: [{ seq: 30, op: 'insert', order_id: 5003, source_node: 'central', target_node: 'odd', status: 'applied' }] },
+      initialOrders: { central: [{ id: 5003, orderNumber: 'MCO2-I23-RUN3-0' }] },
+    });
+    const failedReconcile = await cleanupVerifiedRun({
+      poolManager: failedPool,
+      ids: [5003],
+      runTag: 'MCO2-I23-RUN3-',
+      reconciled: false,
+      restorationOk: true,
+      preserveDir: tmpDir,
+    });
+    assert.equal(failedReconcile.ok, false);
+    assert.equal(failedReconcile.cleaned, false);
+    assert.equal(failedPool.orders.central.length, 1);
+
+    const failedRestore = await cleanupVerifiedRun({
+      poolManager: failedPool,
+      ids: [5003],
+      runTag: 'MCO2-I23-RUN3-',
+      reconciled: true,
+      restorationOk: false,
+      preserveDir: tmpDir,
+    });
+    assert.equal(failedRestore.ok, false);
+    assert.match(failedRestore.reason, /restoration failed/);
+
+    // 4. Unreachable node fails closed
+    const unreachPool = makeMockPool({ unreachable: ['even'] });
+    const unreachRes = await cleanupVerifiedRun({
+      poolManager: unreachPool,
+      ids: [5004],
+      runTag: 'MCO2-I23-RUN4-',
+      reconciled: true,
+      restorationOk: true,
+      preserveDir: tmpDir,
+    });
+    assert.equal(unreachRes.ok, false);
+    assert.match(unreachRes.reason, /unreachable recovery log node\(s\): even/);
+
+    // 5. SQL error during DELETE forces ok=false (cannot PASS) and preserves failure evidence
+    const errPool = makeMockPool({
+      initialLogs: { odd: [{ seq: 40, op: 'update', order_id: 5005, source_node: 'odd', target_node: 'central', status: 'applied' }] },
+      throwDeleteOn: 'central',
+    });
+    const errRes = await cleanupVerifiedRun({
+      poolManager: errPool,
+      ids: [5005],
+      runTag: 'MCO2-I23-RUN5-',
+      reconciled: true,
+      restorationOk: true,
+      preserveDir: tmpDir,
+    });
+    assert.equal(errRes.ok, false);
+    assert.match(errRes.reason, /cleanup execution error/);
+    assert.equal(fs.existsSync(errRes.preservedPath), true);
+
+    // 6. Settled + reconciled + restored run deletes ONLY this run's ids + runTag and leaves other runs untouched
+    const cleanPool = makeMockPool({
+      initialLogs: {
+        odd: [
+          { seq: 50, op: 'update', order_id: 6001, source_node: 'odd', target_node: 'central', status: 'applied' },
+          { seq: 51, op: 'update', order_id: 9999, source_node: 'odd', target_node: 'central', status: 'pending' },
+        ],
+      },
+      initialOrders: {
+        central: [{ id: 6001, orderNumber: 'MCO2-I23-R9-0' }, { id: 9999, orderNumber: 'MCO2-I23-OTHER-0' }],
+        odd: [{ id: 6001, orderNumber: 'MCO2-I23-R9-0' }, { id: 9999, orderNumber: 'MCO2-I23-OTHER-0' }],
+      },
+    });
+    const okRes = await cleanupVerifiedRun({
+      poolManager: cleanPool,
+      ids: [6001],
+      runTag: 'MCO2-I23-R9-',
+      reconciled: true,
+      restorationOk: true,
+      preserveDir: tmpDir,
+    });
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.cleaned, true);
+    assert.equal(cleanPool.logs.odd.length, 1);
+    assert.equal(cleanPool.logs.odd[0].order_id, 9999, 'unrelated run log untouched');
+    assert.equal(cleanPool.orders.central.length, 1);
+    assert.equal(cleanPool.orders.central[0].id, 9999, 'unrelated run fixture untouched');
+    assert.ok(cleanPool.calls.some((c) => c.sql.startsWith('DELETE FROM Orders WHERE id IN (6001) AND orderNumber LIKE ?') && c.params[0] === 'MCO2-I23-R9-%'));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('supplemental audit verifies 14 cloud case records and 32 missed writes and rejects tampered records', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { auditCloudRecoveryRecords } = require('../scripts/recovery/audit-cloud-records');
+
+  const ok = auditCloudRecoveryRecords();
+  assert.equal(ok.allChecksPass, true);
+  assert.equal(ok.pairCount, 7);
+  assert.equal(ok.caseRecordCount, 14);
+  assert.equal(ok.missedWriteMatchedCount, 32);
+  assert.equal(ok.interruptedExperimentsVerified, 3);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-rec-audit-'));
+  try {
+    const raw = JSON.parse(
+      fs.readFileSync(path.resolve(__dirname, '../validation/cloud/issue23/recovery_cloud_records.json'), 'utf8')
+    );
+    raw.records[0].extra.afterAllRows.odd[String(raw.records[0].extra.ids.oddId)].deliveryRiderId = 12345;
+    const tamperedPath = path.join(tmpDir, 'tampered.json');
+    fs.writeFileSync(tamperedPath, JSON.stringify(raw));
+    const bad = auditCloudRecoveryRecords({ recordsPath: tamperedPath });
+    assert.equal(bad.allChecksPass, false);
+    assert.ok(bad.failures.some((f) => /five-field or placement mismatch/.test(f)));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

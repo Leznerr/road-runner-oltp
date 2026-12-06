@@ -32,6 +32,7 @@ const { createReplicationManager } = require('../../src/replication');
 const { createRecoveryManager } = require('../../src/recovery');
 const { createTransactionCoordinator } = require('../../src/transactions');
 const { createReadRouter } = require('../../src/access');
+const { cleanupVerifiedRun } = require('./cleanup');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const OUT_DIR = path.join(REPO_ROOT, 'validation', 'recovery');
@@ -179,17 +180,8 @@ async function logEntries(poolManager, ids, { skipUnreachable = false } = {}) {
   return out;
 }
 
-async function cleanup(poolManager, ids) {
-  for (const nodeKey of ['central', 'odd', 'even']) {
-    if (ids.length) {
-      await poolManager
-        .query(nodeKey, `DELETE FROM RecoveryLog WHERE order_id IN (${ids.map(Number).join(',')})`)
-        .catch((err) => {
-          if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
-        });
-    }
-    await poolManager.execute(nodeKey, 'DELETE FROM Orders WHERE orderNumber LIKE ?', [`${FIXTURE_PREFIX}%`]);
-  }
+async function cleanup(poolManager, ids, { runTag, reconciled, restorationOk = true, preserveDir = OUT_DIR } = {}) {
+  return cleanupVerifiedRun({ poolManager, ids, runTag, reconciled, restorationOk, preserveDir });
 }
 
 async function createWithParity(coordinator, tagPrefix, wantFrag, ids, startIdx = 0) {
@@ -232,10 +224,11 @@ async function runFragmentOutageScenario(runNo, options, config) {
   const tag = `${FIXTURE_PREFIX}${Date.now().toString(36)}-R${runNo}-`;
   const ids = [];
   let fragStopped = false;
+  let restorationOk = true;
+  let cleanupResult = null;
 
   try {
     log(`== Run ${runNo} (${options.target}, fragment=${frag}, outage=${options.outage}) started ${stamp()} ==`);
-    await cleanup(admin, []);
 
     // 1. Pre-outage fixtures: updId and delId on target fragment.
     const updCreated = await createWithParity(appCentral.coordinator, `${tag}U`, frag, ids, 0);
@@ -333,13 +326,19 @@ async function runFragmentOutageScenario(runNo, options, config) {
     );
 
     // 4. Restart fragment and observe stale/missing state before catch-up.
-    if (options.outage === 'docker') {
-      compose('start', service, log);
-    } else {
-      log(`>>> Start ${frag} MySQL now. Waiting up to ${WAIT_LIMIT_MS / 1000} s for it to come back...`);
+    try {
+      if (options.outage === 'docker') {
+        compose('start', service, log);
+      } else {
+        log(`>>> Start ${frag} MySQL now. Waiting up to ${WAIT_LIMIT_MS / 1000} s for it to come back...`);
+      }
+      await waitFor(admin, frag, true, log);
+      fragStopped = false;
+    } catch (restoreErr) {
+      restorationOk = false;
+      check(`${frag} service restarted and reachable`, `${frag} reachable`, restoreErr.message, false);
+      throw restoreErr;
     }
-    await waitFor(admin, frag, true, log);
-    fragStopped = false;
 
     const beforeIns = await readRow(admin, frag, insId);
     const beforeUpd = await readRow(admin, frag, updId);
@@ -399,16 +398,35 @@ async function runFragmentOutageScenario(runNo, options, config) {
         compose('start', service, log);
         await waitFor(admin, frag, true, log);
       } catch (err) {
+        restorationOk = false;
         log(`!! could not restart ${frag}: ${err.message}`);
       }
     }
-    await cleanup(admin, ids).catch((err) => log(`!! cleanup failed: ${err.message}`));
+    const reconciled = checks.length > 0 && checks.every((c) => c.pass);
+    try {
+      cleanupResult = await cleanup(admin, ids, {
+        runTag: tag,
+        reconciled,
+        restorationOk,
+        preserveDir: OUT_DIR,
+      });
+      if (!cleanupResult.ok) {
+        check(
+          'post-run restoration and scoped fixture cleanup verified',
+          'reconciled, settled logs, and scoped fixtures removed',
+          cleanupResult.reason || 'cleanup did not succeed',
+          false
+        );
+      }
+    } catch (err) {
+      check('post-run restoration and scoped fixture cleanup verified', 'no cleanup error', err.message, false);
+    }
     await Promise.all([appCentral.close(), appFrag.close(), admin.close()]);
   }
 
-  const passed = checks.every((c) => c.pass);
+  const passed = restorationOk && Boolean(cleanupResult && cleanupResult.ok) && checks.every((c) => c.pass);
   log(`== Run ${runNo} ${passed ? 'PASS' : 'FAIL'} (${checks.filter((c) => c.pass).length}/${checks.length} checks) finished ${stamp()} ==`);
-  return { frag, lines, checks, passed };
+  return { frag, lines, checks, passed, cleanupResult };
 }
 
 function gitCommit() {
@@ -460,4 +478,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseOptions, runFragmentOutageScenario };
+module.exports = { parseOptions, runFragmentOutageScenario, cleanup };

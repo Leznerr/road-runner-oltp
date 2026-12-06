@@ -122,16 +122,51 @@ async function readLogs(pm, nodes, ids) {
       } finally {
         conn.release();
       }
-    } else if (payload.cmd === 'cleanup') {
-      for (const n of ['central', 'odd', 'even']) {
-        if (payload.ids && payload.ids.length) {
-          await pm.query(n, \`DELETE FROM RecoveryLog WHERE order_id IN (\${payload.ids.map(Number).join(',')})\`);
-        }
-        await pm.execute(n, 'DELETE FROM RecoveryLog WHERE after_json LIKE ? OR before_json LIKE ?', ['%' + payload.prefix + '%', '%' + payload.prefix + '%']);
-        await pm.execute(n, 'DELETE FROM Orders WHERE orderNumber LIKE ?', [payload.prefix + '%']);
+    } else if (payload.cmd === 'cleanup_verified') {
+      const safeIds = (Array.isArray(payload.ids) ? payload.ids : []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0);
+      const runTag = typeof payload.runTag === 'string' ? payload.runTag : '';
+      if (runTag.trim().length < 6) {
+        throw new Error('cleanup_verified requires a unique runTag (>= 6 chars)');
       }
-      const [[alloc]] = await pm.execute('central', 'SELECT nextId FROM OrderIdAllocator WHERE name = ?', ['Orders']);
-      console.log(JSON.stringify({ cleaned: true, nextId: Number(alloc.nextId) }));
+      const idList = safeIds.join(',');
+      const settlementEntries = [];
+      const unreachableNodes = [];
+      if (safeIds.length > 0) {
+        for (const n of ['central', 'odd', 'even']) {
+          try {
+            const [rows] = await pm.query(n, \`SELECT seq, op, order_id, source_node, target_node, reason, status, attempts, last_error FROM RecoveryLog WHERE order_id IN (\${idList}) ORDER BY seq\`);
+            for (const r of rows) {
+              settlementEntries.push({ logNode: n, seq: Number(r.seq), op: r.op, id: Number(r.order_id), sourceNode: r.source_node, targetNode: r.target_node, reason: r.reason || null, status: r.status, attempts: Number(r.attempts || 0), lastError: r.last_error || null });
+            }
+          } catch (err) {
+            unreachableNodes.push({ nodeKey: n, code: err.code || err.name, message: err.message });
+          }
+        }
+      }
+      const unresolved = settlementEntries.filter((e) => e.status !== 'applied');
+      const reasons = [];
+      if (payload.restorationOk !== true) reasons.push('service restoration failed');
+      if (payload.reconciled !== true) reasons.push('reconciliation checks did not pass');
+      if (unreachableNodes.length > 0) reasons.push('unreachable nodes: ' + unreachableNodes.map((u) => u.nodeKey).join(', '));
+      if (unresolved.length > 0) reasons.push(unresolved.length + ' unresolved RecoveryLog entry(s) preserved');
+      if (reasons.length > 0) {
+        console.log(JSON.stringify({ ok: false, cleaned: false, preserved: true, reason: reasons.join('; '), settlement: { entries: settlementEntries, unresolved, unreachableNodes } }));
+      } else {
+        const likePrefix = runTag + '%';
+        for (const n of ['central', 'odd', 'even']) {
+          if (safeIds.length > 0) {
+            await pm.query(n, \`DELETE FROM RecoveryLog WHERE order_id IN (\${idList})\`);
+            await pm.execute(n, \`DELETE FROM Orders WHERE id IN (\${idList}) AND orderNumber LIKE ?\`, [likePrefix]);
+            const [[lo]] = await pm.execute(n, \`SELECT COUNT(*) AS n FROM Orders WHERE id IN (\${idList}) OR orderNumber LIKE ?\`, [likePrefix]);
+            const [[ll]] = await pm.query(n, \`SELECT COUNT(*) AS n FROM RecoveryLog WHERE order_id IN (\${idList})\`);
+            if (Number(lo.n) > 0 || Number(ll.n) > 0) {
+              throw new Error('Residual scoped rows remained on ' + n);
+            }
+          }
+        }
+        const [[alloc]] = await pm.execute('central', 'SELECT nextId FROM OrderIdAllocator WHERE name = ?', ['Orders']);
+        console.log(JSON.stringify({ ok: true, cleaned: true, preserved: false, deletedIds: safeIds, nextId: Number(alloc.nextId) }));
+      }
     } else {
       throw new Error('Unknown cmd: ' + payload.cmd);
     }
@@ -348,6 +383,53 @@ function gitCommit() {
   }
 }
 
+function preserveFailedRunSnapshot(runId, payload) {
+  fs.mkdirSync(ISSUE23_DIR, { recursive: true });
+  const file = path.join(ISSUE23_DIR, `failed_run_${runId}_${Date.now()}.json`);
+  fs.writeFileSync(file, JSON.stringify(payload, null, 2) + '\n');
+  return path.relative(REPO_ROOT, file);
+}
+
+function finalizeCloudRunCleanup({ opts, runId, tag, ids, checks, restorationOk, extra, trace, check, log }) {
+  const reconciled = checks.length > 0 && checks.every((c) => c.pass);
+  let cleanRes;
+  try {
+    cleanRes = remoteHelper(opts, {
+      cmd: 'cleanup_verified',
+      ids,
+      runTag: tag,
+      reconciled,
+      restorationOk,
+    });
+  } catch (err) {
+    cleanRes = { ok: false, cleaned: false, preserved: true, reason: `cleanup failed: ${err.message}` };
+  }
+  extra.cleanup = cleanRes;
+  if (!cleanRes.ok) {
+    const savedAt = preserveFailedRunSnapshot(runId, {
+      preservedAt: stamp(),
+      runId,
+      runTag: tag,
+      ids,
+      restorationOk,
+      reconciled,
+      cleanRes,
+      checks,
+      trace,
+      extra,
+    });
+    check(
+      'post-run restoration and scoped fixture cleanup verified',
+      'reconciled, settled logs, and scoped fixtures removed',
+      `${cleanRes.reason || 'cleanup did not run'} (snapshot: ${savedAt})`,
+      false
+    );
+    return cleanRes;
+  }
+  log(`Cleanup completed (deletedIds=[${ids.join(', ')}], nextId=${cleanRes.nextId})`);
+  return cleanRes;
+}
+
 async function runFr1Fr2Run(runNo, opts) {
   const tag = `${FIXTURE_PREFIX}FR12-R${runNo}-${Date.now().toString(36)}-`;
   const ids = [];
@@ -363,6 +445,8 @@ async function runFr1Fr2Run(runNo, opts) {
     log(`  [${pass ? 'PASS' : 'FAIL'}] ${name} | expected: ${expected} | actual: ${actual}`);
   };
   let centralDown = false;
+  let restorationOk = true;
+  let cleanRes = null;
   const startedAt = stamp();
   let extra = {};
 
@@ -507,8 +591,15 @@ async function runFr1Fr2Run(runNo, opts) {
     );
 
     // Start central MySQL back up and read immediate pre-replay state!
-    const preReplay = mysqlStartAndReadBefore(opts, 'central', [oddId, evenId, delId]);
-    centralDown = false;
+    let preReplay;
+    try {
+      preReplay = mysqlStartAndReadBefore(opts, 'central', [oddId, evenId, delId]);
+      centralDown = false;
+    } catch (restoreErr) {
+      restorationOk = false;
+      check('central MySQL restored and reachable', 'mysql active and readable', restoreErr.message, false);
+      throw restoreErr;
+    }
     const preOdd = preReplay.rows.central[oddId];
     const preEven = preReplay.rows.central[evenId];
     const preDel = preReplay.rows.central[delId];
@@ -597,16 +688,27 @@ async function runFr1Fr2Run(runNo, opts) {
     if (centralDown) {
       try {
         mysqlControl(opts, 'central', 'start');
+        centralDown = false;
       } catch (e) {
+        restorationOk = false;
         log(`!! emergency central mysql start failed: ${e.message}`);
       }
     }
-    const cleanRes = remoteHelper(opts, { cmd: 'cleanup', ids, prefix: FIXTURE_PREFIX });
-    extra.cleanup = cleanRes;
-    log(`Cleanup completed (nextId=${cleanRes.nextId})`);
+    cleanRes = finalizeCloudRunCleanup({
+      opts,
+      runId: `FR12-CLOUD-RUN${runNo}`,
+      tag,
+      ids,
+      checks,
+      restorationOk,
+      extra,
+      trace,
+      check,
+      log,
+    });
   }
 
-  const passed = checks.every((c) => c.pass);
+  const passed = restorationOk && Boolean(cleanRes && cleanRes.ok) && checks.every((c) => c.pass);
   const finishedAt = stamp();
   return {
     runId: `FR12-CLOUD-RUN${runNo}`,
@@ -640,6 +742,8 @@ async function runFr3Fr4Run(runNo, opts) {
     log(`  [${pass ? 'PASS' : 'FAIL'}] ${name} | expected: ${expected} | actual: ${actual}`);
   };
   let fragDown = false;
+  let restorationOk = true;
+  let cleanRes = null;
   const startedAt = stamp();
   let extra = {};
 
@@ -776,8 +880,15 @@ async function runFr3Fr4Run(runNo, opts) {
       lockHold = await spawnRemoteLockHold(opts, updId, 8000);
     }
 
-    const preReplay = mysqlStartAndReadBefore(opts, frag, [insId, updId, delId]);
-    fragDown = false;
+    let preReplay;
+    try {
+      preReplay = mysqlStartAndReadBefore(opts, frag, [insId, updId, delId]);
+      fragDown = false;
+    } catch (restoreErr) {
+      restorationOk = false;
+      check(`${frag} MySQL restored and reachable`, 'mysql active and readable', restoreErr.message, false);
+      throw restoreErr;
+    }
     const preIns = preReplay.rows[frag][insId];
     const preUpd = preReplay.rows[frag][updId];
     const preDel = preReplay.rows[frag][delId];
@@ -866,16 +977,27 @@ async function runFr3Fr4Run(runNo, opts) {
     if (fragDown) {
       try {
         mysqlControl(opts, frag, 'start');
+        fragDown = false;
       } catch (e) {
+        restorationOk = false;
         log(`!! emergency ${frag} mysql start failed: ${e.message}`);
       }
     }
-    const cleanRes = remoteHelper(opts, { cmd: 'cleanup', ids, prefix: FIXTURE_PREFIX });
-    extra.cleanup = cleanRes;
-    log(`Cleanup completed (nextId=${cleanRes.nextId})`);
+    cleanRes = finalizeCloudRunCleanup({
+      opts,
+      runId: `FR34-CLOUD-RUN${runNo}`,
+      tag,
+      ids,
+      checks,
+      restorationOk,
+      extra,
+      trace,
+      check,
+      log,
+    });
   }
 
-  const passed = checks.every((c) => c.pass);
+  const passed = restorationOk && Boolean(cleanRes && cleanRes.ok) && checks.every((c) => c.pass);
   const finishedAt = stamp();
   return {
     runId: `FR34-CLOUD-RUN${runNo}`,
@@ -926,7 +1048,6 @@ async function main() {
   try {
     deployedCommit = sshExec(opts, 'central', 'git -C /opt/road-runner-oltp rev-parse --short HEAD');
     console.log(`CCS Cloud deployed commit verified on server0: ${deployedCommit}`);
-    remoteHelper(opts, { cmd: 'cleanup', ids: [], prefix: FIXTURE_PREFIX });
 
     for (let r = 1; r <= opts.runs12; r += 1) {
       const rec = await runFr1Fr2Run(r, opts);
