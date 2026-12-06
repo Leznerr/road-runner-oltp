@@ -119,16 +119,63 @@ function assertAuthorizedTarget(config, options) {
   }
 }
 
-function countUnsettledRecoveryEntries(status) {
-  let total = 0;
+const RECOVERY_NODES = Object.freeze(['central', 'odd', 'even']);
+
+function summarizeRecoveryStatus(status, catchUp = null) {
+  let pendingOrFailed = 0;
+  let conflictEntries = 0;
+  const unreachableLogs = [];
+
   for (const log of (status && status.logs) || []) {
-    for (const c of log.counts || []) {
+    if (log && log.reachable === false) {
+      unreachableLogs.push(log.logNode || 'unknown');
+    }
+    for (const c of (log && log.counts) || []) {
+      const count = Number(c.count) || 0;
+      if (count <= 0) continue;
       if (c.status === 'pending' || c.status === 'failed') {
-        total += Number(c.count) || 0;
+        pendingOrFailed += count;
+      } else if (c.status === 'skipped_stale' || c.status === 'partially_applied') {
+        conflictEntries += count;
       }
     }
   }
-  return total;
+
+  const unverifiedNodes = catchUp && Array.isArray(catchUp.unverified) ? catchUp.unverified : [];
+  const catchingUpNodes = catchUp && Array.isArray(catchUp.catchingUp) ? catchUp.catchingUp : [];
+  const unresolvedConflicts = catchUp ? unverifiedNodes.length : conflictEntries;
+
+  return {
+    pendingOrFailed,
+    conflictEntries,
+    unresolvedConflicts,
+    unreachableLogs,
+    unverifiedNodes,
+    catchingUpNodes,
+    hasFailure:
+      pendingOrFailed > 0 ||
+      unreachableLogs.length > 0 ||
+      unresolvedConflicts > 0 ||
+      catchingUpNodes.length > 0,
+  };
+}
+
+function describeRecoveryFailure(summary, prefix = 'Post-run RecoveryLog verification failed') {
+  const parts = [];
+  if (summary.pendingOrFailed > 0) {
+    parts.push(`${summary.pendingOrFailed} unsettled entries`);
+  }
+  if (summary.unreachableLogs.length > 0) {
+    parts.push(`unreachable RecoveryLog on ${summary.unreachableLogs.join(', ')}`);
+  }
+  if (summary.unresolvedConflicts > 0) {
+    const scope = summary.unverifiedNodes.length > 0 ? ` on ${summary.unverifiedNodes.join(', ')}` : '';
+    parts.push(`${summary.unresolvedConflicts} unresolved recovery conflict(s)${scope}`);
+  }
+  if (summary.catchingUpNodes.length > 0) {
+    parts.push(`nodes still catching up: ${summary.catchingUpNodes.join(', ')}`);
+  }
+  return new Error(`${prefix}: ${parts.join('; ')}.`);
 }
 
 async function describeEnvironment(poolManager, config, replicationLabel, recoveryLabel) {
@@ -138,14 +185,17 @@ async function describeEnvironment(poolManager, config, replicationLabel, recove
     versions.push(`${nodeKey} ${rows[0].version}`);
   }
   let gitCommit = 'unknown';
+  let gitCommitFull = 'unknown';
   try {
     gitCommit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+    gitCommitFull = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   } catch {
     // Not a git checkout (e.g. a deployed copy); leave as unknown.
   }
   return {
     generatedAt: new Date().toISOString(),
     gitCommit,
+    gitCommitFull,
     servingNodeId: config.nodeId,
     mysqlVersions: versions,
     lockTimeoutS: config.transactions.lockTimeoutS,
@@ -154,13 +204,23 @@ async function describeEnvironment(poolManager, config, replicationLabel, recove
   };
 }
 
-async function runHarness(options) {
-  const config = loadConfig();
+async function runHarness(options, deps = {}) {
+  const {
+    loadConfig: loadConfigFn = loadConfig,
+    createPoolManager: createPoolManagerFn = createPoolManager,
+    createReplicationManager: createReplicationManagerFn = createReplicationManager,
+    createRecoveryManager: createRecoveryManagerFn = createRecoveryManager,
+    runners = CASE_RUNNERS,
+    removeFixtures: removeFixturesFn = removeFixtures,
+    writeCaseReport: writeCaseReportFn = writeCaseReport,
+    runUncoordinatedWritesCase: runUncoordinatedWritesCaseFn = runUncoordinatedWritesCase,
+  } = deps;
+  const config = loadConfigFn();
   assertAuthorizedTarget(config, options);
-  const poolManager = createPoolManager(config);
+  const poolManager = createPoolManagerFn(config);
 
-  const roleC = createReplicationManager({ config, poolManager });
-  const recoveryManager = createRecoveryManager({
+  const roleC = createReplicationManagerFn({ config, poolManager });
+  const recoveryManager = createRecoveryManagerFn({
     config,
     poolManager,
     logger: { log: () => {}, error: console.error },
@@ -198,27 +258,78 @@ async function runHarness(options) {
   const runs = [];
   const baselineRuns = [];
   const benchmarks = [];
+  let environment = null;
+  let runError = null;
   try {
     const preRecoveryStatus = await recoveryManager.getStatus();
-    const preUnsettled = countUnsettledRecoveryEntries(preRecoveryStatus);
-    if (preUnsettled > 0) {
-      console.log(`Warning: ${preUnsettled} unsettled RecoveryLog entry(ies) existed before this run.`);
+    const preCatchUp =
+      typeof recoveryManager.catchUpStatus === 'function'
+        ? await recoveryManager.catchUpStatus(RECOVERY_NODES)
+        : null;
+    const preSummary = summarizeRecoveryStatus(preRecoveryStatus, preCatchUp);
+    if (preSummary.hasFailure) {
+      console.log(`Warning: ${describeRecoveryFailure(preSummary, 'Pre-run recovery state is not clean').message}`);
     }
-    const environment = await describeEnvironment(
+    environment = await describeEnvironment(
       poolManager,
       config,
       useStandIn ? 'test stand-in (Role C replication not yet integrated)' : 'Role C replication module',
       recoveryManager.status === 'active' ? 'Role D recovery manager (wired)' : 'provisional recovery manager'
     );
 
-    const runner = CASE_RUNNERS[options.caseNumber];
+    const runner = runners[options.caseNumber];
     for (const level of options.levels) {
       for (const placement of PLACEMENTS[options.caseNumber]) {
         for (let trial = 1; trial <= options.repeat; trial += 1) {
-          const result = await runner(ctx, level, placement);
-          runs.push({ ...result, trial });
+          try {
+            const result = await runner(ctx, level, placement);
+            runs.push({ ...result, trial });
+          } catch (err) {
+            const errorCode = (err && (err.code || err.message)) || 'RUNNER_ERROR';
+            const now = new Date().toISOString();
+            runs.push({
+              case: options.caseNumber,
+              startedAt: now,
+              endedAt: now,
+              level,
+              placement: placement.id,
+              placementLabel: placement.label,
+              trial,
+              overlapped: false,
+              consistent: false,
+              converged: false,
+              placedCorrectly: false,
+              valid: false,
+              error: errorCode,
+              ...(options.caseNumber === 2 ? { readers: [] } : {}),
+              ...(options.caseNumber === 3
+                ? { writers: [], serialized: false, lostUpdate: false, pass: false }
+                : {}),
+            });
+            runError = runError || err;
+          }
           if (options.baseline && !placement.ops) {
-            baselineRuns.push({ ...(await runUncoordinatedWritesCase(ctx, level, placement)), trial });
+            try {
+              baselineRuns.push({ ...(await runUncoordinatedWritesCaseFn(ctx, level, placement)), trial });
+            } catch (err) {
+              const errorCode = (err && (err.code || err.message)) || 'BASELINE_RUNNER_ERROR';
+              baselineRuns.push({
+                case: 3,
+                mode: 'uncoordinated',
+                level,
+                placement: placement.id,
+                placementLabel: placement.label,
+                trial,
+                sameCopy: false,
+                aborted: [errorCode],
+                lostUpdate: false,
+                diverged: null,
+                writers: [],
+                finalValues: {},
+                error: errorCode,
+              });
+              runError = runError || err;
+            }
           }
         }
         console.log(
@@ -239,29 +350,90 @@ async function runHarness(options) {
         }
       }
     }
-
-    const report = writeCaseReport({
-      caseNumber: options.caseNumber,
-      target: options.target,
-      environment,
-      runs,
-      baselineRuns,
-      benchmarks,
-      repeat: options.repeat,
-    });
-    console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
-    if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
-    if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
+    if (runError) throw runError;
+  } catch (err) {
+    runError = err;
+    throw err;
   } finally {
-    const removed = await removeFixtures(poolManager, ctx.runTag);
-    console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
-    const postRecoveryStatus = await recoveryManager.getStatus().catch(() => null);
-    if (postRecoveryStatus) {
-      const postUnsettled = countUnsettledRecoveryEntries(postRecoveryStatus);
-      console.log(`Post-run unsettled RecoveryLog entries: ${postUnsettled}`);
+    let cleanupError = null;
+    let recoveryCheckError = null;
+    let closeError = null;
+    let reportError = null;
+
+    try {
+      const removed = await removeFixturesFn(poolManager, ctx.runTag);
+      console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+    } catch (err) {
+      cleanupError = err;
+      console.error(`Failed to clean up fixtures for runTag ${ctx.runTag}:`, err);
     }
-    recoveryManager.stop();
-    await poolManager.close();
+
+    try {
+      const postRecoveryStatus = await recoveryManager.getStatus();
+      const postCatchUp =
+        typeof recoveryManager.catchUpStatus === 'function'
+          ? await recoveryManager.catchUpStatus(RECOVERY_NODES)
+          : null;
+      const postSummary = summarizeRecoveryStatus(postRecoveryStatus, postCatchUp);
+      console.log(
+        `Post-run RecoveryLog check: ${postSummary.pendingOrFailed} unsettled, ` +
+          `${postSummary.unresolvedConflicts} unresolved conflict(s), ` +
+          `${postSummary.unreachableLogs.length} unreachable log(s).`
+      );
+      if (postSummary.hasFailure) {
+        recoveryCheckError = describeRecoveryFailure(postSummary);
+      }
+    } catch (err) {
+      recoveryCheckError = err;
+      console.error('Failed to check post-run RecoveryLog status:', err);
+    } finally {
+      try {
+        recoveryManager.stop();
+      } catch (err) {
+        closeError = closeError || err;
+        console.error('Failed to stop recovery manager:', err);
+      } finally {
+        try {
+          await poolManager.close();
+        } catch (err) {
+          closeError = closeError || err;
+          console.error('Failed to close DB pools:', err);
+        }
+      }
+    }
+
+    if (
+      !cleanupError &&
+      !closeError &&
+      (!recoveryCheckError || runError) &&
+      environment &&
+      (runs.length > 0 || baselineRuns.length > 0 || benchmarks.length > 0)
+    ) {
+      try {
+        const report = writeCaseReportFn({
+          caseNumber: options.caseNumber,
+          target: options.target,
+          environment,
+          runs,
+          baselineRuns,
+          benchmarks,
+          repeat: options.repeat,
+        });
+        console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
+        if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
+        if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
+      } catch (err) {
+        reportError = err;
+        console.error('Failed to write case report:', err);
+      }
+    }
+
+    if (!runError) {
+      if (cleanupError) throw cleanupError;
+      if (recoveryCheckError) throw recoveryCheckError;
+      if (closeError) throw closeError;
+      if (reportError) throw reportError;
+    }
   }
 }
 
@@ -282,5 +454,6 @@ if (require.main === module) {
 module.exports = {
   parseHarnessOptions,
   assertAuthorizedTarget,
+  summarizeRecoveryStatus,
   runHarness,
 };

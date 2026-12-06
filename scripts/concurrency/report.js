@@ -55,27 +55,48 @@ function sortedGroups(groups) {
   });
 }
 
+function isValidCase1Run(run) {
+  return Boolean(
+    run &&
+      run.valid === true &&
+      run.overlapped === true &&
+      run.consistent === true &&
+      run.converged === true &&
+      run.placedCorrectly === true
+  );
+}
+
 /** One aggregated row per level × placement (× reader node for Case 2). */
 function aggregateCaseRuns(caseNumber, runs) {
   if (caseNumber === 1) {
     const groups = groupBy(runs, (r) => `${r.level}|${r.placement}`);
     return {
-      header: ['Level', 'Run', 'Placement', 'Trials', 'All readers saw the committed value', 'Read time (ms)', 'Copies match'],
+      header: [
+        'Level', 'Run', 'Placement', 'Trials', 'Valid (all checks)',
+        'Overlapped', 'All 5 fields matched', 'Placed correctly', 'Read time (ms)', 'Copies match',
+      ],
       rows: sortedGroups(groups).map(([, g]) => [
         g[0].level,
         g[0].placement,
         g[0].placementLabel,
         g.length,
-        formatRate(g.map((r) => r.consistent)),
-        formatMeanSd(g.flatMap((r) => r.readers.map((x) => x.readMs)), 2),
-        formatRate(g.map((r) => r.converged)),
+        formatRate(g.map(isValidCase1Run)),
+        formatRate(g.map((r) => Boolean(r && r.overlapped === true))),
+        formatRate(g.map((r) => Boolean(r && r.consistent === true))),
+        formatRate(g.map((r) => Boolean(r && r.placedCorrectly === true))),
+        formatMeanSd(g.flatMap((r) => (r.readers || []).map((x) => x.readMs).filter((v) => typeof v === 'number')), 2),
+        formatRate(g.map((r) => Boolean(r && r.converged === true))),
       ]),
     };
   }
 
   if (caseNumber === 2) {
     const readerRows = runs.flatMap((r) =>
-      r.readers.map((x) => ({ ...x, run: r, key: `${r.level}|${r.placement}|${x.sameCopyAsWriter ? 'same' : 'other'}` }))
+      (Array.isArray(r.readers) ? r.readers : []).map((x) => ({
+        ...x,
+        run: r,
+        key: `${r.level}|${r.placement}|${x.sameCopyAsWriter ? 'same' : 'other'}`,
+      }))
     );
     const groups = groupBy(readerRows, (x) => x.key);
     return {
@@ -106,17 +127,25 @@ function aggregateCaseRuns(caseNumber, runs) {
       'Level', 'Run', 'Writers (op: served by → wrote ⇒ replicated to)', 'Trials', 'Serialized', 'Lost update',
       'Copies correct', 'W2 lock wait (ms)', 'Pass',
     ],
-    rows: sortedGroups(groups).map(([, g]) => [
-      g[0].level,
-      g[0].placement,
-      g[0].writers.map(describeCase3Writer).join(', '),
-      g.length,
-      formatRate(g.map((r) => r.serialized)),
-      formatRate(g.map((r) => r.lostUpdate)),
-      formatRate(g.map((r) => r.converged)),
-      formatMeanSd(g.map((r) => r.writers[1].lockWaitMs).filter((v) => typeof v === 'number')),
-      formatRate(g.map((r) => r.pass !== false)),
-    ]),
+    rows: sortedGroups(groups).map(([, g]) => {
+      const sampleWithWriters = g.find((r) => Array.isArray(r.writers) && r.writers.length > 0);
+      const failureLabel = g.find((r) => r.error)?.error;
+      return [
+        g[0].level,
+        g[0].placement,
+        sampleWithWriters
+          ? sampleWithWriters.writers.map(describeCase3Writer).join(', ')
+          : (failureLabel ? `error: ${failureLabel}` : 'no writers'),
+        g.length,
+        formatRate(g.map((r) => Boolean(r.serialized))),
+        formatRate(g.map((r) => Boolean(r.lostUpdate))),
+        formatRate(g.map((r) => Boolean(r.converged))),
+        formatMeanSd(
+          g.map((r) => (Array.isArray(r.writers) && r.writers[1] ? r.writers[1].lockWaitMs : null)).filter((v) => typeof v === 'number')
+        ),
+        formatRate(g.map((r) => r.pass !== false)),
+      ];
+    }),
   };
 }
 
@@ -149,7 +178,17 @@ function describeOutcome(w) {
 /** Case 3 runs in the prescribed software-testing record format, one record per trial. */
 function buildCase3TestRecords(runs, environment) {
   return runs
-    .filter((r) => r.mode !== 'uncoordinated' && Array.isArray(r.writers) && r.initial)
+    .filter(
+      (r) =>
+        r.mode !== 'uncoordinated' &&
+        Array.isArray(r.writers) &&
+        r.writers.length >= 2 &&
+        r.initial &&
+        r.initial.copies &&
+        r.finalCopies &&
+        Array.isArray(r.commitOrder) &&
+        r.expected
+    )
     .map((r) => {
       const [w1, w2] = r.writers;
       const input = r.writers
@@ -195,17 +234,36 @@ function aggregateBaselineRuns(baselineRuns) {
   return {
     header: ['Level', 'Run', 'Writers', 'Trials', 'Lost update', 'Aborted (code)', 'Copies diverged', 'Final values (expected +11)'],
     rows: sortedGroups(groups).map(([, g]) => {
-      const aborts = g.flatMap((r) => r.aborted);
+      const aborts = g.flatMap((r) => (Array.isArray(r.aborted) ? r.aborted : []));
       const codes = [...new Set(aborts)].join(', ');
+      const sampleWriters = g.find((r) => Array.isArray(r.writers) && r.writers.length > 0);
+      const failureLabel = g.find((r) => r.error)?.error;
+      const finalDeltaText = [
+        ...new Set(
+          g
+            .map((r) => {
+              const writers = Array.isArray(r.writers) ? r.writers : [];
+              if (!writers.length || !r.finalValues || typeof r.original !== 'number') {
+                return r.error ? `error: ${r.error}` : null;
+              }
+              return [...new Set(writers.map((w) => w.node))]
+                .map((node) => `${node} +${r.finalValues[node] - r.original}`)
+                .join(', ');
+            })
+            .filter(Boolean)
+        ),
+      ].join('; ');
       return [
         g[0].level,
         g[0].placement,
-        `${g[0].writers.map((w) => w.node).join(' + ')} (${g[0].sameCopy ? 'same copy' : 'different copies'})`,
+        sampleWriters
+          ? `${sampleWriters.writers.map((w) => w.node).join(' + ')} (${g[0].sameCopy ? 'same copy' : 'different copies'})`
+          : (failureLabel ? `error: ${failureLabel}` : 'no writers'),
         g.length,
-        formatRate(g.map((r) => r.lostUpdate)),
-        `${g.filter((r) => r.aborted.length > 0).length}/${g.length}${codes ? ` (${codes})` : ''}`,
-        g[0].sameCopy ? 'n/a (one copy)' : formatRate(g.map((r) => r.diverged)),
-        [...new Set(g.map((r) => [...new Set(r.writers.map((w) => w.node))].map((node) => `${node} +${r.finalValues[node] - r.original}`).join(', ')))].join('; '),
+        formatRate(g.map((r) => Boolean(r.lostUpdate))),
+        `${g.filter((r) => Array.isArray(r.aborted) && r.aborted.length > 0).length}/${g.length}${codes ? ` (${codes})` : ''}`,
+        g[0].sameCopy ? 'n/a (one copy)' : formatRate(g.map((r) => Boolean(r.diverged))),
+        finalDeltaText || 'n/a',
       ];
     }),
   };
@@ -315,7 +373,35 @@ function selectionSentence(selection) {
   );
 }
 
-function buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns, benchmarkSummaries, selection, repeat }) {
+function isFailedRun(caseNumber, run) {
+  if (!run) return true;
+  if (caseNumber === 1) return !isValidCase1Run(run);
+  if (caseNumber === 2) return Boolean(run.error || run.converged === false || !run.readers || run.readers.length === 0);
+  return Boolean(run.pass === false || run.error);
+}
+
+function loadPreservedFailures(jsonPath, caseNumber) {
+  if (!fs.existsSync(jsonPath)) return [];
+  try {
+    const prev = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+    const preserved = Array.isArray(prev.preservedFailures) ? [...prev.preservedFailures] : [];
+    const prevFailed = Array.isArray(prev.runs) ? prev.runs.filter((r) => isFailedRun(caseNumber, r)) : [];
+    if (prevFailed.length > 0) {
+      preserved.push({
+        archivedAt: new Date().toISOString(),
+        environment: prev.environment || null,
+        failedRuns: prevFailed,
+      });
+    }
+    return preserved;
+  } catch {
+    return [];
+  }
+}
+
+function buildCaseMarkdown({
+  caseNumber, target, environment, runs, baselineRuns, benchmarkSummaries, selection, repeat, preservedFailures = [],
+}) {
   const { header, rows } = aggregateCaseRuns(caseNumber, runs);
   const parts = [
     `# ${CASE_TITLES[caseNumber]} (${target})`,
@@ -328,6 +414,10 @@ function buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns
     '',
     markdownTable(header, rows),
   ];
+  const archivedFailedCount = preservedFailures.reduce((sum, entry) => sum + (entry.failedRuns ? entry.failedRuns.length : 0), 0);
+  if (archivedFailedCount > 0) {
+    parts.push('', `> **Preserved prior failures:** ${archivedFailedCount} failed trial(s) from previous run(s) remain archived in \`case${caseNumber}_${target}.json\` (\`preservedFailures\`).`);
+  }
 
   if (baselineRuns.length) {
     const baseline = aggregateBaselineRuns(baselineRuns);
@@ -375,23 +465,47 @@ function buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns
   return parts.join('\n') + '\n';
 }
 
-function writeCaseReport({ caseNumber, target, environment, runs, baselineRuns = [], benchmarks = [], repeat = 1 }) {
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-  const base = path.join(OUTPUT_DIR, `case${caseNumber}_${target}`);
+function writeCaseReport({
+  caseNumber, target, environment, runs, baselineRuns = [], benchmarks = [], repeat = 1, outDir = OUTPUT_DIR,
+}) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const base = path.join(outDir, `case${caseNumber}_${target}`);
+  const preservedFailures = loadPreservedFailures(`${base}.json`, caseNumber);
   const benchmarkSummaries = aggregateBenchmarks(benchmarks);
   const selection = benchmarkSummaries.length ? selectIsolationLevel(runs, benchmarkSummaries) : null;
 
   fs.writeFileSync(
     `${base}.json`,
     JSON.stringify(
-      { caseNumber, target, repeat, environment, runs, baselineRuns, benchmarks, benchmarkSummaries, selection },
+      {
+        caseNumber,
+        target,
+        repeat,
+        environment,
+        runs,
+        baselineRuns,
+        benchmarks,
+        benchmarkSummaries,
+        selection,
+        ...(preservedFailures.length ? { preservedFailures } : {}),
+      },
       null,
       2
     ) + '\n'
   );
   fs.writeFileSync(
     `${base}.md`,
-    buildCaseMarkdown({ caseNumber, target, environment, runs, baselineRuns, benchmarkSummaries, selection, repeat })
+    buildCaseMarkdown({
+      caseNumber,
+      target,
+      environment,
+      runs,
+      baselineRuns,
+      benchmarkSummaries,
+      selection,
+      repeat,
+      preservedFailures,
+    })
   );
   let recordsPath = null;
   if (caseNumber === 3) {
@@ -425,6 +539,7 @@ module.exports = {
   formatMeanSd,
   formatRate,
   aggregateCaseRuns,
+  isValidCase1Run,
   aggregateBaselineRuns,
   aggregateBenchmarks,
   buildCase3TestRecords,
