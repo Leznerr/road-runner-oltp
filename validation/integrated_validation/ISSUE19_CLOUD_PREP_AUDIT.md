@@ -1,3 +1,5 @@
+> **[SUPERSEDED HISTORICAL RECORD]** Preserved as the `2026-12-04` pre-deployment release-gate snapshot (`d8670a8`). Superseded on `main` @ `5347fec` by [ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md) and the updated [ISSUE19_MCO1_PROVENANCE_AND_DEPLOY_RUNBOOK.md](ISSUE19_MCO1_PROVENANCE_AND_DEPLOY_RUNBOOK.md).
+
 # Issue #19 — CCS Cloud Deployment Preparation & Release-Gate Audit
 
 - **Validated `main` Commit:** `d8670a80caa3fc10061c4442e7507d0cbf5dfcf0` (PR `#35` merged)

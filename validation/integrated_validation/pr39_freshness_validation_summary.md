@@ -1,3 +1,5 @@
+> **[SUPERSEDED HISTORICAL RECORD]** Preserved as the `2026-12-04` PR #39 conflict-freshness snapshot. Superseded on `main` @ `5347fec` by [ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md).
+
 # PR #39 Sync & Unresolved-Conflict Freshness Validation (`feat/incomplete-data-warning`)
 
 - **Branch:** `feat/incomplete-data-warning` (synchronized with `origin/main` `0d3c3aa`, including merged PR `#36` and PR `#38`)

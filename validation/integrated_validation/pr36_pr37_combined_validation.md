@@ -1,3 +1,5 @@
+> **[SUPERSEDED HISTORICAL RECORD]** Preserved as the `2026-12-04` PR #36 + PR #37 combined validation snapshot. Superseded on `main` @ `5347fec` by [ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md).
+
 # PR #36 & PR #37 Individual and Combined Validation Record
 
 - **Audit Date:** 2026-12-04 (Asia/Manila)

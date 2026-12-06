@@ -2,7 +2,7 @@
 
 ## 1. Pre-Deployment Release Gates (Verify ALL Before Running)
 Do **not** run deployment or database migrations until every mandatory release blocker is closed and authorized:
-- Issue `#16` (permanent live durability integration test PR; note `#recovery` UI, in-tx `RecoveryLog` staging, and DML-only `ensureTable` `SELECT 1` probing are already merged on `main` @ `2c6eff4`), `#17` (cross-instance/restart freshness consistency and residual non-assigned `divergedColumns` retention), `#18` (final integrated validation sign-off after `#16`/`#17` land), and `#28` (AI rules compliance & instructor authorization/remediation) must be resolved.
+- Issues `#12–#16` are closed and PRs `#43`–`#44` (`main` @ `5347fec`) are merged and locally validated (including transactional outbox staging, `REPLICATION_DIVERGED` divergence retention, cross-instance freshness persistence, `#recovery` UI, and DML-only `ensureTable` `SELECT 1` probing). Remaining pre-deployment gates: formal peer acceptance/closure of `#17` and `#18`, and `#28` (AI rules compliance & instructor authorization/remediation).
 - Do **not** reset, truncate, or drop existing `Orders` tables (`20,000` / `10,000` / `10,000` canonical baseline).
 
 ### Critical Compatibility Note: `roadrunner_peer` & `RecoveryLog` (`Error 1142`)
