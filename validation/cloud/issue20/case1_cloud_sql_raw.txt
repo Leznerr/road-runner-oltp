@@ -1,0 +1,16 @@
+﻿case 1 READ UNCOMMITTED P1 central + fragment readers: 5 trial(s) done
+case 1 READ UNCOMMITTED P2 two fragment readers: 5 trial(s) done
+case 1 READ UNCOMMITTED P3 two central readers: 5 trial(s) done
+case 1 READ COMMITTED   P1 central + fragment readers: 5 trial(s) done
+case 1 READ COMMITTED   P2 two fragment readers: 5 trial(s) done
+case 1 READ COMMITTED   P3 two central readers: 5 trial(s) done
+case 1 REPEATABLE READ  P1 central + fragment readers: 5 trial(s) done
+case 1 REPEATABLE READ  P2 two fragment readers: 5 trial(s) done
+case 1 REPEATABLE READ  P3 two central readers: 5 trial(s) done
+case 1 SERIALIZABLE     P1 central + fragment readers: 5 trial(s) done
+case 1 SERIALIZABLE     P2 two fragment readers: 5 trial(s) done
+case 1 SERIALIZABLE     P3 two central readers: 5 trial(s) done
+Cleaned up 120 fixture rows for runTag mxbcx61d-sy9.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+
+60 runs written to /opt/road-runner-oltp/validation/concurrency/case1_cloud.md
