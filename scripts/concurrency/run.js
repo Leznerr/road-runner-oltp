@@ -36,6 +36,7 @@ const { LEVELS, PLACEMENTS, CASE_RUNNERS, runUncoordinatedWritesCase } = require
 const { measureIsolationLevelThroughput } = require('./bench');
 const { removeFixtures } = require('./fixtures');
 const { createSignalingReplicator, createStandInReplicator } = require('./replicator');
+const { createTelemetryPoolManager } = require('./telemetry');
 const { writeCaseReport } = require('./report');
 
 const LOCAL_TARGETS = Object.freeze({
@@ -58,6 +59,7 @@ function parseHarnessOptions(argv) {
       workers: { type: 'string', default: '8' },
       'hot-rows': { type: 'string', default: '20' },
       repeat: { type: 'string', default: '1' },
+      seed: { type: 'string', default: '20261206' },
       baseline: { type: 'boolean', default: false },
     },
     strict: true,
@@ -78,6 +80,8 @@ function parseHarnessOptions(argv) {
   if (!Number.isInteger(hotRows) || hotRows < 1 || hotRows > 100) throw new Error('--hot-rows must be 1..100');
   const repeat = Number(values.repeat);
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) throw new Error('--repeat must be 1..20');
+  const seed = Number(values.seed);
+  if (!Number.isInteger(seed) || seed < 1) throw new Error('--seed must be a positive integer');
   if (values.baseline && caseNumber !== 3) throw new Error('--baseline applies to --case 3 only');
 
   return {
@@ -90,8 +94,15 @@ function parseHarnessOptions(argv) {
     workers,
     hotRows,
     repeat,
+    seed,
     baseline: values.baseline,
   };
+}
+
+function rotateLevelsForRound(levels, round) {
+  if (!Array.isArray(levels) || levels.length <= 1) return levels ? [...levels] : [];
+  const offset = (round - 1) % levels.length;
+  return [...levels.slice(offset), ...levels.slice(0, offset)];
 }
 
 /** Refuses to mutate anything other than the intended, authorized databases. */
@@ -217,7 +228,8 @@ async function runHarness(options, deps = {}) {
   } = deps;
   const config = loadConfigFn();
   assertAuthorizedTarget(config, options);
-  const poolManager = createPoolManagerFn(config);
+  const rawPoolManager = createPoolManagerFn(config);
+  const poolManager = createTelemetryPoolManager(rawPoolManager);
 
   const roleC = createReplicationManagerFn({ config, poolManager });
   const recoveryManager = createRecoveryManagerFn({
@@ -246,6 +258,7 @@ async function runHarness(options, deps = {}) {
   let sequence = 0;
   const ctx = {
     poolManager,
+    telemetry: poolManager.telemetry || null,
     coordinator,
     signals,
     runTag: `${Date.now().toString(36)}-${process.pid.toString(36)}`,
@@ -336,16 +349,27 @@ async function runHarness(options, deps = {}) {
           `case ${options.caseNumber} ${level.padEnd(16)} ${placement.id} ${placement.label}: ${options.repeat} trial(s) done`
         );
       }
-      if (options.bench) {
-        for (let trial = 1; trial <= options.repeat; trial += 1) {
+    }
+    if (options.bench) {
+      const baseSeed = Number.isInteger(options.seed) ? options.seed : 20261206;
+      for (let round = 1; round <= options.repeat; round += 1) {
+        const rotatedLevels = rotateLevelsForRound(options.levels, round);
+        for (let orderIdx = 0; orderIdx < rotatedLevels.length; orderIdx += 1) {
+          const level = rotatedLevels[orderIdx];
+          const runSeed = baseSeed + (round - 1) * 100 + orderIdx;
           const bench = await measureIsolationLevelThroughput(ctx, level, {
             workers: options.workers,
             durationS: options.durationS,
             rows: options.hotRows,
+            seed: runSeed,
+            round,
+            executionOrder: orderIdx + 1,
           });
-          benchmarks.push({ ...bench, trial });
+          benchmarks.push({ ...bench, trial: round });
           console.log(
-            `bench  ${level.padEnd(16)} trial ${trial}: ${bench.txPerSecond} tx/s, p95 ${bench.p95Ms} ms, errors ${bench.errorTotal}`
+            `bench  round ${round} (#${orderIdx + 1}) ${level.padEnd(16)}: ` +
+              `${bench.confirmedConsistentTps} confirmed tx/s (${bench.localCommitTps} local tx/s), ` +
+              `p95 ${bench.p95Ms} ms, unconfirmed ${bench.unconfirmedPropagationWrites}, errors ${bench.errorTotal}`
           );
         }
       }
@@ -453,6 +477,7 @@ if (require.main === module) {
 
 module.exports = {
   parseHarnessOptions,
+  rotateLevelsForRound,
   assertAuthorizedTarget,
   summarizeRecoveryStatus,
   runHarness,
