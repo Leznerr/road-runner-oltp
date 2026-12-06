@@ -1,3 +1,5 @@
+> **[SUPERSEDED HISTORICAL RECORD]** Preserved as the `2026-12-04` PR #36 code-review fixes snapshot. Superseded on `main` @ `5347fec` by [ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md).
+
 # PR #36 Code-Review Fixes & Dry-Run Validation Record
 
 - **Branch:** `ops/issue19-cloud-deploy-prep`

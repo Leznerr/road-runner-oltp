@@ -1,6 +1,6 @@
 {
   "status": "PASS",
-  "testedAt": "2026-12-04T15:21:12.963Z",
+  "testedAt": "2026-12-06T03:56:28.858Z",
   "ordersByNode": {
     "central": {
       "node": "central",
@@ -81,8 +81,8 @@
   },
   "concurrencyHeading": "Concurrency",
   "replicationDom": {
-    "statusTitle": "No propagations yet",
-    "rowCount": 0
+    "statusTitle": "5 recent propagations",
+    "rowCount": 5
   },
   "recoveryDom": {
     "statusTitle": "All outboxes clean",

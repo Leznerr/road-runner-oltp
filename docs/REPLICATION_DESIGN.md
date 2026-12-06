@@ -1,6 +1,6 @@
 # Road Runner — Replication & Transparent Access Design (Role C)
 
-> **Status:** Implemented, unit-tested, integration-tested against the local Docker nodes, and run locally for Case 3 (5 trials per cell). **The graded runs on CCS Cloud are still pending** (§10).
+> **Status:** Implemented, unit-tested (`180/180`), integration-tested (`25/25`) against the local Docker nodes, and locally validated at `main` @ `5347fec` (Cases 1–3 with Role C active replication & Role D recovery, plus Issue #17 outage/freshness/divergence checks). **Cloud deployment (`#19`) and graded runs on CCS Cloud (`#20–#24`) remain pending** (§10).
 > **Owner:** Role C (Data Sync + Access).
 > **Reviewers:** Role A (Servers + Basic App), Role B (Transactions + Concurrency), Role D (Failure + Recovery).
 > **Feeds:** Report §3 (shared with B), together with [CONCURRENCY_DESIGN.md](CONCURRENCY_DESIGN.md).
@@ -198,7 +198,7 @@ A field is applied when the target still holds the entry's `before` value, or a 
 
 `assignedColumns` is stored inside the existing `after_json` value, so no schema change is needed on the DML-only cloud peers.
 
-Concurrent replay treats a fetched batch as candidates, not permission to apply: each record's exact status is rechecked under the shared per-order locks, and settlement occurs before release. A settled candidate is reported `already_handled`, not applied again. A mixed conflict returns `partially_applied` with applied, already-matching, superseded and unresolved columns; the existing `skipped_stale` enum stores a `PARTIAL_REPLAY:` note in `last_error`, and recovery status exposes a separate `partially_applied` count. A partial result is not a full apply. Target commit and outbox settlement remain non-atomic; failed settlement stops the batch and leaves pending work for retry. These rules do not establish general exactly-once recovery after arbitrary failures.
+Concurrent replay treats a fetched batch as candidates, not permission to apply: each record's exact status is rechecked under the shared per-order locks, and settlement occurs before release. A settled candidate is reported `already_handled`, not applied again. A mixed conflict returns `partially_applied` with applied, already-matching, superseded and unresolved columns; the existing `skipped_stale` enum stores a `PARTIAL_REPLAY:` note in `last_error`, and recovery status exposes a separate `partially_applied` count. A partial result is not a full apply. Note the distinction between **source-side transactional outbox staging** (an `in_flight` `RecoveryLog` row is inserted inside the local source `Orders` transaction so a staging failure rolls back the `Orders` write and avoids unlogged committed gaps) and **target-side replay settlement** (remote target apply and source-outbox settlement occur in separate operations — failed settlement stops the batch and leaves the `pending` entry safely idempotently retryable). Unexplained non-assigned `divergedColumns` reported by live `replicateMutation` are treated as `REPLICATION_DIVERGED` failures unless explained by pending recovery targeting `sourceNode`, keeping the `RecoveryLog` divergence record durable across restarts and instances so freshness reports `unverified` instead of `current`. These rules do not establish general two-phase atomic commit or general exactly-once recovery after arbitrary failures.
 
 ---
 
@@ -408,12 +408,12 @@ The Replication page replaces the "not implemented" placeholder:
 
 ---
 
-## 8. Open questions for the team
+## 8. Integration decisions (resolved)
 
-1. **D:** Should failed propagations be persisted by D's missed-write log, using the `{ op, id, before, after, sourceNode }` payload, and replayed through `replicateMutation`? The apply rules are designed for that.
-2. **D:** How should a fragment catch up on `divergedColumns` after it rejoins: a full-row copy from Node 1, or a replay of the missed writes?
-3. **A:** The read routes now return bare rows and report the answering copy in headers. Does that fit the reports you are building, or do you need the source in the body?
-4. **B:** Please review the `action` pass-through added to `src/transactions/index.js` (§4.2).
+1. **D (Outbox & replay):** Implemented via MySQL `RecoveryLog` transactional outbox staging (`in_flight` inserted atomically inside the source transaction, settled post-commit or retained for ordered idempotent replay through `replicateMutation`), closed under `#16` and hardened in PR `#44` (`5347fec`).
+2. **D (`divergedColumns`):** Unexplained non-assigned `divergedColumns` from `replicateMutation` trigger `REPLICATION_DIVERGED` handling and durable `RecoveryLog` divergence retention (`skipped_stale` conflict rules), preventing stale replays from overwriting newer target data while reporting `X-Read-Freshness: unverified` until resolved (`#17` / PR `#44`).
+3. **A (Read metadata):** Read routes return bare rows and expose `X-Read-Source`, `X-Read-Missing`, and `X-Read-Freshness` headers consumed by `public/js/orders.mjs` for incomplete/stale UI warnings (`#17`).
+4. **B (`action` pass-through):** `src/transactions/index.js` passes `action` (`inserted` / `updated` / `deleted` / `already-applied`) and `divergedColumns` through from Role C.
 
 ---
 

@@ -1,13 +1,13 @@
 {
-  "runTag": "MCO2-VAL18C-mx94qmt5",
-  "testedAt": "2026-12-04T15:19:43.867Z",
+  "runTag": "MCO2-VAL18C-mxbb7olg",
+  "testedAt": "2026-12-06T03:56:29.383Z",
   "replicationApi": {
     "oddEventsCount": 4,
     "centralEventsCount": 7
   },
   "bidirectionalLive": {
-    "oddOrderId": 21059,
-    "evenOrderId": 21058,
+    "oddOrderId": 22165,
+    "evenOrderId": 22164,
     "oddDirection": "odd->central",
     "evenDirection": "central->even"
   },
@@ -33,8 +33,8 @@
   },
   "cleanup": {
     "deletedIds": [
-      21059,
-      21058
+      22165,
+      22164
     ]
   }
 }

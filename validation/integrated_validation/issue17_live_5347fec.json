@@ -1,0 +1,255 @@
+﻿{
+  "status": "PASS",
+  "results": {
+    "transparentSortingAndTies": [
+      {
+        "query": {
+          "sortBy": "deliveryDate",
+          "sortDir": "ASC",
+          "limit": 25,
+          "page": 1
+        },
+        "count": 25,
+        "matchesCentralSqlAcrossAll3Apps": true
+      },
+      {
+        "query": {
+          "sortBy": "deliveryDate",
+          "sortDir": "ASC",
+          "limit": 25,
+          "page": 2
+        },
+        "count": 25,
+        "matchesCentralSqlAcrossAll3Apps": true
+      },
+      {
+        "query": {
+          "sortBy": "userId",
+          "sortDir": "DESC",
+          "limit": 25,
+          "page": 1
+        },
+        "count": 25,
+        "matchesCentralSqlAcrossAll3Apps": true
+      },
+      {
+        "query": {
+          "sortBy": "userId",
+          "sortDir": "DESC",
+          "limit": 25,
+          "page": 2
+        },
+        "count": 25,
+        "matchesCentralSqlAcrossAll3Apps": true
+      },
+      {
+        "query": {
+          "sortBy": "deliveryRiderId",
+          "sortDir": "ASC",
+          "limit": 10,
+          "page": 1
+        },
+        "count": 10,
+        "matchesCentralSqlAcrossAll3Apps": true
+      },
+      {
+        "query": {
+          "sortBy": "deliveryRiderId",
+          "sortDir": "ASC",
+          "limit": 10,
+          "page": 2
+        },
+        "count": 10,
+        "matchesCentralSqlAcrossAll3Apps": true
+      }
+    ],
+    "singleRecordAndPrefixSearch": "PASS",
+    "centralDownBothFragments": {
+      "fallbackSorts": [
+        {
+          "query": {
+            "sortBy": "deliveryDate",
+            "sortDir": "ASC",
+            "limit": 25,
+            "page": 1
+          },
+          "count": 25,
+          "source": "fragments",
+          "freshness": "unverified"
+        },
+        {
+          "query": {
+            "sortBy": "deliveryDate",
+            "sortDir": "ASC",
+            "limit": 25,
+            "page": 2
+          },
+          "count": 25,
+          "source": "fragments",
+          "freshness": "unverified"
+        }
+      ],
+      "uiNoticeBothFragments": {
+        "tone": "warning",
+        "title": "Results may be out of date",
+        "description": "25 orders on this page. Node 1 (central) is unavailable, so these results come from the fragment copies. Changes that had not reached them before the outage are not shown.",
+        "rowCount": 25,
+        "firstId": "1"
+      },
+      "createDuringCentralOutage": "503 CENTRAL_UNAVAILABLE"
+    },
+    "centralDownEvenMissing": {
+      "missingHeader": "even",
+      "freshnessHeader": "unverified",
+      "evenRecord2StatusAcrossAll3": 503,
+      "oddRecord1StatusAcrossAll3": 200,
+      "uiNoticeMissingEven": {
+        "tone": "warning",
+        "title": "Incomplete results: part of the data is unreachable",
+        "description": "25 orders on this page. Node 1 (central) and the even fragment cannot be reached, so even-numbered orders are missing from this list. The rest may also be out of date.",
+        "rowCount": 25,
+        "firstId": "1"
+      }
+    },
+    "staleOddToCentral": {
+      "orderId": 21967,
+      "duringCatchupHeaders": {
+        "central": "catching-up",
+        "odd": "catching-up",
+        "even": "catching-up"
+      },
+      "uiDuringCatchup": {
+        "tone": "warning",
+        "title": "Results may be out of date",
+        "description": "1 order on this page. Some changes have not reached Node 1 (central) yet; recovery is applying them. Search again shortly to see them.",
+        "rowCount": 1,
+        "firstId": "21967"
+      },
+      "replayCentral": {
+        "targetNode": "central",
+        "status": "completed",
+        "applied": 1,
+        "alreadyApplied": 0,
+        "alreadyHandled": 0,
+        "partiallyApplied": 0,
+        "skippedStale": 0,
+        "failed": 0,
+        "remaining": 0,
+        "unreachableLogs": [],
+        "details": [
+          {
+            "logNode": "odd",
+            "seq": 240,
+            "op": "update",
+            "id": 21967,
+            "outcome": "applied",
+            "appliedColumns": [
+              "deliveryRiderId"
+            ],
+            "supersededColumns": [],
+            "unresolvedColumns": [],
+            "alreadyMatchingColumns": []
+          }
+        ]
+      },
+      "uiAfterRecovery": {
+        "tone": "success",
+        "title": "1 order on this page",
+        "description": "",
+        "rowCount": 1,
+        "firstId": "21967"
+      }
+    },
+    "staleCentralToEven": {
+      "orderId": 21968,
+      "evenStaleBeforeReplay": 101,
+      "centralServedWhileHealthy": "current",
+      "staleEvenHeadersWhileCentralDown": {
+        "central": "unverified",
+        "odd": "unverified",
+        "even": "unverified"
+      },
+      "uiStaleEvenWhileCentralDown": {
+        "tone": "warning",
+        "title": "Results may be out of date",
+        "description": "1 order on this page. Node 1 (central) is unavailable, so these results come from the fragment copies. Changes that had not reached them before the outage are not shown.",
+        "rowCount": 1,
+        "firstId": "21968"
+      },
+      "replayEven": {
+        "targetNode": "even",
+        "status": "completed",
+        "applied": 1,
+        "alreadyApplied": 0,
+        "alreadyHandled": 0,
+        "partiallyApplied": 0,
+        "skippedStale": 0,
+        "failed": 0,
+        "remaining": 0,
+        "unreachableLogs": [],
+        "details": [
+          {
+            "logNode": "central",
+            "seq": 680,
+            "op": "update",
+            "id": 21968,
+            "outcome": "applied",
+            "appliedColumns": [
+              "userId"
+            ],
+            "supersededColumns": [],
+            "unresolvedColumns": [],
+            "alreadyMatchingColumns": []
+          }
+        ]
+      },
+      "reconciledEvenSql": 888,
+      "freshnessAfter": "current"
+    },
+    "unresolvedDivergence": {
+      "orderId": 21968,
+      "evenPreservedRiderId": 999,
+      "replayResult": {
+        "targetNode": "even",
+        "status": "completed",
+        "applied": 0,
+        "alreadyApplied": 0,
+        "alreadyHandled": 0,
+        "partiallyApplied": 0,
+        "skippedStale": 1,
+        "failed": 0,
+        "remaining": 0,
+        "unreachableLogs": [],
+        "details": [
+          {
+            "logNode": "central",
+            "seq": 681,
+            "op": "update",
+            "id": 21968,
+            "outcome": "stale",
+            "appliedColumns": [],
+            "supersededColumns": [],
+            "unresolvedColumns": [
+              "deliveryRiderId"
+            ],
+            "alreadyMatchingColumns": []
+          }
+        ]
+      },
+      "headersAcrossAll3Apps": {
+        "central": "unverified",
+        "odd": "unverified",
+        "even": "unverified"
+      },
+      "uiNotice": {
+        "tone": "warning",
+        "title": "Could not confirm results are up to date",
+        "description": "1 order on this page. A recovery log could not be read or still has unresolved conflicts, so some changes may differ from Node 1 (central).",
+        "rowCount": 1,
+        "firstId": "21968"
+      }
+    }
+  },
+  "postReadFreshness": "current"
+}
+

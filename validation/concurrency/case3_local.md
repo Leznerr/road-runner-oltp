@@ -1,31 +1,31 @@
 # Case 3 — concurrent writers to the same order (local)
 
-Generated 2026-12-03T15:58:36.262Z from commit `48c1932` on MySQL central 8.0.46, odd 8.0.46, even 8.0.46.
+Generated 2026-12-06T03:59:33.473Z from commit `5347fec` on MySQL central 8.0.46, odd 8.0.46, even 8.0.46.
 Replication during this run: **Role C replication module**. Lock timeout 5 s. Each placement × level was run **5** time(s); rates show how many trials showed the effect, timings are mean ± sd.
 
 ## Runs (with the transaction coordinator)
 
 | Level | Run | Writers (op: served by → wrote ⇒ replicated to) | Trials | Serialized | Lost update | Copies correct | W2 lock wait (ms) | Pass |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| READ UNCOMMITTED | P1 | update: central → central ⇒ even, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 376.5 ± 75.4 | 5/5 |
-| READ UNCOMMITTED | P2 | update: even → even ⇒ central, update: odd → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 375.6 ± 74.2 | 5/5 |
-| READ UNCOMMITTED | P3 | update: even → even ⇒ central, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 330.1 ± 10.5 | 5/5 |
-| READ UNCOMMITTED | P4 | update: even → even ⇒ central, delete: central → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 328.4 ± 7.2 | 5/5 |
+| READ UNCOMMITTED | P1 | update: central → central ⇒ even, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 340.7 ± 5.1 | 5/5 |
+| READ UNCOMMITTED | P2 | update: even → even ⇒ central, update: odd → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 337.9 ± 7.8 | 5/5 |
+| READ UNCOMMITTED | P3 | update: even → even ⇒ central, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 349.8 ± 22.1 | 5/5 |
+| READ UNCOMMITTED | P4 | update: even → even ⇒ central, delete: central → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 375.3 ± 33.6 | 5/5 |
 | READ UNCOMMITTED | P5 | delete: odd → odd ⇒ central, update: central → NOT_FOUND | 5 | 5/5 | 0/5 | 5/5 | — | 5/5 |
-| READ COMMITTED | P1 | update: central → central ⇒ even, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 330.5 ± 6.3 | 5/5 |
-| READ COMMITTED | P2 | update: even → even ⇒ central, update: odd → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 326.5 ± 3.7 | 5/5 |
-| READ COMMITTED | P3 | update: even → even ⇒ central, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 333.3 ± 8.1 | 5/5 |
-| READ COMMITTED | P4 | update: even → even ⇒ central, delete: central → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 332.0 ± 4.5 | 5/5 |
+| READ COMMITTED | P1 | update: central → central ⇒ even, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 340.3 ± 7.2 | 5/5 |
+| READ COMMITTED | P2 | update: even → even ⇒ central, update: odd → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 347.5 ± 12.2 | 5/5 |
+| READ COMMITTED | P3 | update: even → even ⇒ central, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 339.6 ± 9.7 | 5/5 |
+| READ COMMITTED | P4 | update: even → even ⇒ central, delete: central → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 354.2 ± 21.2 | 5/5 |
 | READ COMMITTED | P5 | delete: odd → odd ⇒ central, update: central → NOT_FOUND | 5 | 5/5 | 0/5 | 5/5 | — | 5/5 |
-| REPEATABLE READ | P1 | update: central → central ⇒ even, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 348.8 ± 40.3 | 5/5 |
-| REPEATABLE READ | P2 | update: even → even ⇒ central, update: odd → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 336.1 ± 8.4 | 5/5 |
-| REPEATABLE READ | P3 | update: even → even ⇒ central, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 340.0 ± 17.0 | 5/5 |
-| REPEATABLE READ | P4 | update: even → even ⇒ central, delete: central → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 330.9 ± 9.4 | 5/5 |
+| REPEATABLE READ | P1 | update: central → central ⇒ even, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 351.9 ± 14.3 | 5/5 |
+| REPEATABLE READ | P2 | update: even → even ⇒ central, update: odd → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 342.0 ± 6.1 | 5/5 |
+| REPEATABLE READ | P3 | update: even → even ⇒ central, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 345.9 ± 17.9 | 5/5 |
+| REPEATABLE READ | P4 | update: even → even ⇒ central, delete: central → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 337.4 ± 7.0 | 5/5 |
 | REPEATABLE READ | P5 | delete: odd → odd ⇒ central, update: central → NOT_FOUND | 5 | 5/5 | 0/5 | 5/5 | — | 5/5 |
-| SERIALIZABLE | P1 | update: central → central ⇒ even, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 328.9 ± 6.6 | 5/5 |
-| SERIALIZABLE | P2 | update: even → even ⇒ central, update: odd → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 339.5 ± 27.2 | 5/5 |
-| SERIALIZABLE | P3 | update: even → even ⇒ central, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 331.6 ± 7.4 | 5/5 |
-| SERIALIZABLE | P4 | update: even → even ⇒ central, delete: central → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 333.1 ± 5.7 | 5/5 |
+| SERIALIZABLE | P1 | update: central → central ⇒ even, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 333.7 ± 8.4 | 5/5 |
+| SERIALIZABLE | P2 | update: even → even ⇒ central, update: odd → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 330.9 ± 2.8 | 5/5 |
+| SERIALIZABLE | P3 | update: even → even ⇒ central, update: even → even ⇒ central | 5 | 5/5 | 0/5 | 5/5 | 339.7 ± 6.8 | 5/5 |
+| SERIALIZABLE | P4 | update: even → even ⇒ central, delete: central → central ⇒ even | 5 | 5/5 | 0/5 | 5/5 | 334.6 ± 7.1 | 5/5 |
 | SERIALIZABLE | P5 | delete: odd → odd ⇒ central, update: central → NOT_FOUND | 5 | 5/5 | 0/5 | 5/5 | — | 5/5 |
 
 ## Control group: the same writers without the coordinator

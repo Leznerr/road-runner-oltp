@@ -9,16 +9,16 @@
 | **Canonical Schema** | [sql/01_schema.sql](../../sql/01_schema.sql) | 5 columns (`id INT PK`, `orderNumber VARCHAR(50) UNIQUE`, `userId INT`, `deliveryDate DATE`, `deliveryRiderId INT`), `InnoDB`, `utf8mb4_0900_ai_ci` | Local (`npm run verify:nodes`) and CCS Cloud (`20247`/`20248`/`20249`) verified identical (`InnoDB`, `utf8mb4_0900_ai_ci`) |
 | **Live CCS Cloud Parity (`2026-12-04`)** | `roadrunner_central`, `roadrunner_shard_odd`, `roadrunner_shard_even` | Read-only 128-bit content XOR across `(id, orderNumber, userId, DATE_FORMAT(deliveryDate,'%Y-%m-%d'), deliveryRiderId)` | **Central:** `20,000` rows (`1..20000`, `10k` odd / `10k` even), XOR `(3629039007578785580, 15517693662732792289)` matches local `Orders` `1..20000` verbatim.<br>**Odd:** `10,000` rows (`1..19999`), XOR `(13835231348736137841, 13295059985066158084)`.<br>**Even:** `10,000` rows (`2..20000`), XOR `(17463958953913294173, 8059304466020850149)`.<br>**Parity:** `odd ^ even == central` (`true` / `true`). |
 
-## 2. Release Blockers Preventing Immediate Issue #19 Execution
-Do **not** deploy to `stadvdb-s01-02-server0..2` until these remaining dependencies clear (`#14` and `#15` are closed on GitHub; `#recovery` UI and DML-only `ensureTable` compatibility are merged in `main` @ `2c6eff4`):
-1. **`#16` Recovery Validation Sign-off (Jose / Jomi):** Review and merge permanent live MySQL durability regression coverage (rollback, uncertain/killed session, post-commit interruption, restart recovery, settlement failure, and `skipped_stale` accounting) and close `#16`.
-2. **`#17` Consistency & Freshness Fixes (Sunny):** Surface/retain residual `divergedColumns` (including `REPLICATION_DIVERGED` replay), replace process-local `unloggedTargets` so freshness stays consistent across all 3 instances and restarts, and close `#17`.
-3. **`#18` & `#28` Release Gates (Renzel / Team + Instructor):** Re-run full `#18` validation against the final merged commit, obtain instructor authorization/remediation under `#28`, and close `#18`.
+## 2. Release Gates Before Issue #19 Cloud Deployment Execution
+Code and local validation for `#14–#17` and local `#18` are merged on `main` @ `5347fec` (`#12–#16` closed on GitHub; PRs `#43` and `#44` merged; consolidated evidence in [ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md)). Do **not** deploy to `stadvdb-s01-02-server0..2` until these governance/review gates clear:
+1. **`#17` & `#18` Peer Review and Closure (Sunny / Renzel / Team):** Complete teammate review of consolidated `5347fec` validation evidence and close Issues `#17` and `#18`.
+2. **`#28` Compliance & Instructor Clearance (Team + Instructor):** Complete GenAI compliance records, prompt deliverables, and obtain required instructor clearance/remediation under `#28`.
+3. **Then Execute `#19`:** Check out the approved `main` commit (`5347fec` or any subsequent doc-only sync commit) on all three cloud VMs and follow Step A below.
 
 ## 3. Exact Copy-Paste Execution Sequence Once Blockers Clear
 
 ### Step A — Deploy on All Three CCS Cloud VMs (`20247` -> `server0`, `20248` -> `server1`, `20249` -> `server2`)
-Replace `<APPROVED_COMMIT>` with the final merged `main` SHA after `#16` UI + `#18` close:
+Replace `<APPROVED_COMMIT>` with the final reviewed `main` commit SHA once `#17`, `#18`, and `#28` clear:
 ```bash
 git clone https://github.com/Leznerr/road-runner-oltp.git /opt/road-runner-oltp
 cd /opt/road-runner-oltp

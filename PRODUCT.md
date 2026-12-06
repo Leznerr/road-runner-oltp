@@ -20,7 +20,7 @@ Order operations use a single logical service across the central database and th
 
 ## Capabilities and constraints
 
-Node Status checks authenticated connectivity to all three configured databases. The Orders page adds, edits, and deletes orders through the transaction coordinator. The Concurrency page explains the write protocol and lists the writes made in the session. Order search, order lookup, and report routes still return HTTP 501, and replication and recovery await their backend integrations. The console uses semantic HTML, vanilla JavaScript, Tailwind CSS v4, and existing Express static delivery.
+Node Status checks authenticated connectivity to all three configured databases. The Orders page supports create, edit, delete, transparent search, sort, pagination, and incomplete/freshness warnings (`X-Read-Source`, `X-Read-Missing`, `X-Read-Freshness`) across all three instances. Reports generates live `text/plain` summary, integrity, and delivery operational reports. The Concurrency page explains the strict 2PL write protocol and session log, Replication surfaces recent propagations (`/api/replication/events`), and Recovery exposes per-node `RecoveryLog` status and manual replay (`/api/recovery/status`, `/api/recovery/replay`). The console uses semantic HTML, vanilla JavaScript, Tailwind CSS v4, and existing Express static delivery.
 
 ## Brand commitments
 

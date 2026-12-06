@@ -1,3 +1,5 @@
+> **[SUPERSEDED HISTORICAL RECORD]** Preserved as the `2026-12-04` PR #38 + PR #39 validation snapshot. Superseded on `main` @ `5347fec` by [ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md).
+
 # PR #38 + PR #39 Validation Summary (`1b98b2c` + `main` -> `252f2d0`, combined with PR #39 `62e4c0d`)
 
 - **Branch (`PR #38`):** `fix/stale-replica-updates` (synced with `origin/main` `d72f0d6`, including merged PR `#36`, at commit `252f2d0b0a3e64c9ebbdfece98ff04697659efd0`)

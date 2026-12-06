@@ -1,3 +1,5 @@
+> **[SUPERSEDED HISTORICAL RECORD]** Preserved as the `2026-12-04` PR #36 baseline validation record (`7b1abfe`). Superseded on `main` @ `5347fec` by [ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md).
+
 # PR #36 Final Validation Evidence (Code Baseline `7b1abfe`)
 
 - **Branch:** `ops/issue19-cloud-deploy-prep`

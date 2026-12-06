@@ -1,3 +1,5 @@
+> **[SUPERSEDED HISTORICAL RECORD]** Preserved as the `2026-12-04` cloud-readiness snapshot (`b5b86f6`). Superseded on `main` @ `5347fec` by [ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md) and [ISSUE19_MCO1_PROVENANCE_AND_DEPLOY_RUNBOOK.md](ISSUE19_MCO1_PROVENANCE_AND_DEPLOY_RUNBOOK.md).
+
 # CCS Cloud Environment Audit & Readiness Preparation (Issue #19)
 
 - **Audit Date:** 2026-12-04 (Asia/Manila)
