@@ -1,0 +1,93 @@
+{
+  "testedAt": "2026-12-06T14:13:40.007Z",
+  "health": {
+    "central": {
+      "status": "healthy",
+      "application": {
+        "status": "reachable",
+        "nodeId": "central"
+      },
+      "checkedAt": "2026-12-06T14:13:40.071Z",
+      "durationMs": 1,
+      "nodes": [
+        {
+          "id": "central",
+          "status": "reachable",
+          "durationMs": 0
+        },
+        {
+          "id": "odd",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "even",
+          "status": "reachable",
+          "durationMs": 1
+        }
+      ]
+    },
+    "odd": {
+      "status": "healthy",
+      "application": {
+        "status": "reachable",
+        "nodeId": "odd"
+      },
+      "checkedAt": "2026-12-06T14:13:40.095Z",
+      "durationMs": 1,
+      "nodes": [
+        {
+          "id": "central",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "odd",
+          "status": "reachable",
+          "durationMs": 0
+        },
+        {
+          "id": "even",
+          "status": "reachable",
+          "durationMs": 1
+        }
+      ]
+    },
+    "even": {
+      "status": "healthy",
+      "application": {
+        "status": "reachable",
+        "nodeId": "even"
+      },
+      "checkedAt": "2026-12-06T14:13:40.115Z",
+      "durationMs": 1,
+      "nodes": [
+        {
+          "id": "central",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "odd",
+          "status": "reachable",
+          "durationMs": 1
+        },
+        {
+          "id": "even",
+          "status": "reachable",
+          "durationMs": 0
+        }
+      ]
+    }
+  },
+  "checks": {
+    "createdRuntimeIsolation": "READ COMMITTED",
+    "oddCreatedId": 21375,
+    "evenCreatedId": 21376,
+    "transparentReadsAll3Apps": "PASS",
+    "bidirectionalReadWriteAndWriteWrite": "PASS",
+    "convergedEvenRider": 601,
+    "convergedOddRider": 502,
+    "deleteAndCleanup": "PASS"
+  }
+}

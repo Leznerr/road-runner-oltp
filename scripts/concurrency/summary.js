@@ -3,8 +3,8 @@
 
 /**
  * Merges validation/concurrency/case{1,2,3}_<target>.json into one comparison of
- * all three cases across the four isolation levels (the 36 planned runs), for
- * report §3.
+ * all three cases across the four isolation levels and checks Cases 1-3 +
+ * recovery readiness gates before summarizing the isolation-level selection.
  *
  *   npm run test:concurrency:summary [-- --target local|cloud]
  */
@@ -18,19 +18,471 @@ const {
   selectIsolationLevel,
   formatRate,
   isValidCase1Run,
+  isValidCase2Run,
+  getAcceptedConfirmedReads,
+  getDbSuccessfulReads,
   markdownTable,
   selectionSentence,
 } = require('./report');
+const { auditCloudRecoveryRecords, commitsMatch } = require('../recovery/audit-cloud-records');
 
 const LEVELS = Object.freeze(['READ UNCOMMITTED', 'READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE']);
+const RECOVERY_CASES = Object.freeze(['FR-1', 'FR-2', 'FR-3', 'FR-4']);
+const RECOVERY_DIR = path.resolve(__dirname, '../../validation/recovery');
+const CLOUD_RECOVERY_DIR = path.resolve(__dirname, '../../validation/cloud/issue23');
 
-function loadCaseResults(target) {
+function loadCaseResults(target, outDir = OUTPUT_DIR) {
   const results = {};
   for (const caseNumber of [1, 2, 3]) {
-    const file = path.join(OUTPUT_DIR, `case${caseNumber}_${target}.json`);
+    const file = path.join(outDir, `case${caseNumber}_${target}.json`);
     if (fs.existsSync(file)) results[caseNumber] = JSON.parse(fs.readFileSync(file, 'utf8'));
   }
   return results;
+}
+
+function inferCasesFromFilename(filename) {
+  if (/^fr1_fr2_/i.test(filename)) return ['FR-1', 'FR-2'];
+  if (/^fr3_fr4_/i.test(filename)) return ['FR-3', 'FR-4'];
+  const single = filename.match(/^fr([1-4])(?:_|\b)/i);
+  if (single) return [`FR-${single[1]}`];
+  return [];
+}
+
+function inferCasesFromText(text, filename) {
+  const fromName = inferCasesFromFilename(filename);
+  const mentioned = RECOVERY_CASES.filter((c) => new RegExp(`\\b${c}\\b`, 'i').test(text));
+  if (fromName.length > 0) {
+    return fromName.every((c) => mentioned.includes(c)) ? fromName : [];
+  }
+  return mentioned;
+}
+
+function inferRunIdFromFilename(filename, target) {
+  const m12 = filename.match(/^fr1_fr2_([a-z]+)_run(\d+)\.txt$/i);
+  if (m12) return `FR12-${m12[1].toUpperCase()}-RUN${m12[2]}`;
+  const m34 = filename.match(/^fr3_fr4_([a-z]+)_run(\d+)\.txt$/i);
+  if (m34) return `FR34-${m34[1].toUpperCase()}-RUN${m34[2]}`;
+  const mSingle = filename.match(/^fr([1-4])_([a-z]+)_run(\d+)\.txt$/i);
+  if (mSingle) return `FR${mSingle[1]}-${mSingle[2].toUpperCase()}-RUN${mSingle[3]}`;
+  return `${target.toUpperCase()}-${filename}`;
+}
+
+function parseRecoveryTextRecord(filePath, target) {
+  const filename = path.basename(filePath);
+  const text = fs.readFileSync(filePath, 'utf8');
+  const reasons = [];
+
+  if (target === 'cloud' && /(?:not cloud evidence|\bLOCAL\s*,\s*Docker\s*Compose\b)/i.test(text)) {
+    reasons.push('marked as local/non-cloud evidence');
+  }
+
+  const runIdMatch = text.match(/^\s*#\s*Run ID:\s*([A-Za-z0-9_-]+)/im);
+  const runId = runIdMatch ? runIdMatch[1].trim().toUpperCase() : inferRunIdFromFilename(filename, target);
+
+  const fragmentMatch = text.match(/^\s*#\s*[^\n]*\bFragment:\s*(odd|even)\b/im);
+  const fragments = new Set();
+  if (fragmentMatch) fragments.add(fragmentMatch[1].toLowerCase());
+  else if (/^fr1_fr2_/i.test(filename) && /\bodd\b/i.test(text) && /\beven\b/i.test(text)) {
+    fragments.add('odd');
+    fragments.add('even');
+  }
+
+  const deployedCommitMatch = text.match(/Deployed app commit:\s*([0-9a-f]{7,40})/im);
+
+  const cases = inferCasesFromText(text, filename);
+  if (cases.length === 0) {
+    reasons.push('missing FR-1..FR-4 case identification');
+  }
+
+  const passMatch = text.match(/^\s*(?:#\s*)?Result:\s*PASS(?:\s*\((\d+)\/(\d+)\s*checks?\))?/im);
+  const failResult = /^\s*(?:#\s*)?Result:\s*FAIL\b/im.test(text);
+  if (failResult) reasons.push('Result: FAIL');
+  if (!passMatch) {
+    reasons.push('missing explicit Result: PASS header');
+  } else if (passMatch[1] !== undefined && passMatch[2] !== undefined) {
+    const passed = Number(passMatch[1]);
+    const total = Number(passMatch[2]);
+    if (total <= 0 || passed !== total) {
+      reasons.push(`incomplete check ratio ${passed}/${total}`);
+    }
+  }
+
+  const failLines = text.match(/^\s*(?:[-*]\s*)?\[FAIL\]/gim);
+  if (failLines && failLines.length > 0) {
+    reasons.push(`${failLines.length} [FAIL] check(s)`);
+  }
+
+  const pendingLines = text.match(/^\s*(?:[-*]\s*)?\[(?:PENDING|SKIP(?:PED)?)\]/gim);
+  if (pendingLines && pendingLines.length > 0) {
+    reasons.push(`${pendingLines.length} unresolved/skipped check(s)`);
+  }
+
+  // Ignore mid-outage pending assertions and intentional recovery-interruption checks that explicitly resolved to completed with failed=0.
+  const lines = text.split(/\r?\n/);
+  const postReplayLines = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const prev = i > 0 ? lines[i - 1] : '';
+    const prev2 = i > 1 ? lines[i - 2] : '';
+    const isInterruptionContext =
+      /stopped_on_error/i.test(line) &&
+      (/resumed=completed.*failed=0/i.test(line) || /(?:then|resumed)\s+completed\s*\(failed=0/i.test(line));
+    const isMidOutagePending =
+      /^\s*actual:\s*\d+\s+pending/i.test(line) &&
+      /(?:during the outage|durabl[ey]\s+(?:RecoveryLog outbox )?(?:holds|recorded)|pending entries targeting)/i.test(`${prev}\n${prev2}`);
+    if (!isInterruptionContext && !isMidOutagePending) {
+      postReplayLines.push(line);
+    }
+  }
+  const normalizedText = postReplayLines.join('\n');
+
+  if (/\bfailed\s*=\s*[1-9]\d*/i.test(normalizedText) || /"failed"\s*:\s*[1-9]\d*/i.test(normalizedText)) {
+    reasons.push('non-zero replay failure count');
+  }
+  if (
+    /\bunsettled\s*=\s*[1-9]\d*/i.test(normalizedText) ||
+    /"remaining"\s*:\s*[1-9]\d*/i.test(normalizedText) ||
+    /^\s*actual:\s*[1-9]\d*\s+pending\b/im.test(normalizedText)
+  ) {
+    reasons.push('unresolved pending entries after replay');
+  }
+  if (/\bskipped(?:Stale)?\s*(?:=|:)\s*[1-9]\d*/i.test(normalizedText) || /"skippedStale"\s*:\s*[1-9]\d*/i.test(normalizedText)) {
+    reasons.push('non-zero skipped stale entries');
+  }
+  if (/\bstatus\s*=\s*failed\b/i.test(normalizedText) || /"status"\s*:\s*"failed"/i.test(normalizedText)) {
+    reasons.push('replay status failed');
+  }
+
+  return {
+    sourceType: 'txt',
+    file: filename,
+    runId,
+    deployedAppCommit: deployedCommitMatch ? deployedCommitMatch[1] : null,
+    fragments: [...fragments],
+    valid: reasons.length === 0,
+    cases,
+    reasons,
+  };
+}
+
+function assessLocalRecoveryReadiness(recoveryDir, minPerCase) {
+  const casePassCounts = { 'FR-1': 0, 'FR-2': 0, 'FR-3': 0, 'FR-4': 0 };
+  const evaluated = [];
+  if (fs.existsSync(recoveryDir)) {
+    const localRe = /^fr(?:1_fr2|3_fr4|[1-4])_local_run\d+\.txt$/i;
+    for (const f of fs.readdirSync(recoveryDir).sort()) {
+      if (localRe.test(f)) evaluated.push(parseRecoveryTextRecord(path.join(recoveryDir, f), 'local'));
+    }
+  }
+  const byRunId = new Map();
+  const duplicateErrors = [];
+  for (const rec of evaluated) {
+    if (!byRunId.has(rec.runId)) byRunId.set(rec.runId, rec);
+    else duplicateErrors.push({ file: rec.file, runId: rec.runId, valid: false, cases: rec.cases, reasons: [`duplicate runId "${rec.runId}"`] });
+  }
+  const failedRecords = [...evaluated.filter((r) => !r.valid), ...duplicateErrors];
+  const uniqueValidRuns = [];
+  const fragmentsCovered = new Set();
+  for (const [runId, rec] of byRunId.entries()) {
+    if (!rec.valid || duplicateErrors.some((d) => d.runId === runId)) continue;
+    uniqueValidRuns.push(rec);
+    for (const fg of rec.fragments || []) fragmentsCovered.add(fg);
+    for (const c of [...new Set(rec.cases)]) {
+      if (Object.hasOwn(casePassCounts, c)) casePassCounts[c] += 1;
+    }
+  }
+  const missingCases = RECOVERY_CASES.filter((c) => casePassCounts[c] < minPerCase);
+  const totalCaseRecords = Object.values(casePassCounts).reduce((a, b) => a + b, 0);
+  const countsSummary = RECOVERY_CASES.map((c) => `${c}: ${casePassCounts[c]}/${minPerCase}`).join(', ');
+  const complete = failedRecords.length === 0 && missingCases.length === 0;
+  const detail = complete
+    ? `PASS (${totalCaseRecords} unique local case records across ${uniqueValidRuns.length} run(s); ${countsSummary}; 0 active unresolved/failed records).`
+    : `INCOMPLETE: ${[
+        missingCases.length ? `incomplete cases (${countsSummary})` : '',
+        failedRecords.length ? `failed/invalid record(s): ${failedRecords.map((r) => `${r.file} [${r.reasons.join('; ')}]`).join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join('; ')}.`;
+
+  return {
+    target: 'local',
+    complete,
+    casePassCounts,
+    totalCaseRecords,
+    uniqueRuns: uniqueValidRuns.length,
+    validRecords: uniqueValidRuns.length,
+    totalReconciledMissedWrites: 0,
+    interruptedRunsVerified: 0,
+    fragmentsCovered: [...fragmentsCovered].sort(),
+    fr34FragmentsCovered: [],
+    historicalFailures: [],
+    failedRecords,
+    missingCases,
+    missingFragments: [],
+    detail,
+  };
+}
+
+function assessCloudRecoveryReadiness({
+  recoveryDir = RECOVERY_DIR,
+  cloudIssue23Dir = CLOUD_RECOVERY_DIR,
+  minPerCase = 3,
+  minMissedWrites = 2,
+  minInterruptedRuns = 1,
+  expectedDeployedAppCommit = null,
+} = {}) {
+  const casePassCounts = { 'FR-1': 0, 'FR-2': 0, 'FR-3': 0, 'FR-4': 0 };
+  const textRecords = [];
+  const structuredJsonFiles = [];
+  const historicalFailures = [];
+  const failedRecords = [];
+
+  if (fs.existsSync(recoveryDir)) {
+    const cloudTxtRe = /^fr(?:1_fr2|3_fr4|[1-4])_cloud_run\d+\.txt$/i;
+    for (const f of fs.readdirSync(recoveryDir).sort()) {
+      if (cloudTxtRe.test(f)) textRecords.push(parseRecoveryTextRecord(path.join(recoveryDir, f), 'cloud'));
+    }
+  }
+
+  if (fs.existsSync(cloudIssue23Dir)) {
+    for (const f of fs.readdirSync(cloudIssue23Dir).sort()) {
+      if (f.startsWith('.')) continue;
+      const full = path.join(cloudIssue23Dir, f);
+      if (fs.statSync(full).isDirectory()) continue;
+      if (/^initial_attempt_.*\.(?:json|txt)$/i.test(f)) {
+        historicalFailures.push(f);
+      } else if (/^(?:fr(?:1|2|3|4|_).*|recovery.*|central_outage.*|fragment_outage.*)\.txt$/i.test(f)) {
+        textRecords.push(parseRecoveryTextRecord(full, 'cloud'));
+      } else if (/^(?:recovery.*|fr(?:1|2|3|4|_).*)\.json$/i.test(f)) {
+        structuredJsonFiles.push(full);
+      }
+    }
+  }
+
+  for (const t of textRecords) {
+    if (!t.valid) failedRecords.push(t);
+  }
+
+  if (structuredJsonFiles.length === 0) {
+    failedRecords.push({
+      file: 'recovery_cloud_records.json',
+      runId: 'MISSING-STRUCTURED-JSON',
+      valid: false,
+      cases: [],
+      reasons: ['missing authoritative structured cloud recovery records (text-only summaries cannot satisfy cloud readiness)'],
+    });
+  }
+
+  const seenRunIds = new Set();
+  const seenTextFiles = new Set();
+  const fragmentsCovered = new Set();
+  const fr34FragmentsCovered = new Set();
+  let uniqueRuns = 0;
+  let totalReconciledMissedWrites = 0;
+  let totalMissedWritesExpected = 0;
+  let interruptedRunsVerified = 0;
+  let interruptedRunsTotal = 0;
+  let firstAuditCommit = null;
+
+  for (const jsonPath of structuredJsonFiles) {
+    const filename = path.basename(jsonPath);
+    let report;
+    try {
+      report = auditCloudRecoveryRecords({
+        recordsPath: jsonPath,
+        recoveryDir,
+        expectedDeployedAppCommit,
+      });
+    } catch (err) {
+      failedRecords.push({ file: filename, runId: filename, valid: false, cases: [], reasons: [`invalid JSON: ${err.message}`] });
+      continue;
+    }
+
+    if (report.deployedAppCommit) {
+      if (!firstAuditCommit) firstAuditCommit = report.deployedAppCommit;
+      else if (!commitsMatch(firstAuditCommit, report.deployedAppCommit)) {
+        failedRecords.push({
+          file: filename,
+          runId: filename,
+          valid: false,
+          cases: [],
+          reasons: [`deployedAppCommit (${report.deployedAppCommit}) mismatches earlier file (${firstAuditCommit})`],
+        });
+      }
+    }
+
+    if (report.failures.length > 0) {
+      failedRecords.push({ file: filename, runId: filename, valid: false, cases: [], reasons: report.failures });
+    }
+
+    totalReconciledMissedWrites += report.missedWriteMatchedCount;
+    totalMissedWritesExpected += report.missedWriteTotalCount;
+    interruptedRunsVerified += report.interruptedExperimentsVerified;
+    interruptedRunsTotal += report.interruptedExperimentsTotal;
+
+    for (const pair of report.pairAudits) {
+      if (pair.textRecord) seenTextFiles.add(pair.textRecord.toLowerCase());
+      if (seenRunIds.has(pair.runId)) {
+        failedRecords.push({
+          file: `${filename}#${pair.runId}`,
+          runId: pair.runId,
+          valid: false,
+          cases: pair.cases,
+          reasons: [`duplicate runId "${pair.runId}" across structured cloud records`],
+        });
+        continue;
+      }
+      seenRunIds.add(pair.runId);
+      if (!pair.pairPass) continue;
+
+      uniqueRuns += 1;
+      for (const fg of String(pair.fragment || '').split('+').filter(Boolean)) {
+        fragmentsCovered.add(fg);
+        if (pair.cases.some((c) => c === 'FR-3' || c === 'FR-4')) fr34FragmentsCovered.add(fg);
+      }
+      for (const c of pair.cases) {
+        if (Object.hasOwn(casePassCounts, c)) casePassCounts[c] += 1;
+      }
+    }
+  }
+
+  for (const t of textRecords) {
+    if (t.valid && !seenTextFiles.has(t.file.toLowerCase())) {
+      failedRecords.push({
+        file: t.file,
+        runId: t.runId,
+        valid: false,
+        cases: t.cases,
+        reasons: ['unbacked text-only record without matching structured audit pair'],
+      });
+    }
+  }
+
+  const missingCases = RECOVERY_CASES.filter((c) => casePassCounts[c] < minPerCase);
+  const missingFragments =
+    uniqueRuns > 0 && ['FR-3', 'FR-4'].every((c) => casePassCounts[c] >= minPerCase)
+      ? ['odd', 'even'].filter((fg) => !fr34FragmentsCovered.has(fg))
+      : [];
+
+  if (structuredJsonFiles.length > 0) {
+    if (totalReconciledMissedWrites < minMissedWrites || totalReconciledMissedWrites !== totalMissedWritesExpected) {
+      failedRecords.push({
+        file: 'missed-writes',
+        runId: 'MISSED-WRITES',
+        valid: false,
+        cases: [],
+        reasons: [`expected >= ${minMissedWrites} fully reconciled missed writes, got ${totalReconciledMissedWrites}/${totalMissedWritesExpected}`],
+      });
+    }
+    if (interruptedRunsVerified < minInterruptedRuns || interruptedRunsVerified !== interruptedRunsTotal) {
+      failedRecords.push({
+        file: 'interruption-proof',
+        runId: 'INTERRUPTION-PROOF',
+        valid: false,
+        cases: [],
+        reasons: [`expected >= ${minInterruptedRuns} verified interrupted-recovery proof(s), got ${interruptedRunsVerified}/${interruptedRunsTotal}`],
+      });
+    }
+  }
+
+  const totalCaseRecords = Object.values(casePassCounts).reduce((a, b) => a + b, 0);
+  const complete = failedRecords.length === 0 && missingCases.length === 0 && missingFragments.length === 0;
+  const countsSummary = RECOVERY_CASES.map((c) => `${c}: ${casePassCounts[c]}/${minPerCase}`).join(', ');
+
+  let detail;
+  if (complete) {
+    const parts = [
+      `${totalCaseRecords} unique cloud case records across ${uniqueRuns} run(s)`,
+      `${totalReconciledMissedWrites} reconciled missed writes`,
+      `${interruptedRunsVerified} interrupted-recovery proof(s)`,
+      `FR-3/4 fragments: ${[...fr34FragmentsCovered].sort().join('+')}`,
+    ];
+    if (historicalFailures.length > 0) parts.push(`${historicalFailures.length} historical initial-attempt archive(s) preserved`);
+    detail = `PASS (${parts.join('; ')}; ${countsSummary}; 0 active unresolved/failed records).`;
+  } else {
+    const issueParts = [];
+    if (missingCases.length) issueParts.push(`incomplete cases (${countsSummary})`);
+    if (missingFragments.length) issueParts.push(`missing FR-3/FR-4 fragment coverage: ${missingFragments.join(', ')}`);
+    if (failedRecords.length) {
+      issueParts.push(`failed/invalid record(s): ${failedRecords.map((r) => `${r.file} [${r.reasons.join('; ')}]`).join(', ')}`);
+    }
+    detail = `BLOCKED: ${issueParts.join('; ')}.`;
+  }
+
+  return {
+    target: 'cloud',
+    complete,
+    casePassCounts,
+    totalCaseRecords,
+    uniqueRuns,
+    validRecords: uniqueRuns,
+    totalReconciledMissedWrites,
+    interruptedRunsVerified,
+    fragmentsCovered: [...fragmentsCovered].sort(),
+    fr34FragmentsCovered: [...fr34FragmentsCovered].sort(),
+    historicalFailures,
+    failedRecords,
+    missingCases,
+    missingFragments,
+    detail,
+  };
+}
+
+function assessRecoveryReadiness(target, options = {}) {
+  const { recoveryDir = RECOVERY_DIR, minPerCase = 3 } = options;
+  if (target === 'cloud') {
+    return assessCloudRecoveryReadiness(options);
+  }
+  return assessLocalRecoveryReadiness(recoveryDir, minPerCase);
+}
+
+function isValidCrossNodeTrial(caseNumber, run) {
+  if (!run || run.error || run.mode === 'uncoordinated' || run.crossNode !== true) return false;
+  if (caseNumber === 1) return isValidCase1Run(run);
+  if (caseNumber === 2) return isValidCase2Run(run);
+  if (caseNumber === 3) return run.pass === true && run.placedCorrectly !== false;
+  return false;
+}
+
+function assessCrossNodeCoverage(results, { minPerCell = 3 } = {}) {
+  const cells = [];
+  const gaps = [];
+  let totalValid = 0;
+  let totalInvalid = 0;
+
+  for (const caseNumber of [1, 2, 3]) {
+    const runs = (results[caseNumber]?.runs || []).filter((r) => r && r.mode !== 'uncoordinated');
+    for (const level of LEVELS) {
+      const levelRuns = runs.filter((r) => r.level === level);
+      const crossNodeRuns = levelRuns.filter((r) => r.crossNode === true || Boolean(r.error && r.crossNode !== false));
+      const validCount = levelRuns.filter((r) => isValidCrossNodeTrial(caseNumber, r)).length;
+      const invalidCount = crossNodeRuns.filter((r) => !isValidCrossNodeTrial(caseNumber, r)).length;
+      totalValid += validCount;
+      totalInvalid += invalidCount;
+      cells.push({ caseNumber, level, validCount, invalidCount });
+      if (validCount < minPerCell) {
+        gaps.push(`Case ${caseNumber} / ${level}: ${validCount}/${minPerCell} valid cross-node`);
+      }
+      if (invalidCount > 0) {
+        gaps.push(`Case ${caseNumber} / ${level}: ${invalidCount} failed/invalid cross-node`);
+      }
+    }
+  }
+
+  const requiredMinimum = 3 * LEVELS.length * minPerCell;
+  const complete = gaps.length === 0 && totalValid >= requiredMinimum && totalInvalid === 0;
+  return {
+    complete,
+    minPerCell,
+    requiredMinimum,
+    totalValid,
+    totalInvalid,
+    cells,
+    gaps,
+    detail: complete
+      ? `PASS (${totalValid} valid cross-node trials across Cases 1–3 × 4 levels, min ${minPerCell}/cell, >= ${requiredMinimum} required, 0 invalid)`
+      : `FAIL (${totalValid} valid cross-node, ${totalInvalid} invalid; gaps: ${gaps.slice(0, 6).join('; ')}${gaps.length > 6 ? `; +${gaps.length - 6} more` : ''})`,
+  };
 }
 
 function summarizeLevel(results, level) {
@@ -61,11 +513,12 @@ function summarizeLevel(results, level) {
   ];
 }
 
-function buildSummary(target) {
-  const results = loadCaseResults(target);
+function buildSummary(target, options = {}) {
+  const outDir = options.outDir || OUTPUT_DIR;
+  const results = loadCaseResults(target, outDir);
   const present = Object.keys(results).map(Number);
   if (present.length === 0) {
-    throw new Error(`No case results found for target "${target}" in ${OUTPUT_DIR}. Run npm run test:concurrency first.`);
+    throw new Error(`No case results found for target "${target}" in ${outDir}. Run npm run test:concurrency first.`);
   }
 
   const lines = [
@@ -92,32 +545,82 @@ function buildSummary(target) {
   ];
 
   const withBench = present.find((n) => (results[n].benchmarkSummaries || []).length);
+  let expectedDeployedAppCommit = options.expectedDeployedAppCommit || null;
+  if (!expectedDeployedAppCommit && target === 'cloud') {
+    const commits = present
+      .map((n) => results[n]?.environment?.deployedAppCommit || results[n]?.environment?.gitCommit)
+      .filter(Boolean);
+    if (commits.length > 0 && commits.every((c) => commitsMatch(c, commits[0]))) {
+      expectedDeployedAppCommit = commits[0];
+    }
+  }
+  const recoveryGate =
+    options.recoveryGate || assessRecoveryReadiness(target, { ...options, expectedDeployedAppCommit });
+  const coverageGate = options.coverageGate || assessCrossNodeCoverage(results, options);
+
   if (withBench) {
-    // Recompute from the raw data so the summary always reflects the current rule.
-    const { benchmarkSummaries, runs } = results[withBench];
-    const selection = selectIsolationLevel(runs, benchmarkSummaries);
+    // Evaluate combined coordinated runs across all present cases (not just the benchmarked case).
+    const { benchmarkSummaries } = results[withBench];
+    const combinedRuns = present.flatMap((n) => results[n].runs || []);
+    const selection = selectIsolationLevel(combinedRuns, benchmarkSummaries);
+    const allLevelsBenchmarked = LEVELS.every((lv) => benchmarkSummaries.some((b) => b.level === lv));
+    const readyToShip =
+      Boolean(selection.selected) && allLevelsBenchmarked && coverageGate.complete && recoveryGate.complete;
     lines.push(
       '',
-      `## Isolation level selection (benchmark from Case ${withBench})`,
+      `## Isolation level evaluation (Cases ${present.join(', ')} correctness gates + Case ${withBench} benchmark)`,
       '',
       markdownTable(
-        ['Level', 'tx/s (mean ± sd)', 'Blocking per run (ms)', 'Consistent'],
+        [
+          'Level',
+          'Confirmed tx/s (mean ± sd)',
+          'Local commit tx/s (mean ± sd)',
+          'Accepted / DB-OK reads (excl.)',
+          'Blocking per run (ms)',
+          'Consistent (Cases 1–3)',
+        ],
         benchmarkSummaries.map((b) => {
           const verdict = selection.verdicts.find((v) => v.level === b.level);
+          const accepted = getAcceptedConfirmedReads(b);
+          const dbOk = getDbSuccessfulReads(b);
+          const excluded = Math.max(0, dbOk - accepted);
           return [
             b.level,
-            formatMeanSd(b.tx),
+            formatMeanSd(b.confirmedTps || b.tx),
+            formatMeanSd(b.localCommitTps || b.tx),
+            `${accepted} / ${dbOk} (${excluded})`,
             Math.round(verdict.blockingMs),
             verdict.consistent ? 'yes' : `no (${verdict.reasons.join('; ')})`,
           ];
         })
       ),
       '',
-      selectionSentence(selection)
+      readyToShip || (coverageGate.complete && allLevelsBenchmarked)
+        ? selectionSentence(selection)
+        : `**Selected level (blocked):** incomplete cross-node/benchmark coverage (${selectionSentence(selection).replace(/^\*\*Selected level:\*\*\s*/, '')})`,
+      '',
+      `- **Statistical caution:** One-standard-deviation overlap is a tie-breaking heuristic only, not a formal statistical equivalence proof, and does not imply universal superiority outside this workload.`,
+      `- **Coverage gate (Cases 1–3):** ${coverageGate.detail}`,
+      `- **Recovery gate (${target}):** ${recoveryGate.detail}`,
+      `- **Readiness verdict (${target}):** ${readyToShip ? 'PASS' : 'BLOCKED'}`
+    );
+    if (!readyToShip) {
+      lines.push(
+        '',
+        `> **Provisional heuristic only:** Final system sign-off is **BLOCKED** until all three concurrency cases (≥ 3 valid cross-node repetitions per case × 4 isolation levels) and all four ${target} recovery cases (` +
+          `${target === 'cloud' ? 'FR-1 through FR-4 / Issue #23' : 'FR-1 through FR-4'}) are complete and verified.`
+      );
+    }
+  } else {
+    lines.push(
+      '',
+      `- **Coverage gate (Cases 1–3):** ${coverageGate.detail}`,
+      `- **Recovery gate (${target}):** ${recoveryGate.detail}`,
+      `- **Readiness verdict (${target}):** BLOCKED (missing throughput benchmark matrix)`
     );
   }
 
-  const outFile = path.join(OUTPUT_DIR, `summary_${target}.md`);
+  const outFile = path.join(outDir, `summary_${target}.md`);
   fs.writeFileSync(outFile, lines.join('\n') + '\n');
   return outFile;
 }
@@ -132,4 +635,10 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildSummary, summarizeLevel };
+module.exports = {
+  buildSummary,
+  summarizeLevel,
+  assessRecoveryReadiness,
+  assessCrossNodeCoverage,
+  isValidCrossNodeTrial,
+};

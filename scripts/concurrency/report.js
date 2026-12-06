@@ -391,6 +391,25 @@ function aggregateBaselineRuns(baselineRuns) {
   };
 }
 
+function excludedReadTotal(ambiguousObservations = {}) {
+  return (
+    (ambiguousObservations.uncommittedOrPreCommitReads || 0) +
+    (ambiguousObservations.staleReads || 0) +
+    (ambiguousObservations.staleBehindFailedReplicationReads || 0) +
+    (ambiguousObservations.failedOrAbortedWriteReads || 0) +
+    (ambiguousObservations.unknownValueReads || 0)
+  );
+}
+
+function getAcceptedConfirmedReads(b) {
+  return b.acceptedConfirmedReads ?? b.successfulReads ?? b.reads ?? 0;
+}
+
+function getDbSuccessfulReads(b) {
+  if (typeof b.dbSuccessfulReads === 'number') return b.dbSuccessfulReads;
+  return getAcceptedConfirmedReads(b) + excludedReadTotal(b.ambiguousObservations);
+}
+
 function aggregateBenchmarks(benchmarks) {
   const groups = groupBy(benchmarks, (b) => b.level);
   return [...groups.entries()]
@@ -429,7 +448,14 @@ function aggregateBenchmarks(benchmarks) {
         writeP95Ms: g.map((b) => b.writeP95Ms),
         lockWaitP95Ms: g.map((b) => (b.lockWaitMs && typeof b.lockWaitMs.p95Ms === 'number' ? b.lockWaitMs.p95Ms : 0)),
         attemptedOps: g.reduce((a, b) => a + (b.attemptedOps || 0), 0),
-        successfulReads: g.reduce((a, b) => a + (b.successfulReads ?? b.reads ?? 0), 0),
+        attemptedReads: g.reduce((a, b) => a + (typeof b.attemptedReads === 'number' ? b.attemptedReads : getDbSuccessfulReads(b)), 0),
+        dbSuccessfulReads: g.reduce((a, b) => a + getDbSuccessfulReads(b), 0),
+        acceptedConfirmedReads: g.reduce((a, b) => a + getAcceptedConfirmedReads(b), 0),
+        successfulReads: g.reduce((a, b) => a + getAcceptedConfirmedReads(b), 0),
+        excludedReadsTotal: g.reduce(
+          (a, b) => a + (typeof b.excludedReadsTotal === 'number' ? b.excludedReadsTotal : excludedReadTotal(b.ambiguousObservations)),
+          0
+        ),
         failedReads: g.reduce((a, b) => a + (b.failedReads || 0), 0),
         localCommittedWrites: g.reduce((a, b) => a + (b.localCommittedWrites ?? b.writes ?? 0), 0),
         confirmedReplicatedWrites: g.reduce((a, b) => a + (b.confirmedReplicatedWrites ?? b.writes ?? 0), 0),
@@ -502,6 +528,10 @@ function selectIsolationLevel(runs, benchmarkSummaries) {
     if (levelRuns.some((r) => (r.readers || []).some((x) => x.dirtyRead))) reasons.push('dirty read observed');
     if (levelRuns.some((r) => r.lostUpdate)) reasons.push('lost update observed');
     if (levelRuns.some((r) => r.converged === false)) reasons.push('copies diverged in a case run');
+    if (levelRuns.some((r) => r.valid === false)) reasons.push('invalid case trial');
+    if (levelRuns.some((r) => r.consistent === false)) reasons.push('consistency check failed');
+    if (levelRuns.some((r) => r.placedCorrectly === false)) reasons.push('misplaced copy observed');
+    if (levelRuns.some((r) => r.pass === false)) reasons.push('case pass gate failed');
     const errored = levelRuns.filter((r) => r.error).length;
     if (errored) reasons.push(`${errored} case trial(s) errored`);
     if (bench.divergentRows > 0) reasons.push(`${bench.divergentRows} divergent rows after benchmark`);
@@ -690,6 +720,7 @@ function buildCaseMarkdown({
           'Local commit tx/s (mean ± sd)',
           'p50 / p95 (ms)',
           'Write p95 (ms)',
+          'Accepted / DB-OK reads (excl.)',
           'Ambiguous reads (pre-commit / stale / lag)',
           'Lock timeouts / retries',
           'Errors',
@@ -700,6 +731,9 @@ function buildCaseMarkdown({
         benchmarkSummaries.map((b) => {
           const verdict = selection.verdicts.find((v) => v.level === b.level);
           const amb = b.ambiguousObservations || {};
+          const accepted = getAcceptedConfirmedReads(b);
+          const dbOk = getDbSuccessfulReads(b);
+          const excluded = typeof b.excludedReadsTotal === 'number' ? b.excludedReadsTotal : excludedReadTotal(amb);
           const integrityIssues =
             (b.divergentRows || 0) +
             (b.missingRows || 0) +
@@ -711,6 +745,7 @@ function buildCaseMarkdown({
             formatMeanSd(b.localCommitTps || b.tx),
             `${formatMeanSd(b.p50Ms || b.p95Ms, 2)} / ${formatMeanSd(b.p95Ms, 2)}`,
             formatMeanSd(b.writeP95Ms, 2),
+            `${accepted} / ${dbOk} (${excluded})`,
             `${amb.uncommittedOrPreCommitReads || 0} / ${amb.staleReads || 0} / ${amb.replicaLagReads || 0}`,
             `${b.lockTimeouts || 0} / ${b.retries}`,
             Object.entries(b.errors).map(([k, v]) => `${k}: ${v}`).join(', ') || 'none',
@@ -821,6 +856,9 @@ module.exports = {
   isValidCase2Run,
   aggregateBaselineRuns,
   aggregateBenchmarks,
+  excludedReadTotal,
+  getAcceptedConfirmedReads,
+  getDbSuccessfulReads,
   buildCase3TestRecords,
   formatOrderRow,
   REPLICATION_SEMANTICS,

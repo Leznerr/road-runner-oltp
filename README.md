@@ -3,21 +3,21 @@
 **Road Runner** is a distributed order and delivery management system developed for **STADVDB MCO2 (Group 2)**.
 
 ### Current Implementation Status
-*Last updated: 2026-12-06 (`main` @ `5347fec`, PRs `#43` and `#44` merged).*
+*Last updated: 2026-12-06 (`PR #52` synced on `main` @ `dc502fb`; deployed cloud apps verified at `b1ad49b`).*
 
 | Area | Owner | Status |
 |---|---|---|
-| Database baseline: schema, 20,000-row dataset, odd/even fragments, three-node Docker Compose, verification tooling | A | **Complete.** The three CCS Cloud MySQL `8.0.46` containers are provisioned and verified at the database/TLS layer (`Orders` baseline `20,000` / `10,000` / `10,000`). |
-| Application & HTTP foundation: config, three shared pools, transactions, Express app, error handling, graceful shutdown | A | **Complete** |
-| Operations console: Overview, Orders, Reports, Node Status, Concurrency, Replication, Recovery | A / B / C / D | **Complete for the implemented features.** Node Status runs live health checks; Orders supports CRUD, search, sort, pagination, and partial/freshness warnings; Replication shows recent propagations; Recovery shows per-node outbox counts and manual replay; Concurrency shows the write protocol and session log. |
+| Database baseline: schema, 20,000-row dataset, odd/even fragments, three-node Docker Compose, verification tooling | A | **Complete.** Three CCS Cloud MySQL `8.0.46` nodes provisioned and verified (`Orders` baseline `20,000` / `10,000` / `10,000`, `0` overlaps). |
+| Application & HTTP foundation: config, three shared pools, transactions, Express app, error handling, graceful shutdown | A | **Complete.** |
+| Operations console: Overview, Orders, Reports, Node Status, Concurrency, Replication, Recovery | A / B / C / D | **Complete.** Node Status runs live health checks; Orders supports CRUD, search, sort, pagination, and partial/freshness warnings; Replication shows recent propagations; Recovery shows per-node outbox counts and manual replay; Concurrency shows the write protocol and session log. |
 | Add / edit / delete orders (`POST`/`PATCH`/`DELETE /api/orders`) | B | **Complete.** Writes work from any node. Node 1 allocates global IDs (`OrderIdAllocator`) and enforces global `orderNumber` uniqueness. If a fragment database is unreachable, edits and deletes fail over to Node 1; if Node 1 is unreachable, updates and deletes of existing orders run in degraded fragment-lock mode and log missed writes. |
-| Concurrency control: strict 2PL with Node 1 as the global lock manager | B | **Complete.** Per-order `GET_LOCK` locks are taken in a fixed order, deadlocks are retried only after a confirmed rollback, and a commit with an uncertain outcome is never retried. Writers queue in memory and lock sessions are capped, so concurrent writes cannot exhaust the Node 1 connection pool. Every wait for a pooled connection is time-limited (`DB_ACQUIRE_TIMEOUT_MS`). See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md). |
-| Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C | **Harness & local validation complete (`5347fec`).** Wired to Role C replication (`src/replication`) and Role D recovery (`src/recovery`). Local 5-trial runs, Case 3 baseline controls, and 20-run HTTP Case 1 checks on `5347fec` are in [validation/concurrency/](validation/concurrency/summary_local.md) *(earlier `f08ffdf` logs used the stand-in replicator before Role C integration)*. Graded CCS Cloud runs are pending (`#19–#24`). |
-| Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`) | A / C | **Implementation & local validation complete (`#17` pending peer closure).** Reads route to Node 1 first and fall back to fragments on connection failure, setting `X-Read-Source`, `X-Read-Missing`, and `X-Read-Freshness` (`current` \| `catching-up` \| `unverified`). Per-order transactional outbox staging, unresolved conflict / `REPLICATION_DIVERGED` retention, and DB-backed recovery status keep catching-up, partial, or diverged results from reporting `current`, and `public/js/orders.mjs` displays truthful warnings in `#orders`. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md) §4–§5. |
-| Text reports (`GET /api/reports`) | A | **Complete (`#12` closed).** Summary, integrity, and delivery `text/plain` reports are implemented across all three instances, deduplicating logical orders, checking placement/replicas, and identifying partial/unavailable datasets cleanly (`200`, `400`, `503`). |
-| Two-way replication (`replicateMutation`) | C | **Complete (`#15` closed; PR `#44` divergence fixes merged).** Every committed insert, update and delete replicates to the other copy (central ↔ parity fragment) inside the writer's global lock, honors `assignedColumns`, surfaces unexplained `divergedColumns` (`REPLICATION_DIVERGED`) without overwriting newer values, and prevents stale replay overwrites. The Replication page lists recent propagations. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md). |
-| Failure recovery and catch-up of missed writes | D | **Complete & locally validated (`#16` closed; PR `#44` hardening merged).** `RecoveryLog` outbox tracking (`sql/04_recovery_log.sql`) stages `in_flight` mutations transactionally inside the source `Orders` transaction (rolling back source writes if outbox staging fails), preserves missed/queued/degraded/diverged writes in MySQL across instances and restarts, exposes lock-verified ordered replay (`GET /api/recovery/status`, `POST /api/recovery/replay`), supports DML-only cloud peer probing (`SELECT 1`), records partial/stale conflict accounting (`partially_applied` / `skipped_stale`), and provides a live `#recovery` UI screen across all three instances. |
-| Deploying the Express app to the three CCS Cloud VMs | All | **Deployed & verified on CCS Cloud (`b1ad49b`).** All three VMs run hardened `roadrunner.service` over loopback + authorized SSH tunnels (`:3001..:3003`), with additive migrations, live CRUD, replication, recovery, and canonical parity verified in [ISSUE19_CLOUD_DEPLOYMENT_REPORT.md](validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md) (`#19` ready for peer review/closure; graded cloud experiments `#20–#24` next). |
+| Concurrency control: strict 2PL with Node 1 as the global lock manager | B | **Complete (`READ COMMITTED` selected & verified on CCS Cloud).** Per-order `GET_LOCK` locks are taken in a fixed order, deadlocks are retried only after a confirmed rollback, and uncertain commits are never retried. Local FIFO queues and session caps bound Node 1 connection pressure. See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md). |
+| Concurrency experiments: Cases 1–3 × 4 isolation levels | A / B / C / Maxy | **Complete on CCS Cloud (`#20–#22` closed; `#24` verified; historical preliminary Compose runs retained in `*_local.md`).** CCS Cloud results across active Role C replication: `236` primary cross-node SQL trials (Case 1 `20`; Case 2 `120`; Case 3 `72` both-committed + `24` expected `NOT_FOUND` rejections) + `72` same-node controls + `72` uncoordinated baselines + `40` Case 3 5-field retests (`24` both-committed + `8` expected `NOT_FOUND` + `8` same-node controls) + `68` live HTTP trials (`20` Case 1 + `24` Case 2 + `24` Case 3 [`17` both-committed + `7` expected rejections]) + `20` rotated `30 s` benchmarks (`437,673` ops). Consolidated in [validation/concurrency/summary_cloud.md](validation/concurrency/summary_cloud.md); **`READ COMMITTED`** retained (`728.4 ± 48.7` confirmed tx/s, `0 ms` Case 2 blocking). |
+| Read, search, sort and pagination (`GET /api/orders`, `GET /api/orders/:id`) | A / C | **Complete (`#17`, `#19` closed).** Reads route to Node 1 first and fall back to fragments on connection failure, exposing `X-Read-Source`, `X-Read-Missing`, and `X-Read-Freshness` (`current` \| `catching-up` \| `unverified`). Per-order transactional outbox staging and `RecoveryLog` checks ensure missing/diverged outboxes report truthful warnings. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md) §4–§5. |
+| Text reports (`GET /api/reports`) | A | **Complete (`#12` closed).** Summary, integrity, and delivery `text/plain` reports deduplicate logical orders, verify placement/replicas, and warn cleanly on partial/unavailable nodes (`200`, `400`, `503`). |
+| Two-way replication (`replicateMutation`) | C | **Complete (`#15`, `#22` closed).** Every committed insert, update and delete propagates post-commit inside the writer's global lock (`central ↔ parity fragment`), honors `assignedColumns`, detects unexplained `divergedColumns` (`REPLICATION_DIVERGED`) without overwriting newer values, and prevents stale replay overwrites. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md). |
+| Failure recovery and catch-up of missed writes | D | **Complete & cloud-verified (`#16`, `#23` closed).** `RecoveryLog` outbox (`sql/04_recovery_log.sql`) stages `in_flight` mutations transactionally inside the source transaction, replays missed/degraded/failover writes via ordered `GET_LOCK` catch-up (`GET /api/recovery/status`, `POST /api/recovery/replay`, `15 s` loop), handles `partially_applied`/`skipped_stale` conflicts, and passed **`14/14` CCS Cloud recovery case records** (`FR-1: 3/3`, `FR-2: 3/3`, `FR-3: 4/3 [odd+even]`, `FR-4: 4/3 [odd+even]`, `32/32` missed writes reconciled, `3/3` interruption proofs). |
+| CCS Cloud deployment across three VMs | All | **Deployed & verified on CCS Cloud (`b1ad49b`).** All three VMs (`central`, `odd`, `even`) run hardened `roadrunner.service` (`TX_ISOLATION_LEVEL=READ COMMITTED`, TLS peer `verify_identity`) with `20,000` / `10,000` / `10,000` byte-exact reconstruction ([ISSUE19_CLOUD_DEPLOYMENT_REPORT.md](validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md), [ISSUE24_ISOLATION_AND_READINESS_REPORT.md](validation/cloud/issue24/ISSUE24_ISOLATION_AND_READINESS_REPORT.md)). |
 
 ---
 
@@ -201,7 +201,7 @@ All three local Compose nodes bind strictly to `127.0.0.1` and share the canonic
 
 Connect applications using the scoped non-root account `MYSQL_APP_USER` (default: `roadrunner_app`) configured per pool in `.env.app`. For remote CCS Cloud peer connections using `verify_identity`, use SAN-compatible DNS hostnames rather than IP literals so `mysql2` enforces server identity verification.
 
-> **Note:** Local Compose services are for local development and testing only. The Express web application is not yet deployed to the three CCS Cloud containers.
+> **Note:** Local Compose services are for local development and testing only. Production CCS Cloud VMs (`central`, `odd`, `even`) run the Express app (`b1ad49b`) under `roadrunner.service` configured with `TX_ISOLATION_LEVEL=READ COMMITTED` and `verify_identity` peer TLS.
 
 ---
 
@@ -220,9 +220,10 @@ Connect applications using the scoped non-root account `MYSQL_APP_USER` (default
   * [src/recovery/](src/recovery/): `createRecoveryManager` with `RecoveryLog` missed-write persistence, ordered replay (`replayPendingOperations`), and `getStatus` (D).
 * **Tooling ([scripts/](scripts/)):**
   * `setup-env.js` (`npm run setup:env`);
-  * `verify-nodes.js` (`npm run verify:nodes`, a cross-platform version of `verify-nodes.ps1`);
+  * `verify-nodes.js` (`npm run verify:nodes`) and `verify-cloud-nodes.js` (`npm run verify:cloud`);
   * `start-node.js` (`npm run start:<node>`);
-  * `concurrency/` (`npm run test:concurrency`).
+  * `concurrency/` (`npm run test:concurrency`, `test:concurrency:summary`, `test:concurrency:postcheck`);
+  * `recovery/` (`npm run test:recovery:central`, `npm run test:recovery:fragment`, `scripts/recovery/cloud-recovery.js`).
 
 ---
 
@@ -259,8 +260,8 @@ See [docs/TECHNICAL_DEFENSE.md](docs/TECHNICAL_DEFENSE.md) for the complete data
   - **Write authority and concurrency control:** strict 2PL with Node 1 as the lock manager.
 
   See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md) §3.
-- **Current post-deployment status & remaining work:**
-  - Issues `#12–#18` are closed on GitHub and local consolidated validation is recorded in [validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md);
-  - CCS Cloud deployment and acceptance smoke verification (`b1ad49b`) are recorded in [validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md](validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md) (`#19` pending peer closure);
-  - remaining work comprises graded cloud experiments (`#20–#24`), compliance documentation tracked under `#28`, final report/slides (`#25–#27`), and submission/presentation (`#29–#30`).
+- **Current post-cloud-validation status & remaining work:**
+  - Issues `#12–#23` are closed on GitHub; CCS Cloud deployment (`b1ad49b`, `#19`), Cases 1–3 concurrency/benchmark runs (`#20–#22`), and 4-case cloud recovery validation (`14/14` records, `#23`) are verified in [validation/cloud/](validation/cloud/issue24/ISSUE24_ISOLATION_AND_READINESS_REPORT.md) and [summary_cloud.md](validation/concurrency/summary_cloud.md);
+  - Issue `#24` (`READ COMMITTED` final isolation selection and technical readiness) is awaiting final teammate acceptance/merge (`PR #52`);
+  - remaining deliverables are compliance documentation under `#28`, final student report/slides (`#25–#27`), and submission/presentation (`#29–#30`).
 - **Resolved by C (2026-12-02):** replication semantics (see [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md)), and reads use `TX_ISOLATION_LEVEL`.

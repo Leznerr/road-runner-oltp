@@ -1,0 +1,40 @@
+
+> road-runner-oltp@0.1.0 test:integration
+> node --test --test-concurrency=1 tests/db.integration.test.js tests/replication.integration.test.js
+
+✔ integration guard: rejects production env, remote hosts, wrong Compose ports, wrong DB names, and low pool limits (0.8615ms)
+✔ integration: health service verifies authenticated connectivity through the three local pools (20.882ms)
+✔ integration: authenticates all three pools, verifies DB identities, counts, ID ranges, and DATE strings (26.3138ms)
+✔ integration: disables multi-statement SQL execution, reuses connections, and recovers cleanly from query timeout (172.5419ms)
+✔ integration: pinned connection enforces all 4 isolation levels in live InnoDB without session leakage (1135.8198ms)
+✔ integration: isolated fixture table verifies live InnoDB commit and rollback without touching Orders (95.6897ms)
+✔ integration (concurrency): global 2PL lock serializes concurrent writers to one order and restores the dataset (2160.0125ms)
+[identity evidence] mark before: 23255 | concurrent ids: 23255,23256,23257,23258,23259,23260,23261,23262 | duplicate orderNumber: 409 CONFLICT, mark unchanged | deleted highest 23262; next create got 23263 | stale delete for 23262 replayed on both copies; order 23263 intact | forced rollback: mark stayed 23264, no row written | retry after rollback got 23264; mark now 23265
+✔ integration (identity): ids are unique across app instances and never reused after deleting the highest (471.6543ms)
+✔ integration (pool): acquisition is bounded when every connection is busy, and the pool recovers (392.2614ms)
+✔ integration (TLS driver-level): rejects untrusted CA and verifies trusted container CA over mysql2 (444.1393ms)
+✔ integration: graceful pool shutdown rejects subsequent operations (4.2916ms)
+[outage evidence] fixture 23265 on central+odd | create + orderNumber change while central down: 503 CENTRAL_UNAVAILABLE, nothing written | FR-1: degraded A(rider 111, replication failed) then B(user 222, QUEUED_BEHIND_PENDING) on odd; B waited 421.72 ms; central unchanged; 2 pending log entries | mixed healthy+degraded on 23265: serialized (degraded waited 467.48 ms); healthy write rerouted central->odd, QUEUED_BEHIND_PENDING | read of the order while central down: served from the fragment copy | FR-2: replay applied=4 stale=0; central == odd (rider 333, user 444) | degraded delete: logged, then replayed; gone from both copies
+✔ integration (central outage): degraded writers serialize on the fragment lock across app instances; FR-1 logs, FR-2 replay reconciles (1300.2324ms)
+[lock-loss evidence] central session killed mid-write: commit kept under fragment lock; second writer waited 428.43 ms; replication=applied | fragment lock session killed mid-tx: error DB_ERROR/UNCERTAIN_COMMIT; copies unchanged; no log entry | create with central session killed mid-tx: error DB_ERROR; no row; ID mark unchanged (23267)
+✔ integration (lock loss): killed lock sessions never yield a false success or an unsafe retry (602.2921ms)
+✔ both directions: insert central->fragment, update fragment->central, update central->fragment, delete (135.1399ms)
+✔ a redelivered mutation is a no-op and a stale source cannot roll back newer columns (64.1508ms)
+✔ transparent search: central result equals the merged fragments result (185.7084ms)
+✔ freshness: Node 1 is reported as catching up while it misses a write, and current after replay (76.0857ms)
+✔ freshness: fragment reads during a Node 1 outage are unverified, and a missing fragment is named (28.8093ms)
+✔ freshness: unresolved recovery conflicts keep freshness unverified with zero pending logs (80.2483ms)
+✔ #15 live assignedColumns repairs pre-diverged target when writing the value already held on source (47.5057ms)
+✔ #15/#16/#17 live in-tx staged propagation keeps freshness catching-up until replicate finishes (75.8702ms)
+✔ #16 live transactional outbox durability: rollback, post-commit interruption, app restart, settlement failure, and queued replay (258.3514ms)
+✔ #17 live partial and REPLICATION_DIVERGED writes preserve target values and keep freshness unverified across restarts (380.6405ms)
+✔ #17 live opposite-direction pending catch-up and normal peer writes converge cleanly without false unverified (216.0003ms)
+✔ #17 live transactional outbox staging failure rolls back Orders write so non-staged gaps never commit (35.1102ms)
+ℹ tests 25
+ℹ suites 0
+ℹ pass 25
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8711.8336

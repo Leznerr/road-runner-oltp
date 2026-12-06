@@ -211,6 +211,7 @@ async function measureIsolationLevelThroughput(
   const counts = {
     attemptedReads: 0,
     attemptedWrites: 0,
+    dbSuccessfulReads: 0,
     successfulReads: 0,
     failedReads: 0,
     localCommittedWrites: 0,
@@ -274,6 +275,7 @@ async function measureIsolationLevelThroughput(
               counts.errors.INVALID_READ_ROW = (counts.errors.INVALID_READ_ROW || 0) + 1;
               continue;
             }
+            counts.dbSuccessfulReads += 1;
 
             const val = Number(got.deliveryRiderId);
             const matching = tracker.entriesByVal.get(val);
@@ -487,6 +489,12 @@ async function measureIsolationLevelThroughput(
   }
 
   const attemptedOps = counts.attemptedReads + counts.attemptedWrites;
+  const excludedReadsTotal =
+    counts.ambiguousObservations.uncommittedOrPreCommitReads +
+    counts.ambiguousObservations.staleReads +
+    counts.ambiguousObservations.staleBehindFailedReplicationReads +
+    counts.ambiguousObservations.failedOrAbortedWriteReads +
+    counts.ambiguousObservations.unknownValueReads;
   const completedConsistentTx = counts.successfulReads + counts.confirmedReplicatedWrites;
   const localCommittedTx = counts.successfulReads + counts.localCommittedWrites;
   const failedTransactions = counts.failedReads + counts.failedWrites;
@@ -522,7 +530,10 @@ async function measureIsolationLevelThroughput(
     attemptedWrites: counts.attemptedWrites,
     actualReadShare: attemptedOps > 0 ? round2(counts.attemptedReads / attemptedOps) : 0,
     reads: counts.successfulReads,
+    dbSuccessfulReads: counts.dbSuccessfulReads,
+    acceptedConfirmedReads: counts.successfulReads,
     successfulReads: counts.successfulReads,
+    excludedReadsTotal,
     failedReads: counts.failedReads,
     ambiguousObservations: counts.ambiguousObservations,
     writes: counts.confirmedReplicatedWrites,
