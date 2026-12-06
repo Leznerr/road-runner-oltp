@@ -1,0 +1,163 @@
+{
+  "originalSql": {
+    "environment": {
+      "generatedAt": "2026-12-06T09:19:34.435Z",
+      "gitCommit": "574e199",
+      "harnessCommit": "574e199",
+      "deployedAppCommit": "b1ad49b",
+      "replication": "Role C replication module"
+    },
+    "totalCoordinated": 120,
+    "coordinatedPassed": 120,
+    "crossNodeTotal": 96,
+    "crossNodePassed": 96,
+    "crossNodeBothCommitted": 72,
+    "crossNodeExpectedRejection": 24,
+    "sameNodeTotal": 24,
+    "sameNodePassed": 24,
+    "uncoordinatedTotal": 72,
+    "uncoordinatedLostUpdatesCrossCopy": 48,
+    "uncoordinatedDivergedCrossCopy": 48,
+    "uncoordinatedSameCopyLostRU_RC_RR": 18,
+    "uncoordinatedSameCopyDeadlockSER": 6
+  },
+  "rescoredSql": {
+    "environment": {
+      "generatedAt": "2026-12-06T09:19:34.435Z",
+      "gitCommit": "574e199",
+      "harnessCommit": "574e199",
+      "deployedAppCommit": "b1ad49b",
+      "replication": "Role C replication module"
+    },
+    "totalCoordinated": 120,
+    "coordinatedPassed": 120,
+    "crossNodeTotal": 96,
+    "crossNodePassed": 96,
+    "crossNodeBothCommitted": 72,
+    "crossNodeExpectedRejection": 24,
+    "sameNodeTotal": 24,
+    "sameNodePassed": 24,
+    "uncoordinatedTotal": 72,
+    "uncoordinatedLostUpdatesCrossCopy": 48,
+    "uncoordinatedDivergedCrossCopy": 48,
+    "uncoordinatedSameCopyLostRU_RC_RR": 18,
+    "uncoordinatedSameCopyDeadlockSER": 6
+  },
+  "retestSql": {
+    "environment": {
+      "generatedAt": "2026-12-06T11:43:42.598Z",
+      "gitCommit": "756dede",
+      "harnessCommit": "756dede",
+      "deployedAppCommit": "b1ad49b",
+      "replication": "Role C replication module"
+    },
+    "totalCoordinated": 40,
+    "coordinatedPassed": 40,
+    "crossNodeTotal": 32,
+    "crossNodePassed": 32,
+    "crossNodeBothCommitted": 24,
+    "crossNodeExpectedRejection": 8,
+    "sameNodeTotal": 8,
+    "sameNodePassed": 8,
+    "uncoordinatedTotal": 0,
+    "uncoordinatedLostUpdatesCrossCopy": 0,
+    "uncoordinatedDivergedCrossCopy": 0,
+    "uncoordinatedSameCopyLostRU_RC_RR": 0,
+    "uncoordinatedSameCopyDeadlockSER": 0
+  },
+  "originalHttp": {
+    "environment": {
+      "generatedAt": "2026-12-06T09:47:47.357Z",
+      "runTag": "mxbnrggt-u2b",
+      "keepFixtures": true,
+      "rounds": 1
+    },
+    "total": 12,
+    "passed": 12
+  },
+  "retestHttp": {
+    "environment": {
+      "generatedAt": "2026-12-06T11:44:16.970Z",
+      "harnessCommit": "756dede",
+      "harnessCommitFull": "756dede2ccdc004095e6199e45b3d90d7c3aa512",
+      "deployedAppCommit": "b1ad49b",
+      "replication": "post-commit synchronous propagation, attempted before the normal response returns; not atomic across both databases",
+      "runTag": "mxbrx9no-f5s",
+      "keepFixtures": true,
+      "rounds": 1
+    },
+    "total": 12,
+    "passed": 12,
+    "fiveFieldsChecked": 12,
+    "crossNodeCommits": 10,
+    "expectedRejections": 2
+  },
+  "verifications": {
+    "originalSqlVerify": {
+      "verifiedAt": "2026-12-06T09:22:57.325Z",
+      "totalChecked": 192,
+      "passed": 192,
+      "fiveFieldsCheckedCount": 0
+    },
+    "retestSqlVerify": {
+      "verifiedAt": "2026-12-06T11:44:08.353Z",
+      "totalChecked": 40,
+      "passed": 40,
+      "fiveFieldsCheckedCount": 40
+    },
+    "originalHttpVerify": {
+      "verifiedAt": "2026-12-06T09:47:48.336Z",
+      "totalChecked": 12,
+      "passed": 12,
+      "fiveFieldsCheckedCount": 0
+    },
+    "retestHttpVerify": {
+      "verifiedAt": "2026-12-06T11:44:30.590Z",
+      "totalChecked": 12,
+      "passed": 12,
+      "fiveFieldsCheckedCount": 12
+    }
+  },
+  "postcheck": {
+    "checkedAt": "2026-12-06T11:44:46.341Z",
+    "harnessCommitNote": "postcheck.js ran from 756dede bytes inside /tmp/rr-c3-runner whose cloned .git HEAD pointed to b1ad49b",
+    "counts": {
+      "central": 20000,
+      "odd": 10000,
+      "even": 10000
+    },
+    "allocator": {
+      "nextId": 21375,
+      "maxId": 20000
+    },
+    "recovery": {
+      "pendingOrFailed": 0,
+      "conflictEntries": 0,
+      "unresolvedConflicts": 0,
+      "unreachableLogs": [],
+      "unverifiedNodes": [],
+      "catchingUpNodes": [],
+      "hasFailure": false
+    },
+    "health": [
+      {
+        "node": "central",
+        "status": "healthy",
+        "nodeId": "central"
+      },
+      {
+        "node": "odd",
+        "status": "healthy",
+        "nodeId": "odd"
+      },
+      {
+        "node": "even",
+        "status": "healthy",
+        "nodeId": "even"
+      }
+    ],
+    "checksPassed": 10,
+    "checksTotal": 10,
+    "pass": true
+  }
+}

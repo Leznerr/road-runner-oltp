@@ -1,0 +1,1418 @@
+{
+  "case": 3,
+  "mode": "http",
+  "target": "cloud",
+  "environment": {
+    "generatedAt": "2026-12-06T11:44:16.970Z",
+    "harnessCommit": "756dede",
+    "harnessCommitFull": "756dede2ccdc004095e6199e45b3d90d7c3aa512",
+    "deployedAppCommit": "b1ad49b",
+    "replication": "post-commit synchronous propagation, attempted before the normal response returns; not atomic across both databases",
+    "runTag": "mxbrx9no-f5s",
+    "keepFixtures": true,
+    "rounds": 1
+  },
+  "health": [
+    {
+      "node": "central",
+      "nodeId": "central",
+      "status": "healthy"
+    },
+    {
+      "node": "odd",
+      "nodeId": "odd",
+      "status": "healthy"
+    },
+    {
+      "node": "even",
+      "nodeId": "even",
+      "status": "healthy"
+    }
+  ],
+  "runs": [
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H1-UU-odd-R1",
+      "placement": "H1",
+      "placementLabel": "central app + home fragment app",
+      "fragment": "odd",
+      "trial": 1,
+      "orderId": 21363,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "startedAt": "2026-12-06T11:44:17.022Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21363,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h1",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "central",
+          "op": "update",
+          "value": 1100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 6.72,
+          "txMs": 2.94,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "sawBefore": 2100,
+          "startedMs": 0.11,
+          "endedMs": 31.27,
+          "startedAt": "2026-12-06T11:44:17.022Z",
+          "endedAt": "2026-12-06T11:44:17.053Z"
+        },
+        {
+          "app": "odd",
+          "op": "update",
+          "value": 2100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "odd",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 1.03,
+          "txMs": 2.95,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 100,
+          "startedMs": 0.54,
+          "endedMs": 21.07,
+          "startedAt": "2026-12-06T11:44:17.023Z",
+          "endedAt": "2026-12-06T11:44:17.043Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W2",
+        "W1"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 1100,
+        "row": {
+          "id": 21363,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h1",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 1100
+        },
+        "text": "both commit; every copy holds the original row with the deliveryRiderId of the write the lock admitted second"
+      },
+      "appReads": {
+        "central": {
+          "status": 200,
+          "value": 1100,
+          "row": {
+            "id": 21363,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h1",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 1100
+          },
+          "source": "central"
+        },
+        "odd": {
+          "status": 200,
+          "value": 1100,
+          "row": {
+            "id": 21363,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h1",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 1100
+          },
+          "source": "central"
+        },
+        "even": {
+          "status": 200,
+          "value": 1100,
+          "row": {
+            "id": 21363,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h1",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 1100
+          },
+          "source": "central"
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H1-UD-odd-R1",
+      "placement": "H1",
+      "placementLabel": "central app + home fragment app",
+      "fragment": "odd",
+      "trial": 1,
+      "orderId": 21365,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "startedAt": "2026-12-06T11:44:17.123Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21365,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h3",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "central",
+          "op": "update",
+          "value": 1100,
+          "httpStatus": 404,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "error": "Order was not found",
+          "writeNode": null,
+          "isolationLevel": null,
+          "lockWaitMs": null,
+          "txMs": null,
+          "coordination": null,
+          "replication": null,
+          "replicatedTo": null,
+          "sawBefore": null,
+          "startedMs": 0.01,
+          "endedMs": 20.25,
+          "startedAt": "2026-12-06T11:44:17.123Z",
+          "endedAt": "2026-12-06T11:44:17.143Z"
+        },
+        {
+          "app": "odd",
+          "op": "delete",
+          "value": null,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "odd",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.59,
+          "txMs": 3.05,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 100,
+          "startedMs": 0.24,
+          "endedMs": 18.5,
+          "startedAt": "2026-12-06T11:44:17.123Z",
+          "endedAt": "2026-12-06T11:44:17.142Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "overlapped": true,
+      "serialOrder": [
+        "W2",
+        "W1"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "text": "the row is gone from every copy, whichever write the lock admitted first"
+      },
+      "appReads": {
+        "central": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "odd": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "even": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H1-DU-odd-R1",
+      "placement": "H1",
+      "placementLabel": "central app + home fragment app",
+      "fragment": "odd",
+      "trial": 1,
+      "orderId": 21367,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "startedAt": "2026-12-06T11:44:17.241Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21367,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h5",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "central",
+          "op": "delete",
+          "value": null,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 11.69,
+          "txMs": 3.27,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "sawBefore": 2100,
+          "startedMs": 0.01,
+          "endedMs": 60.87,
+          "startedAt": "2026-12-06T11:44:17.241Z",
+          "endedAt": "2026-12-06T11:44:17.302Z"
+        },
+        {
+          "app": "odd",
+          "op": "update",
+          "value": 2100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "odd",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.65,
+          "txMs": 2.47,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 100,
+          "startedMs": 0.34,
+          "endedMs": 20.97,
+          "startedAt": "2026-12-06T11:44:17.241Z",
+          "endedAt": "2026-12-06T11:44:17.262Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W2",
+        "W1"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "text": "the row is gone from every copy, whichever write the lock admitted first"
+      },
+      "appReads": {
+        "central": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "odd": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "even": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H2-UU-odd-R1",
+      "placement": "H2",
+      "placementLabel": "home fragment app + other fragment app",
+      "fragment": "odd",
+      "trial": 1,
+      "orderId": 21369,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "startedAt": "2026-12-06T11:44:17.522Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21369,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h7",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "odd",
+          "op": "update",
+          "value": 1100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "odd",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.83,
+          "txMs": 3.69,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 100,
+          "startedMs": 0.01,
+          "endedMs": 19.44,
+          "startedAt": "2026-12-06T11:44:17.522Z",
+          "endedAt": "2026-12-06T11:44:17.542Z"
+        },
+        {
+          "app": "even",
+          "op": "update",
+          "value": 2100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 12.44,
+          "txMs": 5.52,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "sawBefore": 1100,
+          "startedMs": 0.22,
+          "endedMs": 61.44,
+          "startedAt": "2026-12-06T11:44:17.522Z",
+          "endedAt": "2026-12-06T11:44:17.584Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21369,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h7",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit; every copy holds the original row with the deliveryRiderId of the write the lock admitted second"
+      },
+      "appReads": {
+        "central": {
+          "status": 200,
+          "value": 2100,
+          "row": {
+            "id": 21369,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h7",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 2100
+          },
+          "source": "central"
+        },
+        "odd": {
+          "status": 200,
+          "value": 2100,
+          "row": {
+            "id": 21369,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h7",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 2100
+          },
+          "source": "central"
+        },
+        "even": {
+          "status": 200,
+          "value": 2100,
+          "row": {
+            "id": 21369,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h7",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 2100
+          },
+          "source": "central"
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H2-UD-odd-R1",
+      "placement": "H2",
+      "placementLabel": "home fragment app + other fragment app",
+      "fragment": "odd",
+      "trial": 1,
+      "orderId": 21371,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "startedAt": "2026-12-06T11:44:17.653Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21371,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h9",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "odd",
+          "op": "update",
+          "value": 1100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "odd",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.67,
+          "txMs": 3.6,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 100,
+          "startedMs": 0.01,
+          "endedMs": 68.08,
+          "startedAt": "2026-12-06T11:44:17.653Z",
+          "endedAt": "2026-12-06T11:44:17.721Z"
+        },
+        {
+          "app": "even",
+          "op": "delete",
+          "value": null,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 1.01,
+          "txMs": 5.2,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "sawBefore": 1100,
+          "startedMs": 0.21,
+          "endedMs": 67.74,
+          "startedAt": "2026-12-06T11:44:17.653Z",
+          "endedAt": "2026-12-06T11:44:17.720Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "text": "the row is gone from every copy, whichever write the lock admitted first"
+      },
+      "appReads": {
+        "central": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "odd": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "even": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H2-DU-odd-R1",
+      "placement": "H2",
+      "placementLabel": "home fragment app + other fragment app",
+      "fragment": "odd",
+      "trial": 1,
+      "orderId": 21373,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "startedAt": "2026-12-06T11:44:17.805Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21373,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h11",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "odd",
+          "op": "delete",
+          "value": null,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "odd",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.63,
+          "txMs": 3.11,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 2100,
+          "startedMs": 0.01,
+          "endedMs": 55.99,
+          "startedAt": "2026-12-06T11:44:17.805Z",
+          "endedAt": "2026-12-06T11:44:17.861Z"
+        },
+        {
+          "app": "even",
+          "op": "update",
+          "value": 2100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 1.3,
+          "txMs": 5.44,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "sawBefore": 100,
+          "startedMs": 0.25,
+          "endedMs": 55.68,
+          "startedAt": "2026-12-06T11:44:17.805Z",
+          "endedAt": "2026-12-06T11:44:17.861Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W2",
+        "W1"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "text": "the row is gone from every copy, whichever write the lock admitted first"
+      },
+      "appReads": {
+        "central": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "odd": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "even": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H1-UU-even-R1",
+      "placement": "H1",
+      "placementLabel": "central app + home fragment app",
+      "fragment": "even",
+      "trial": 1,
+      "orderId": 21364,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "startedAt": "2026-12-06T11:44:17.936Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21364,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h2",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "central",
+          "op": "update",
+          "value": 1100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.99,
+          "txMs": 3.61,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "even",
+          "sawBefore": 100,
+          "startedMs": 0.01,
+          "endedMs": 21.31,
+          "startedAt": "2026-12-06T11:44:17.936Z",
+          "endedAt": "2026-12-06T11:44:17.957Z"
+        },
+        {
+          "app": "even",
+          "op": "update",
+          "value": 2100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "even",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.89,
+          "txMs": 2.32,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 1100,
+          "startedMs": 0.21,
+          "endedMs": 38.4,
+          "startedAt": "2026-12-06T11:44:17.936Z",
+          "endedAt": "2026-12-06T11:44:17.974Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21364,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h2",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit; every copy holds the original row with the deliveryRiderId of the write the lock admitted second"
+      },
+      "appReads": {
+        "central": {
+          "status": 200,
+          "value": 2100,
+          "row": {
+            "id": 21364,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h2",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 2100
+          },
+          "source": "central"
+        },
+        "odd": {
+          "status": 200,
+          "value": 2100,
+          "row": {
+            "id": 21364,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h2",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 2100
+          },
+          "source": "central"
+        },
+        "even": {
+          "status": 200,
+          "value": 2100,
+          "row": {
+            "id": 21364,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h2",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 2100
+          },
+          "source": "central"
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H1-UD-even-R1",
+      "placement": "H1",
+      "placementLabel": "central app + home fragment app",
+      "fragment": "even",
+      "trial": 1,
+      "orderId": 21366,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "startedAt": "2026-12-06T11:44:18.060Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21366,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h4",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "central",
+          "op": "update",
+          "value": 1100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.76,
+          "txMs": 2.75,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "even",
+          "sawBefore": 100,
+          "startedMs": 0.01,
+          "endedMs": 51.65,
+          "startedAt": "2026-12-06T11:44:18.060Z",
+          "endedAt": "2026-12-06T11:44:18.112Z"
+        },
+        {
+          "app": "even",
+          "op": "delete",
+          "value": null,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "even",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.63,
+          "txMs": 3.27,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 1100,
+          "startedMs": 0.19,
+          "endedMs": 52.06,
+          "startedAt": "2026-12-06T11:44:18.060Z",
+          "endedAt": "2026-12-06T11:44:18.112Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "text": "the row is gone from every copy, whichever write the lock admitted first"
+      },
+      "appReads": {
+        "central": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "odd": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "even": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H1-DU-even-R1",
+      "placement": "H1",
+      "placementLabel": "central app + home fragment app",
+      "fragment": "even",
+      "trial": 1,
+      "orderId": 21368,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "startedAt": "2026-12-06T11:44:18.237Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21368,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h6",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "central",
+          "op": "delete",
+          "value": null,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.85,
+          "txMs": 3.47,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "even",
+          "sawBefore": 2100,
+          "startedMs": 0.01,
+          "endedMs": 61.78,
+          "startedAt": "2026-12-06T11:44:18.237Z",
+          "endedAt": "2026-12-06T11:44:18.299Z"
+        },
+        {
+          "app": "even",
+          "op": "update",
+          "value": 2100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "even",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.96,
+          "txMs": 3.2,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 100,
+          "startedMs": 0.21,
+          "endedMs": 61.49,
+          "startedAt": "2026-12-06T11:44:18.237Z",
+          "endedAt": "2026-12-06T11:44:18.298Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W2",
+        "W1"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "text": "the row is gone from every copy, whichever write the lock admitted first"
+      },
+      "appReads": {
+        "central": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "odd": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "even": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H2-UU-even-R1",
+      "placement": "H2",
+      "placementLabel": "home fragment app + other fragment app",
+      "fragment": "even",
+      "trial": 1,
+      "orderId": 21370,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "startedAt": "2026-12-06T11:44:18.431Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21370,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h8",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "even",
+          "op": "update",
+          "value": 1100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "even",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 1,
+          "txMs": 3.29,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 100,
+          "startedMs": 0.01,
+          "endedMs": 20.82,
+          "startedAt": "2026-12-06T11:44:18.431Z",
+          "endedAt": "2026-12-06T11:44:18.451Z"
+        },
+        {
+          "app": "odd",
+          "op": "update",
+          "value": 2100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 14.17,
+          "txMs": 5.53,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "even",
+          "sawBefore": 1100,
+          "startedMs": 0.2,
+          "endedMs": 66.15,
+          "startedAt": "2026-12-06T11:44:18.431Z",
+          "endedAt": "2026-12-06T11:44:18.497Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W1",
+        "W2"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21370,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h8",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit; every copy holds the original row with the deliveryRiderId of the write the lock admitted second"
+      },
+      "appReads": {
+        "central": {
+          "status": 200,
+          "value": 2100,
+          "row": {
+            "id": 21370,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h8",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 2100
+          },
+          "source": "central"
+        },
+        "odd": {
+          "status": 200,
+          "value": 2100,
+          "row": {
+            "id": 21370,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h8",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 2100
+          },
+          "source": "central"
+        },
+        "even": {
+          "status": 200,
+          "value": 2100,
+          "row": {
+            "id": 21370,
+            "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h8",
+            "userId": 1,
+            "deliveryDate": "2026-12-01",
+            "deliveryRiderId": 2100
+          },
+          "source": "central"
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H2-UD-even-R1",
+      "placement": "H2",
+      "placementLabel": "home fragment app + other fragment app",
+      "fragment": "even",
+      "trial": 1,
+      "orderId": 21372,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "startedAt": "2026-12-06T11:44:18.548Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21372,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h10",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "even",
+          "op": "update",
+          "value": 1100,
+          "httpStatus": 404,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "error": "Order was not found",
+          "writeNode": null,
+          "isolationLevel": null,
+          "lockWaitMs": null,
+          "txMs": null,
+          "coordination": null,
+          "replication": null,
+          "replicatedTo": null,
+          "sawBefore": null,
+          "startedMs": 0.01,
+          "endedMs": 23.75,
+          "startedAt": "2026-12-06T11:44:18.548Z",
+          "endedAt": "2026-12-06T11:44:18.572Z"
+        },
+        {
+          "app": "odd",
+          "op": "delete",
+          "value": null,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 1.48,
+          "txMs": 5.36,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "even",
+          "sawBefore": 100,
+          "startedMs": 0.25,
+          "endedMs": 22.74,
+          "startedAt": "2026-12-06T11:44:18.548Z",
+          "endedAt": "2026-12-06T11:44:18.571Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "overlapped": true,
+      "serialOrder": [
+        "W2",
+        "W1"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "text": "the row is gone from every copy, whichever write the lock admitted first"
+      },
+      "appReads": {
+        "central": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "odd": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "even": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    },
+    {
+      "case": 3,
+      "mode": "http",
+      "testId": "C3H-H2-DU-even-R1",
+      "placement": "H2",
+      "placementLabel": "home fragment app + other fragment app",
+      "fragment": "even",
+      "trial": 1,
+      "orderId": 21374,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "startedAt": "2026-12-06T11:44:18.751Z",
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21374,
+          "orderNumber": "MCO2-TEST-mxbrx9no-f5s-h12",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        }
+      },
+      "writers": [
+        {
+          "app": "even",
+          "op": "delete",
+          "value": null,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "even",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 0.61,
+          "txMs": 2.46,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "central",
+          "sawBefore": 2100,
+          "startedMs": 0.01,
+          "endedMs": 56.52,
+          "startedAt": "2026-12-06T11:44:18.751Z",
+          "endedAt": "2026-12-06T11:44:18.807Z"
+        },
+        {
+          "app": "odd",
+          "op": "update",
+          "value": 2100,
+          "httpStatus": 200,
+          "outcome": "committed",
+          "code": null,
+          "error": null,
+          "writeNode": "central",
+          "isolationLevel": "READ COMMITTED",
+          "lockWaitMs": 1.51,
+          "txMs": 6.84,
+          "coordination": "normal",
+          "replication": "applied",
+          "replicatedTo": "even",
+          "sawBefore": 100,
+          "startedMs": 0.25,
+          "endedMs": 71.92,
+          "startedAt": "2026-12-06T11:44:18.751Z",
+          "endedAt": "2026-12-06T11:44:18.823Z"
+        }
+      ],
+      "crossNode": true,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "overlapped": true,
+      "serialOrder": [
+        "W2",
+        "W1"
+      ],
+      "serialized": true,
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "text": "the row is gone from every copy, whichever write the lock admitted first"
+      },
+      "appReads": {
+        "central": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "odd": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        },
+        "even": {
+          "status": 404,
+          "value": null,
+          "row": null,
+          "source": null
+        }
+      },
+      "readsAsExpected": true,
+      "replicationApplied": true,
+      "fiveFieldsChecked": true,
+      "pass": true
+    }
+  ]
+}

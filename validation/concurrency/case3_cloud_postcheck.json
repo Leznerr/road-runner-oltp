@@ -1,0 +1,120 @@
+{
+  "target": "cloud",
+  "checkedAt": "2026-12-06T11:44:46.341Z",
+  "harnessCommit": "b1ad49b",
+  "counts": {
+    "central": 20000,
+    "odd": 10000,
+    "even": 10000
+  },
+  "fragments": {
+    "odd": {
+      "count": 10000,
+      "checksum": "2036143353",
+      "wrongParity": 0
+    },
+    "even": {
+      "count": 10000,
+      "checksum": "2896506645",
+      "wrongParity": 0
+    }
+  },
+  "central": {
+    "odd": {
+      "count": 10000,
+      "checksum": "2036143353"
+    },
+    "even": {
+      "count": 10000,
+      "checksum": "2896506645"
+    }
+  },
+  "leftovers": {
+    "central": 0,
+    "odd": 0,
+    "even": 0
+  },
+  "allocator": {
+    "nextId": 21375,
+    "maxId": 20000
+  },
+  "recovery": {
+    "pendingOrFailed": 0,
+    "conflictEntries": 0,
+    "unresolvedConflicts": 0,
+    "unreachableLogs": [],
+    "unverifiedNodes": [],
+    "catchingUpNodes": [],
+    "hasFailure": false
+  },
+  "health": [
+    {
+      "node": "central",
+      "status": "healthy",
+      "nodeId": "central"
+    },
+    {
+      "node": "odd",
+      "status": "healthy",
+      "nodeId": "odd"
+    },
+    {
+      "node": "even",
+      "status": "healthy",
+      "nodeId": "even"
+    }
+  ],
+  "checks": [
+    {
+      "name": "odd fragment holds only odd ids",
+      "pass": true,
+      "detail": "0 wrong-parity rows"
+    },
+    {
+      "name": "central odd rows = odd fragment rows (all five fields)",
+      "pass": true,
+      "detail": "central 10000 rows / checksum 2036143353; odd 10000 rows / checksum 2036143353"
+    },
+    {
+      "name": "even fragment holds only even ids",
+      "pass": true,
+      "detail": "0 wrong-parity rows"
+    },
+    {
+      "name": "central even rows = even fragment rows (all five fields)",
+      "pass": true,
+      "detail": "central 10000 rows / checksum 2896506645; even 10000 rows / checksum 2896506645"
+    },
+    {
+      "name": "no test fixtures left",
+      "pass": true,
+      "detail": "central 0, odd 0, even 0"
+    },
+    {
+      "name": "OrderIdAllocator ahead of every id",
+      "pass": true,
+      "detail": "nextId 21375, max id 20000"
+    },
+    {
+      "name": "RecoveryLog settled",
+      "pass": true,
+      "detail": "0 unsettled, 0 unresolved conflicts, 0 unreachable logs, 0 catching up"
+    },
+    {
+      "name": "central app healthy",
+      "pass": true,
+      "detail": "status healthy, nodeId central"
+    },
+    {
+      "name": "odd app healthy",
+      "pass": true,
+      "detail": "status healthy, nodeId odd"
+    },
+    {
+      "name": "even app healthy",
+      "pass": true,
+      "detail": "status healthy, nodeId even"
+    }
+  ],
+  "pass": true
+}
