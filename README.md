@@ -17,7 +17,7 @@
 | Text reports (`GET /api/reports`) | A | **Complete (`#12` closed).** Summary, integrity, and delivery `text/plain` reports are implemented across all three instances, deduplicating logical orders, checking placement/replicas, and identifying partial/unavailable datasets cleanly (`200`, `400`, `503`). |
 | Two-way replication (`replicateMutation`) | C | **Complete (`#15` closed; PR `#44` divergence fixes merged).** Every committed insert, update and delete replicates to the other copy (central ↔ parity fragment) inside the writer's global lock, honors `assignedColumns`, surfaces unexplained `divergedColumns` (`REPLICATION_DIVERGED`) without overwriting newer values, and prevents stale replay overwrites. The Replication page lists recent propagations. See [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md). |
 | Failure recovery and catch-up of missed writes | D | **Complete & locally validated (`#16` closed; PR `#44` hardening merged).** `RecoveryLog` outbox tracking (`sql/04_recovery_log.sql`) stages `in_flight` mutations transactionally inside the source `Orders` transaction (rolling back source writes if outbox staging fails), preserves missed/queued/degraded/diverged writes in MySQL across instances and restarts, exposes lock-verified ordered replay (`GET /api/recovery/status`, `POST /api/recovery/replay`), supports DML-only cloud peer probing (`SELECT 1`), records partial/stale conflict accounting (`partially_applied` / `skipped_stale`), and provides a live `#recovery` UI screen across all three instances. |
-| Deploying the Express app to the three CCS Cloud VMs | All | **Prepared, not yet deployed.** Deployment scripts/runbooks are verified, while live cloud deployment (`#19`) remains held pending `#17`/`#18` peer closure and `#28` compliance clearance. |
+| Deploying the Express app to the three CCS Cloud VMs | All | **Deployed & verified on CCS Cloud (`b1ad49b`).** All three VMs run hardened `roadrunner.service` over loopback + authorized SSH tunnels (`:3001..:3003`), with additive migrations, live CRUD, replication, recovery, and canonical parity verified in [ISSUE19_CLOUD_DEPLOYMENT_REPORT.md](validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md) (`#19` ready for peer review/closure; graded cloud experiments `#20–#24` next). |
 
 ---
 
@@ -259,7 +259,8 @@ See [docs/TECHNICAL_DEFENSE.md](docs/TECHNICAL_DEFENSE.md) for the complete data
   - **Write authority and concurrency control:** strict 2PL with Node 1 as the lock manager.
 
   See [docs/CONCURRENCY_DESIGN.md](docs/CONCURRENCY_DESIGN.md) §3.
-- **Remaining release gates before CCS Cloud deployment (`#19–#24`):**
-  - PRs `#43` and `#44` (`main` @ `5347fec`) completed the local `#17` freshness/divergence/transactional-outbox fixes and harness hardening; `#12–#16` are closed on GitHub and consolidated local validation is recorded in [validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md);
-  - remaining gates are team peer review/closure of `#17` and `#18`, Issue `#28` GenAI compliance/instructor clearance, live three-VM app deployment (`#19`), and graded cloud runs (`#20–#24`).
+- **Current post-deployment status & remaining work:**
+  - Issues `#12–#18` are closed on GitHub and local consolidated validation is recorded in [validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md);
+  - CCS Cloud deployment and acceptance smoke verification (`b1ad49b`) are recorded in [validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md](validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md) (`#19` pending peer closure);
+  - remaining work comprises graded cloud experiments (`#20–#24`), compliance documentation tracked under `#28`, final report/slides (`#25–#27`), and submission/presentation (`#29–#30`).
 - **Resolved by C (2026-12-02):** replication semantics (see [docs/REPLICATION_DESIGN.md](docs/REPLICATION_DESIGN.md)), and reads use `TX_ISOLATION_LEVEL`.

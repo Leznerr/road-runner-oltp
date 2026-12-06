@@ -1,0 +1,51 @@
+﻿{
+  "status": "PASS",
+  "evidence": {
+    "runTag": "MCO2-VAL18-mxbc49yf",
+    "health": {
+      "central": {
+        "status": 200,
+        "nodeId": "central",
+        "durationMs": 1
+      },
+      "odd": {
+        "status": 200,
+        "nodeId": "odd",
+        "durationMs": 1
+      },
+      "even": {
+        "status": 200,
+        "nodeId": "even",
+        "durationMs": 1
+      }
+    },
+    "crud": {
+      "createdIds": [
+        20001,
+        20002,
+        20003
+      ]
+    },
+    "transparent": {
+      "searchAllNodes": "PASS"
+    },
+    "reports": {
+      "all9Combinations": "PASS"
+    },
+    "concurrency": {
+      "targetId": 20002,
+      "wAMs": 64,
+      "wBMs": 63,
+      "finalUserId": 888,
+      "finalRiderId": 999
+    },
+    "cleanup": {
+      "deletedIds": [
+        20001,
+        20002,
+        20003
+      ],
+      "verified404": true
+    }
+  }
+}

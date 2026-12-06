@@ -1,0 +1,234 @@
+﻿{
+  "status": "PASS",
+  "report": {
+    "testedAt": "2026-12-06T04:23:39.155Z",
+    "runTag": "MCO2-VAL19-MXBC6OFT",
+    "phase5": {
+      "remoteIdentityProof": {
+        "healthChecks": {
+          "central": {
+            "status": "healthy",
+            "application": {
+              "status": "reachable",
+              "nodeId": "central"
+            },
+            "checkedAt": "2026-12-06T04:23:41.039Z",
+            "durationMs": 1,
+            "nodes": [
+              {
+                "id": "central",
+                "status": "reachable",
+                "durationMs": 1
+              },
+              {
+                "id": "odd",
+                "status": "reachable",
+                "durationMs": 1
+              },
+              {
+                "id": "even",
+                "status": "reachable",
+                "durationMs": 1
+              }
+            ]
+          },
+          "odd": {
+            "status": "healthy",
+            "application": {
+              "status": "reachable",
+              "nodeId": "odd"
+            },
+            "checkedAt": "2026-12-06T04:23:41.121Z",
+            "durationMs": 1,
+            "nodes": [
+              {
+                "id": "central",
+                "status": "reachable",
+                "durationMs": 1
+              },
+              {
+                "id": "odd",
+                "status": "reachable",
+                "durationMs": 0
+              },
+              {
+                "id": "even",
+                "status": "reachable",
+                "durationMs": 1
+              }
+            ]
+          },
+          "even": {
+            "status": "healthy",
+            "application": {
+              "status": "reachable",
+              "nodeId": "even"
+            },
+            "checkedAt": "2026-12-06T04:23:41.157Z",
+            "durationMs": 1,
+            "nodes": [
+              {
+                "id": "central",
+                "status": "reachable",
+                "durationMs": 1
+              },
+              {
+                "id": "odd",
+                "status": "reachable",
+                "durationMs": 1
+              },
+              {
+                "id": "even",
+                "status": "reachable",
+                "durationMs": 1
+              }
+            ]
+          }
+        },
+        "vmProbes": {
+          "central": [
+            "stadvdb-s01-02-server0",
+            "active",
+            "36130"
+          ],
+          "odd": [
+            "stadvdb-s01-02-server1",
+            "active",
+            "34847"
+          ],
+          "even": [
+            "stadvdb-s01-02-server2",
+            "active",
+            "34849"
+          ]
+        }
+      },
+      "transparentAccessAndTies": "PASS",
+      "crudAll3AppsAndSqlParity": {
+        "perAppCreated": {
+          "central": [
+            20011,
+            20010
+          ],
+          "odd": [
+            20013,
+            20012
+          ],
+          "even": [
+            20015,
+            20014
+          ]
+        },
+        "deletedOrderVerifiedAbsentOnAll3": 20011,
+        "reportsAll9Pass": true
+      },
+      "uiScreensAll3Apps": "PASS"
+    },
+    "phase6": {
+      "bidirectionalNormal": [
+        {
+          "direction": "central->odd",
+          "id": 20011,
+          "action": "updated",
+          "status": "applied"
+        },
+        {
+          "direction": "central->even",
+          "id": 20010,
+          "action": "updated",
+          "status": "applied"
+        },
+        {
+          "direction": "odd->central",
+          "id": 20013,
+          "action": "updated",
+          "status": "applied"
+        },
+        {
+          "direction": "even->central",
+          "id": 20014,
+          "action": "updated",
+          "status": "applied"
+        }
+      ],
+      "centralOutageDuringDown": {
+        "blockedCreate503": true,
+        "oddDegradedCommittedAndLogged": true,
+        "evenDegradedCommittedAndLogged": true,
+        "uiWarningShown": {
+          "tone": "warning",
+          "title": "Results may be out of date",
+          "description": "1 order on this page. Node 1 (central) is unavailable, so these results come from the fragment copies. Changes that had not reached them before the outage are not shown.",
+          "rowCount": 1,
+          "firstId": "20013"
+        }
+      },
+      "centralRecoveryReplay": {
+        "targetNode": "central",
+        "status": "completed",
+        "applied": 2,
+        "alreadyApplied": 0,
+        "alreadyHandled": 0,
+        "partiallyApplied": 0,
+        "skippedStale": 0,
+        "failed": 0,
+        "remaining": 0,
+        "unreachableLogs": [],
+        "details": [
+          {
+            "logNode": "odd",
+            "seq": 3,
+            "op": "update",
+            "id": 20013,
+            "outcome": "applied",
+            "appliedColumns": [
+              "deliveryRiderId"
+            ],
+            "supersededColumns": [],
+            "unresolvedColumns": [],
+            "alreadyMatchingColumns": []
+          },
+          {
+            "logNode": "even",
+            "seq": 3,
+            "op": "update",
+            "id": 20014,
+            "outcome": "applied",
+            "appliedColumns": [
+              "deliveryRiderId"
+            ],
+            "supersededColumns": [],
+            "unresolvedColumns": [],
+            "alreadyMatchingColumns": []
+          }
+        ]
+      },
+      "oddRecoveryReplay": {
+        "targetNode": "odd",
+        "status": "completed",
+        "applied": 0,
+        "alreadyApplied": 0,
+        "alreadyHandled": 0,
+        "partiallyApplied": 0,
+        "skippedStale": 0,
+        "failed": 0,
+        "remaining": 0,
+        "unreachableLogs": [],
+        "details": []
+      },
+      "evenRecoveryReplay": {
+        "targetNode": "even",
+        "status": "completed",
+        "applied": 0,
+        "alreadyApplied": 0,
+        "alreadyHandled": 0,
+        "partiallyApplied": 0,
+        "skippedStale": 0,
+        "failed": 0,
+        "remaining": 0,
+        "unreachableLogs": [],
+        "details": []
+      }
+    }
+  }
+}
