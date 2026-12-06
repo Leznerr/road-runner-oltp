@@ -1,0 +1,19 @@
+﻿TMP_ENV_REMOVED=YES
+## HEAD (no branch)
+[OK] central (roadrunner_central @ 127.0.0.1, tls=disabled): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app' (CREATE=yes) | RecoveryLog=PRESENT, OrderIdAllocator=PRESENT(nextId=20076)
+[OK] odd (roadrunner_shard_odd @ stadvdb-s01-02-server1, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] even (roadrunner_shard_even @ stadvdb-s01-02-server2, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+REQUIRED_MIGRATIONS_PRESENT
+ALL_THREE_NODES_VERIFIED
++----------+----------+----------+
+| ordCount | extraIds | fixtures |
++----------+----------+----------+
+|    20000 |        0 |        0 |
++----------+----------+----------+
++--------------+
+| recoveryRows |
++--------------+
+|            0 |
++--------------+
