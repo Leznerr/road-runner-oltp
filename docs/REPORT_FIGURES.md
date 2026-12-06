@@ -72,7 +72,7 @@ sequenceDiagram
 
     T1->>LM: Acquire lock on order X, Node 1 then fragment
     T1->>W: BEGIN, read X FOR UPDATE, UPDATE X
-    Note over T1,W: Scripted pause before COMMIT, about 320 ms
+    Note over T1,W: Scripted 300 ms pause before COMMIT
     T2->>W: Case 2: first read of X during the pause
     T2->>LM: Case 3: request lock on order X and wait
     T1->>W: COMMIT
