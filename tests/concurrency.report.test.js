@@ -24,7 +24,7 @@ const {
 } = require('../scripts/concurrency/cases');
 const { removeFixtures } = require('../scripts/concurrency/fixtures');
 const { summarizeLevel } = require('../scripts/concurrency/summary');
-const { runHarness } = require('../scripts/concurrency/run');
+const { runHarness, summarizeRecoveryStatus } = require('../scripts/concurrency/run');
 const {
   parseOptions: parseCase1HttpOptions,
   validateHealthIdentities,
@@ -869,4 +869,152 @@ test('runHarness rejects cleanup, unsettled recovery, and pool-close failures wi
   assert.equal(shutdownFailure.reportCalled, false);
   assert.equal(shutdownFailure.recoveryStopped, true);
   assert.equal(shutdownFailure.poolClosed, true);
+});
+
+test('runHarness rejects unresolved recovery conflicts and unreachable logs while allowing safely superseded entries', async () => {
+  const localConfig = {
+    env: 'test',
+    nodeId: 'central',
+    pool: { connectionLimit: 10 },
+    transactions: { lockTimeoutS: 5 },
+    replication: { mode: 'sync' },
+    recovery: { retryIntervalMs: 1000 },
+    databases: {
+      central: { host: '127.0.0.1', port: 3311, database: 'roadrunner_central' },
+      odd: { host: '127.0.0.1', port: 3312, database: 'roadrunner_shard_odd' },
+      even: { host: '127.0.0.1', port: 3313, database: 'roadrunner_shard_even' },
+    },
+  };
+
+  async function runWithRecoveryState({ logs, catchUpResult, catchUpError }) {
+    let reportCalled = false;
+    let recoveryStopped = false;
+    let poolClosed = false;
+    let rejected = null;
+
+    const recoveryMock = {
+      getStatus: async () => ({ logs }),
+      stop: () => {
+        recoveryStopped = true;
+      },
+    };
+    if (catchUpResult !== undefined || catchUpError) {
+      recoveryMock.catchUpStatus = async () => {
+        if (catchUpError) throw catchUpError;
+        return catchUpResult;
+      };
+    }
+
+    try {
+      await runHarness(
+        {
+          caseNumber: 2,
+          levels: [RC],
+          target: 'local',
+          allowRemote: false,
+          bench: false,
+          durationS: 1,
+          workers: 1,
+          hotRows: 1,
+          repeat: 1,
+          baseline: false,
+        },
+        {
+          loadConfig: () => localConfig,
+          createPoolManager: () => ({
+            execute: async () => [[{ version: '8.0.46' }]],
+            close: async () => {
+              poolClosed = true;
+            },
+          }),
+          createReplicationManager: () => ({}),
+          createRecoveryManager: () => recoveryMock,
+          runners: {
+            2: async (_ctx, level, placement) => ({
+              case: 2,
+              level,
+              placement: placement.id,
+              placementLabel: placement.label,
+              readers: [{ sameCopyAsWriter: true }],
+              converged: true,
+            }),
+          },
+          writeCaseReport: () => {
+            reportCalled = true;
+            return { markdownPath: 'ignored.md' };
+          },
+          removeFixtures: async () => 3,
+        }
+      );
+    } catch (err) {
+      rejected = err;
+    }
+
+    return { rejected, reportCalled, recoveryStopped, poolClosed };
+  }
+
+  // Without catchUpStatus semantics available, skipped_stale and partially_applied must fail closed.
+  const skippedStale = await runWithRecoveryState({
+    logs: [{ logNode: 'central', reachable: true, counts: [{ status: 'skipped_stale', count: 1 }] }],
+  });
+  assert.match(skippedStale.rejected?.message || '', /unresolved recovery conflict/);
+  assert.equal(skippedStale.reportCalled, false);
+  assert.equal(skippedStale.recoveryStopped, true);
+  assert.equal(skippedStale.poolClosed, true);
+
+  const partiallyApplied = await runWithRecoveryState({
+    logs: [{ logNode: 'central', reachable: true, counts: [{ status: 'partially_applied', count: 1 }] }],
+  });
+  assert.match(partiallyApplied.rejected?.message || '', /unresolved recovery conflict/);
+  assert.equal(partiallyApplied.reportCalled, false);
+  assert.equal(partiallyApplied.recoveryStopped, true);
+  assert.equal(partiallyApplied.poolClosed, true);
+
+  const unreachableLog = await runWithRecoveryState({
+    logs: [{ logNode: 'odd', reachable: false, counts: [] }],
+  });
+  assert.match(unreachableLog.rejected?.message || '', /unreachable RecoveryLog on odd/);
+  assert.equal(unreachableLog.reportCalled, false);
+  assert.equal(unreachableLog.recoveryStopped, true);
+  assert.equal(unreachableLog.poolClosed, true);
+
+  // With catchUpStatus semantics: unresolved conflict rejects, whereas safely superseded (unverified: []) passes.
+  const unresolvedWithSemantics = await runWithRecoveryState({
+    logs: [{ logNode: 'central', reachable: true, counts: [{ status: 'partially_applied', count: 1 }] }],
+    catchUpResult: { catchingUp: [], unverified: ['central', 'odd'] },
+  });
+  assert.match(unresolvedWithSemantics.rejected?.message || '', /2 unresolved recovery conflict.*central, odd/);
+  assert.equal(unresolvedWithSemantics.reportCalled, false);
+
+  const catchUpThrows = await runWithRecoveryState({
+    logs: [{ logNode: 'central', reachable: true, counts: [] }],
+    catchUpError: new Error('CATCHUP_PROBE_FAILED'),
+  });
+  assert.match(catchUpThrows.rejected?.message || '', /CATCHUP_PROBE_FAILED/);
+  assert.equal(catchUpThrows.reportCalled, false);
+
+  const safelySuperseded = await runWithRecoveryState({
+    logs: [{ logNode: 'central', reachable: true, counts: [{ status: 'partially_applied', count: 1 }] }],
+    catchUpResult: { catchingUp: [], unverified: [] },
+  });
+  assert.equal(safelySuperseded.rejected, null);
+  assert.equal(safelySuperseded.reportCalled, true);
+  assert.equal(safelySuperseded.recoveryStopped, true);
+  assert.equal(safelySuperseded.poolClosed, true);
+
+  // Direct helper unit checks across combined failure states.
+  const combined = summarizeRecoveryStatus(
+    {
+      logs: [
+        { logNode: 'central', reachable: true, counts: [{ status: 'pending', count: 2 }, { status: 'skipped_stale', count: 1 }] },
+        { logNode: 'odd', reachable: false, counts: [] },
+      ],
+    },
+    { catchingUp: ['central'], unverified: ['odd'] }
+  );
+  assert.equal(combined.hasFailure, true);
+  assert.equal(combined.pendingOrFailed, 2);
+  assert.deepEqual(combined.unreachableLogs, ['odd']);
+  assert.deepEqual(combined.catchingUpNodes, ['central']);
+  assert.deepEqual(combined.unverifiedNodes, ['odd']);
 });

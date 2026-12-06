@@ -119,16 +119,63 @@ function assertAuthorizedTarget(config, options) {
   }
 }
 
-function countUnsettledRecoveryEntries(status) {
-  let total = 0;
+const RECOVERY_NODES = Object.freeze(['central', 'odd', 'even']);
+
+function summarizeRecoveryStatus(status, catchUp = null) {
+  let pendingOrFailed = 0;
+  let conflictEntries = 0;
+  const unreachableLogs = [];
+
   for (const log of (status && status.logs) || []) {
-    for (const c of log.counts || []) {
+    if (log && log.reachable === false) {
+      unreachableLogs.push(log.logNode || 'unknown');
+    }
+    for (const c of (log && log.counts) || []) {
+      const count = Number(c.count) || 0;
+      if (count <= 0) continue;
       if (c.status === 'pending' || c.status === 'failed') {
-        total += Number(c.count) || 0;
+        pendingOrFailed += count;
+      } else if (c.status === 'skipped_stale' || c.status === 'partially_applied') {
+        conflictEntries += count;
       }
     }
   }
-  return total;
+
+  const unverifiedNodes = catchUp && Array.isArray(catchUp.unverified) ? catchUp.unverified : [];
+  const catchingUpNodes = catchUp && Array.isArray(catchUp.catchingUp) ? catchUp.catchingUp : [];
+  const unresolvedConflicts = catchUp ? unverifiedNodes.length : conflictEntries;
+
+  return {
+    pendingOrFailed,
+    conflictEntries,
+    unresolvedConflicts,
+    unreachableLogs,
+    unverifiedNodes,
+    catchingUpNodes,
+    hasFailure:
+      pendingOrFailed > 0 ||
+      unreachableLogs.length > 0 ||
+      unresolvedConflicts > 0 ||
+      catchingUpNodes.length > 0,
+  };
+}
+
+function describeRecoveryFailure(summary, prefix = 'Post-run RecoveryLog verification failed') {
+  const parts = [];
+  if (summary.pendingOrFailed > 0) {
+    parts.push(`${summary.pendingOrFailed} unsettled entries`);
+  }
+  if (summary.unreachableLogs.length > 0) {
+    parts.push(`unreachable RecoveryLog on ${summary.unreachableLogs.join(', ')}`);
+  }
+  if (summary.unresolvedConflicts > 0) {
+    const scope = summary.unverifiedNodes.length > 0 ? ` on ${summary.unverifiedNodes.join(', ')}` : '';
+    parts.push(`${summary.unresolvedConflicts} unresolved recovery conflict(s)${scope}`);
+  }
+  if (summary.catchingUpNodes.length > 0) {
+    parts.push(`nodes still catching up: ${summary.catchingUpNodes.join(', ')}`);
+  }
+  return new Error(`${prefix}: ${parts.join('; ')}.`);
 }
 
 async function describeEnvironment(poolManager, config, replicationLabel, recoveryLabel) {
@@ -215,9 +262,13 @@ async function runHarness(options, deps = {}) {
   let runError = null;
   try {
     const preRecoveryStatus = await recoveryManager.getStatus();
-    const preUnsettled = countUnsettledRecoveryEntries(preRecoveryStatus);
-    if (preUnsettled > 0) {
-      console.log(`Warning: ${preUnsettled} unsettled RecoveryLog entry(ies) existed before this run.`);
+    const preCatchUp =
+      typeof recoveryManager.catchUpStatus === 'function'
+        ? await recoveryManager.catchUpStatus(RECOVERY_NODES)
+        : null;
+    const preSummary = summarizeRecoveryStatus(preRecoveryStatus, preCatchUp);
+    if (preSummary.hasFailure) {
+      console.log(`Warning: ${describeRecoveryFailure(preSummary, 'Pre-run recovery state is not clean').message}`);
     }
     environment = await describeEnvironment(
       poolManager,
@@ -319,12 +370,18 @@ async function runHarness(options, deps = {}) {
 
     try {
       const postRecoveryStatus = await recoveryManager.getStatus();
-      if (postRecoveryStatus) {
-        const postUnsettled = countUnsettledRecoveryEntries(postRecoveryStatus);
-        console.log(`Post-run unsettled RecoveryLog entries: ${postUnsettled}`);
-        if (postUnsettled > 0) {
-          recoveryCheckError = new Error(`Post-run RecoveryLog has ${postUnsettled} unsettled entries.`);
-        }
+      const postCatchUp =
+        typeof recoveryManager.catchUpStatus === 'function'
+          ? await recoveryManager.catchUpStatus(RECOVERY_NODES)
+          : null;
+      const postSummary = summarizeRecoveryStatus(postRecoveryStatus, postCatchUp);
+      console.log(
+        `Post-run RecoveryLog check: ${postSummary.pendingOrFailed} unsettled, ` +
+          `${postSummary.unresolvedConflicts} unresolved conflict(s), ` +
+          `${postSummary.unreachableLogs.length} unreachable log(s).`
+      );
+      if (postSummary.hasFailure) {
+        recoveryCheckError = describeRecoveryFailure(postSummary);
       }
     } catch (err) {
       recoveryCheckError = err;
@@ -397,5 +454,6 @@ if (require.main === module) {
 module.exports = {
   parseHarnessOptions,
   assertAuthorizedTarget,
+  summarizeRecoveryStatus,
   runHarness,
 };
