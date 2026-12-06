@@ -27,13 +27,10 @@ All three CCS Cloud VMs run Ubuntu 24.04 LTS (`x86_64`) with MySQL `8.0.46`, sha
 ### Step A — Deploy Reviewed Commit & Dependencies (`/opt/road-runner-oltp`)
 On each VM as `root`:
 ```bash
-git clone https://github.com/Leznerr/road-runner-oltp.git /opt/road-runner-oltp
-cd /opt/road-runner-oltp
-git checkout <APPROVED_MAIN_COMMIT_SHA>
 chown -R roadrunner:roadrunner /opt/road-runner-oltp
-su -s /bin/bash roadrunner -c "cd /opt/road-runner-oltp && npm ci && npm run build && npm prune --omit=dev"
+su -s /bin/bash roadrunner -c "cd /opt/road-runner-oltp && ([ -d .git ] || git clone https://github.com/Leznerr/road-runner-oltp.git .) && git fetch origin --prune && git checkout --detach <APPROVED_MAIN_COMMIT_SHA> && env HOME=/tmp npm_config_cache=/tmp/rr-npm-cache npm ci && npm run build && env HOME=/tmp npm_config_cache=/tmp/rr-npm-cache npm prune --omit=dev && rm -rf /tmp/rr-npm-cache"
 ```
-*(Install full dependencies first so `tailwindcss` is available for `npm run build`, then prune `devDependencies`. If updating an existing clone: `git fetch origin && git checkout <APPROVED_MAIN_COMMIT_SHA>`, then run `npm ci && npm run build && npm prune --omit=dev` as `roadrunner`.)*
+*(Run `git` and `npm` as `roadrunner` to avoid root-owned `.git` ownership errors, and set `HOME=/tmp npm_config_cache=/tmp/rr-npm-cache` because `roadrunner` is a `--no-create-home` service account. Install full dependencies first so `tailwindcss` is available for `npm run build`, then prune `devDependencies`.)*
 
 ### Step B — Generate Secure Per-Node Configuration (`/etc/roadrunner/roadrunner.env`)
 Run `deploy/prepare-node-env.sh` locally on each VM so passwords are copied directly from `/root/.roadrunner_*.cnf` with `chmod 0640 root:roadrunner` and zero stdout secret exposure:

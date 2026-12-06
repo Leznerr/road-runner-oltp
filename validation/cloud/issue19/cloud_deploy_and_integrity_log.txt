@@ -1,0 +1,781 @@
+﻿=== ISSUE #19 CCS CLOUD DEPLOYMENT & INTEGRITY RAW LOGS (b1ad49b) ===
+
+==========================================================================
+PHASE 2: VM RUNTIME IDENTITY & OS (step 3751)
+==========================================================================
+Command exited with code 0.
+
+Command output:
+=== PORT 20247 ===
+stadvdb-s01-02-server0
+PRETTY_NAME="Ubuntu 24.04 LTS"
+6.17.9-1-pve
+v24.23.0
+11.21.3
+mysql  Ver 8.0.46-0ubuntu0.24.04.5 for Linux on x86_64 ((Ubuntu))
+up 1 week, 2 days, 13 hours, 30 minutes
+=== PORT 20248 ===
+stadvdb-s01-02-server1
+PRETTY_NAME="Ubuntu 24.04 LTS"
+6.17.9-1-pve
+v24.23.0
+11.21.3
+mysql  Ver 8.0.46-0ubuntu0.24.04.5 for Linux on x86_64 ((Ubuntu))
+up 1 week, 2 days, 13 hours, 30 minutes
+=== PORT 20249 ===
+stadvdb-s01-02-server2
+PRETTY_NAME="Ubuntu 24.04 LTS"
+6.17.9-1-pve
+v24.23.0
+11.21.3
+mysql  Ver 8.0.46-0ubuntu0.24.04.5 for Linux on x86_64 ((Ubuntu))
+up 1 week, 2 days, 13 hours, 30 minutes
+
+==========================================================================
+PHASE 2: INITIAL DB COUNTS, GRANTS & CANONICAL XOR (step 3756)
+==========================================================================
+Command exited with code 0.
+
+Command output:
+=== LOCAL MYSQL PREFLIGHT PORT 20247 ===
++------------------------+--------------------------------------+--------------------+-------------------------+
+| host                   | uuid                                 | db                 | ver                     |
++------------------------+--------------------------------------+--------------------+-------------------------+
+| stadvdb-s01-02-server0 | 9e4d79d1-e9ae-11f1-9561-bc2411fce50e | roadrunner_central | 8.0.46-0ubuntu0.24.04.5 |
++------------------------+--------------------------------------+--------------------+-------------------------+
++------------------------------+
+| Tables_in_roadrunner_central |
++------------------------------+
+| Orders                       |
++------------------------------+
++----------------------------------------------------------------------------------------------------------------------+
+| Grants for roadrunner_app@localhost                                                                                  |
++----------------------------------------------------------------------------------------------------------------------+
+| GRANT USAGE ON *.* TO `roadrunner_app`@`localhost`                                                                   |
+| GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX, ALTER ON `roadrunner_central`.* TO `roadrunner_app`@`localhost` |
++----------------------------------------------------------------------------------------------------------------------+
++--------+--------------------+---------+-----------+-------+-------+---------+----------+----------------------+---------------------+
+| ENGINE | TABLE_COLLATION    | autoInc | totalRows | minId | maxId | oddRows | evenRows | xor_hi               | xor_lo              |
++--------+--------------------+---------+-----------+-------+-------+---------+----------+----------------------+---------------------+
+| InnoDB | utf8mb4_0900_ai_ci | NULL    |     20000 |     1 | 20000 |   10000 |    10000 | 14628727983363952100 | 7476483303632200697 |
++--------+--------------------+---------+-----------+-------+-------+---------+----------+----------------------+---------------------+
+=== LOCAL MYSQL PREFLIGHT PORT 20248 ===
++------------------------+--------------------------------------+----------------------+-------------------------+
+| host                   | uuid                                 | db                   | ver                     |
++------------------------+--------------------------------------+----------------------+-------------------------+
+| stadvdb-s01-02-server1 | be008518-e9ae-11f1-8d6a-bc24110dc3ed | roadrunner_shard_odd | 8.0.46-0ubuntu0.24.04.5 |
++------------------------+--------------------------------------+----------------------+-------------------------+
++--------------------------------+
+| Tables_in_roadrunner_shard_odd |
++--------------------------------+
+| Orders                         |
++--------------------------------+
++------------------------------------------------------------------------------------------------------------------------+
+| Grants for roadrunner_app@localhost                                                                                    |
++------------------------------------------------------------------------------------------------------------------------+
+| GRANT USAGE ON *.* TO `roadrunner_app`@`localhost`                                                                     |
+| GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX, ALTER ON `roadrunner_shard_odd`.* TO `roadrunner_app`@`localhost` |
++------------------------------------------------------------------------------------------------------------------------+
++--------+--------------------+---------+-----------+-------+-------+---------+----------+--------------------+----------------------+
+| ENGINE | TABLE_COLLATION    | autoInc | totalRows | minId | maxId | oddRows | evenRows | xor_hi             | xor_lo               |
++--------+--------------------+---------+-----------+-------+-------+---------+----------+--------------------+----------------------+
+| InnoDB | utf8mb4_0900_ai_ci | NULL    |     10000 |     1 | 19999 |   10000 |        0 | 227192826073339975 | 11152599404065491853 |
++--------+--------------------+---------+-----------+-------+-------+---------+----------+--------------------+----------------------+
+=== LOCAL MYSQL PREFLIGHT PORT 20249 ===
++------------------------+--------------------------------------+-----------------------+-------------------------+
+| host                   | uuid                                 | db                    | ver                     |
++------------------------+--------------------------------------+-----------------------+-------------------------+
+| stadvdb-s01-02-server2 | cebf6c35-e9ae-11f1-8b47-bc2411615cb2 | roadrunner_shard_even | 8.0.46-0ubuntu0.24.04.5 |
++------------------------+--------------------------------------+-----------------------+-------------------------+
++---------------------------------+
+| Tables_in_roadrunner_shard_even |
++---------------------------------+
+| Orders                          |
++---------------------------------+
++-------------------------------------------------------------------------------------------------------------------------+
+| Grants for roadrunner_app@localhost                                                                                     |
++-------------------------------------------------------------------------------------------------------------------------+
+| GRANT USAGE ON *.* TO `roadrunner_app`@`localhost`                                                                      |
+| GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX, ALTER ON `roadrunner_shard_even`.* TO `roadrunner_app`@`localhost` |
++-------------------------------------------------------------------------------------------------------------------------+
++--------+--------------------+---------+-----------+-------+-------+---------+----------+----------------------+----------------------+
+| ENGINE | TABLE_COLLATION    | autoInc | totalRows | minId | maxId | oddRows | evenRows | xor_hi               | xor_lo               |
++--------+--------------------+---------+-----------+-------+-------+---------+----------+----------------------+----------------------+
+| InnoDB | utf8mb4_0900_ai_ci | NULL    |     10000 |     2 | 20000 |       0 |    10000 | 14421801663023535523 | 18231754239198914676 |
++--------+--------------------+---------+-----------+-------+-------+---------+----------+----------------------+----------------------+
+
+==========================================================================
+PHASE 2: PEER TLS VERIFY_IDENTITY, CA, GRANTS & INDEXES (step 3761)
+==========================================================================
+Command exited with code 0.
+
+Command output:
+=== PEER TLS, CA, GRANTS & INDEXES PORT 20247 ===
+drwxr-xr-x 2 root  root  4096 Nov 26 15:40 /etc/mysql/tls
+-rw-r--r-- 1 mysql mysql 1854 Nov 26 15:40 /etc/mysql/tls/ca.pem
+CA_READABLE=YES
+--- .roadrunner_peer_to_server1.cnf ---
+stadvdb-s01-02-server1	roadrunner_shard_odd
+Ssl_cipher	TLS_AES_256_GCM_SHA384
+GRANT USAGE ON *.* TO `roadrunner_peer`@`10.20.200.247`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `roadrunner_shard_odd`.* TO `roadrunner_peer`@`10.20.200.247`
+--- .roadrunner_peer_to_server2.cnf ---
+stadvdb-s01-02-server2	roadrunner_shard_even
+Ssl_cipher	TLS_AES_256_GCM_SHA384
+GRANT USAGE ON *.* TO `roadrunner_peer`@`10.20.200.247`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `roadrunner_shard_even`.* TO `roadrunner_peer`@`10.20.200.247`
++--------+--------------------+---------+
+| ENGINE | TABLE_COLLATION    | autoInc |
++--------+--------------------+---------+
+| InnoDB | utf8mb4_0900_ai_ci | NULL    |
++--------+--------------------+---------+
++--------+------------+-----------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
+| Table  | Non_unique | Key_name              | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment | Index_comment | Visible | Expression |
++--------+------------+-----------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
+| Orders |          0 | PRIMARY               |            1 | id          | A         |       19614 |     NULL |   NULL |      | BTREE      |         |               | YES     | NULL       |
+| Orders |          0 | uq_orders_orderNumber |            1 | orderNumber | A         |       19614 |     NULL |   NULL |      | BTREE      |         |               | YES     | NULL       |
++--------+------------+-----------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
++-----------------+-------------+-------------+------------+
+| COLUMN_NAME     | COLUMN_TYPE | IS_NULLABLE | COLUMN_KEY |
++-----------------+-------------+-------------+------------+
+| id              | int         | NO          | PRI        |
+| orderNumber     | varchar(50) | NO          | UNI        |
+| userId          | int         | NO          |            |
+| deliveryDate    | date        | NO          |            |
+| deliveryRiderId | int         | NO          |            |
++-----------------+-------------+-------------+------------+
+=== PEER TLS, CA, GRANTS & INDEXES PORT 20248 ===
+drwxr-xr-x 2 root  root  4096 Nov 26 15:41 /etc/mysql/tls
+-rw-r--r-- 1 mysql mysql 1854 Nov 26 15:41 /etc/mysql/tls/ca.pem
+CA_READABLE=YES
+--- .roadrunner_peer_to_server0.cnf ---
+stadvdb-s01-02-server0	roadrunner_central
+Ssl_cipher	TLS_AES_256_GCM_SHA384
+GRANT USAGE ON *.* TO `roadrunner_peer`@`10.20.200.248`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `roadrunner_central`.* TO `roadrunner_peer`@`10.20.200.248`
+--- .roadrunner_peer_to_server2.cnf ---
+stadvdb-s01-02-server2	roadrunner_shard_even
+Ssl_cipher	TLS_AES_256_GCM_SHA384
+GRANT USAGE ON *.* TO `roadrunner_peer`@`10.20.200.248`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `roadrunner_shard_even`.* TO `roadrunner_peer`@`10.20.200.248`
++--------+--------------------+---------+
+| ENGINE | TABLE_COLLATION    | autoInc |
++--------+--------------------+---------+
+| InnoDB | utf8mb4_0900_ai_ci | NULL    |
++--------+--------------------+---------+
++--------+------------+-----------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
+| Table  | Non_unique | Key_name              | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment | Index_comment | Visible | Expression |
++--------+------------+-----------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
+| Orders |          0 | PRIMARY               |            1 | id          | A         |        9973 |     NULL |   NULL |      | BTREE      |         |               | YES     | NULL       |
+| Orders |          0 | uq_orders_orderNumber |            1 | orderNumber | A         |        9973 |     NULL |   NULL |      | BTREE      |         |               | YES     | NULL       |
++--------+------------+-----------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
++-----------------+-------------+-------------+------------+
+| COLUMN_NAME     | COLUMN_TYPE | IS_NULLABLE | COLUMN_KEY |
++-----------------+-------------+-------------+------------+
+| id              | int         | NO          | PRI        |
+| orderNumber     | varchar(50) | NO          | UNI        |
+| userId          | int         | NO          |            |
+| deliveryDate    | date        | NO          |            |
+| deliveryRiderId | int         | NO          |            |
++-----------------+-------------+-------------+------------+
+=== PEER TLS, CA, GRANTS & INDEXES PORT 20249 ===
+drwxr-xr-x 2 root  root  4096 Nov 26 15:41 /etc/mysql/tls
+-rw-r--r-- 1 mysql mysql 1854 Nov 26 15:41 /etc/mysql/tls/ca.pem
+CA_READABLE=YES
+--- .roadrunner_peer_to_server0.cnf ---
+stadvdb-s01-02-server0	roadrunner_central
+Ssl_cipher	TLS_AES_256_GCM_SHA384
+GRANT USAGE ON *.* TO `roadrunner_peer`@`10.20.200.249`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `roadrunner_central`.* TO `roadrunner_peer`@`10.20.200.249`
+--- .roadrunner_peer_to_server1.cnf ---
+stadvdb-s01-02-server1	roadrunner_shard_odd
+Ssl_cipher	TLS_AES_256_GCM_SHA384
+GRANT USAGE ON *.* TO `roadrunner_peer`@`10.20.200.249`
+GRANT SELECT, INSERT, UPDATE, DELETE ON `roadrunner_shard_odd`.* TO `roadrunner_peer`@`10.20.200.249`
++--------+--------------------+---------+
+| ENGINE | TABLE_COLLATION    | autoInc |
++--------+--------------------+---------+
+| InnoDB | utf8mb4_0900_ai_ci | NULL    |
++--------+--------------------+---------+
++--------+------------+-----------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
+| Table  | Non_unique | Key_name              | Seq_in_index | Column_name | Collation | Cardinality | Sub_part | Packed | Null | Index_type | Comment | Index_comment | Visible | Expression |
++--------+------------+-----------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
+| Orders |          0 | PRIMARY               |            1 | id          | A         |        9840 |     NULL |   NULL |      | BTREE      |         |               | YES     | NULL       |
+| Orders |          0 | uq_orders_orderNumber |            1 | orderNumber | A         |        9840 |     NULL |   NULL |      | BTREE      |         |               | YES     | NULL       |
++--------+------------+-----------------------+--------------+-------------+-----------+-------------+----------+--------+------+------------+---------+---------------+---------+------------+
++-----------------+-------------+-------------+------------+
+| COLUMN_NAME     | COLUMN_TYPE | IS_NULLABLE | COLUMN_KEY |
++-----------------+-------------+-------------+------------+
+| id              | int         | NO          | PRI        |
+| orderNumber     | varchar(50) | NO          | UNI        |
+| userId          | int         | NO          |            |
+| deliveryDate    | date        | NO          |            |
+| deliveryRiderId | int         | NO          |            |
++-----------------+-------------+-------------+------------+
+
+==========================================================================
+PHASE 3 ATTEMPT 1 FAILURE: GIT DUBIOUS OWNERSHIP (step 3771)
+==========================================================================
+Command exited with code 1.
+
+Command output:
+ssh : Cloning into '/opt/road-runner-oltp'...
+At line:16 char:11
++ $script | ssh -o BatchMode=yes -o ConnectTimeout=10 -p 20247 root@103 ...
++           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Cloning into '/opt/road-runner-oltp'...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+fatal: detected dubious ownership in repository at '/opt/road-runner-oltp'
+To add an exception for this directory, call:
+	git config --global --add safe.directory /opt/road-runner-oltp
+
+==========================================================================
+PHASE 3 ATTEMPT 2 FAILURE: NPM CACHE EACCES ON /home/roadrunner (step 3775)
+==========================================================================
+Command exited with code 1.
+
+Command output:
+ssh : HEAD is now at b1ad49b Merge pull request #45 from Leznerr/docs/issue17-18-final-validation
+At line:10 char:11
++ $script | ssh -o BatchMode=yes -o ConnectTimeout=10 -p 20247 root@103 ...
++           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (HEAD is now at ...inal-validation:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+npm error code EACCES
+npm error syscall mkdir
+npm error path /home/roadrunner
+npm error errno -13
+npm error Error: EACCES: permission denied, mkdir '/home/roadrunner'
+npm error     at async Object.mkdir (node:internal/fs/promises:1571:10)
+npm error     at async makeTmp (/usr/lib/node_modules/npm/node_modules/cacache/lib/content/write.js:156:3)
+npm error     at async handleContent (/usr/lib/node_modules/npm/node_modules/cacache/lib/content/write.js:103:15) {
+npm error   errno: -13,
+npm error   code: 'EACCES',
+npm error   syscall: 'mkdir',
+npm error   path: '/home/roadrunner'
+npm error }
+npm error
+npm error The operation was rejected by your operating system.
+npm error It is likely you do not have the permissions to access this file as the current user
+npm error
+npm error If you believe this might be a permissions issue, please double-check the permissions of the file and its 
+containing directories, or try running the command again as root/Administrator.
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+npm error Log files were not written due to an error writing to the directory: /home/roadrunner/.npm/_logs
+npm error You can rerun the command with `--loglevel=verbose` to see the logs in your terminal
+
+==========================================================================
+PHASE 3 DEPLOY, BUILD, PRUNE & SANITIZED CONFIG - SERVER0 CENTRAL (step 3779)
+==========================================================================
+Command exited with code 1.
+
+Command output:
+
+added 103 packages, and audited 110 packages in 1s
+
+40 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+ssh : npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+At line:10 char:11
++ $script | ssh -o BatchMode=yes -o ConnectTimeout=10 -p 20247 root@103 ...
++           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm warn instal...y allowScripts::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+npm warn install-scripts   @parcel/watcher@2.6.0 (install: node scripts/build-from-source.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> road-runner-oltp@0.1.0 build
+> npm run build:css
+
+
+> road-runner-oltp@0.1.0 build:css
+> tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --minify
+
+â‰ˆ tailwindcss v4.3.5
+Done in 84ms
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+removed 34 packages, and audited 76 packages in 454ms
+
+33 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+b1ad49ba1ef29d60a3c9099272024ea932adb8df
+Wrote roadrunner.env cleanly (permissions 0640, secrets redacted).
+-rw-r----- 1 root roadrunner 989 Dec  6 04:20 /etc/roadrunner/roadrunner.env
+{"env":"production","nodeId":"central","app":{"host":"127.0.0.1","port":3001},"pool":{"connectionLimit":10,"queueLimit":50,"connectTimeoutMs":3000,"queryTimeoutMs":10000,"acquireTimeoutMs":5000},"transactions":{"isolationLevel":"READ COMMITTED","lockTimeoutS":5},"databases":{"central":{"host":"127.0.0.1","port":3306,"database":"roadrunner_central","user":"roadrunner_app","password":"[REDACTED]","tlsMode":"disabled","sslCa":null},"odd":{"host":"stadvdb-s01-02-server1","port":3306,"database":"roadrunner_shard_odd","user":"roadrunner_peer","password":"[REDACTED]","tlsMode":"verify_identity","sslCa":"/etc/mysql/tls/ca.pem"},"even":{"host":"stadvdb-s01-02-server2","port":3306,"database":"roadrunner_shard_even","user":"roadrunner_peer","password":"[REDACTED]","tlsMode":"verify_identity","sslCa":"/etc/mysql/tls/ca.pem"}}}
+
+==========================================================================
+PHASE 3 DEPLOY, BUILD, PRUNE & SANITIZED CONFIG - SERVER1 ODD (step 3780)
+==========================================================================
+Command exited with code 1.
+
+Command output:
+
+added 103 packages, and audited 110 packages in 1s
+
+40 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+ssh : npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+At line:10 char:11
++ $script | ssh -o BatchMode=yes -o ConnectTimeout=10 -p 20248 root@103 ...
++           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm warn instal...y allowScripts::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+npm warn install-scripts   @parcel/watcher@2.6.0 (install: node scripts/build-from-source.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> road-runner-oltp@0.1.0 build
+> npm run build:css
+
+
+> road-runner-oltp@0.1.0 build:css
+> tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --minify
+
+â‰ˆ tailwindcss v4.3.5
+Done in 90ms
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+removed 34 packages, and audited 76 packages in 461ms
+
+33 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+b1ad49ba1ef29d60a3c9099272024ea932adb8df
+Wrote roadrunner.env cleanly (permissions 0640, secrets redacted).
+-rw-r----- 1 root roadrunner 985 Dec  6 04:20 /etc/roadrunner/roadrunner.env
+{"env":"production","nodeId":"odd","app":{"host":"127.0.0.1","port":3002},"pool":{"connectionLimit":10,"queueLimit":50,"connectTimeoutMs":3000,"queryTimeoutMs":10000,"acquireTimeoutMs":5000},"transactions":{"isolationLevel":"READ COMMITTED","lockTimeoutS":5},"databases":{"central":{"host":"stadvdb-s01-02-server0","port":3306,"database":"roadrunner_central","user":"roadrunner_peer","password":"[REDACTED]","tlsMode":"verify_identity","sslCa":"/etc/mysql/tls/ca.pem"},"odd":{"host":"127.0.0.1","port":3306,"database":"roadrunner_shard_odd","user":"roadrunner_app","password":"[REDACTED]","tlsMode":"disabled","sslCa":null},"even":{"host":"stadvdb-s01-02-server2","port":3306,"database":"roadrunner_shard_even","user":"roadrunner_peer","password":"[REDACTED]","tlsMode":"verify_identity","sslCa":"/etc/mysql/tls/ca.pem"}}}
+
+==========================================================================
+PHASE 3 DEPLOY, BUILD, PRUNE & SANITIZED CONFIG - SERVER2 EVEN (step 3781)
+==========================================================================
+Command exited with code 1.
+
+Command output:
+
+added 103 packages, and audited 110 packages in 1s
+
+40 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+ssh : npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+At line:10 char:11
++ $script | ssh -o BatchMode=yes -o ConnectTimeout=10 -p 20249 root@103 ...
++           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm warn instal...y allowScripts::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+npm warn install-scripts   @parcel/watcher@2.6.0 (install: node scripts/build-from-source.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> road-runner-oltp@0.1.0 build
+> npm run build:css
+
+
+> road-runner-oltp@0.1.0 build:css
+> tailwindcss -i ./src/styles/input.css -o ./public/css/styles.css --minify
+
+â‰ˆ tailwindcss v4.3.5
+Done in 84ms
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+removed 34 packages, and audited 76 packages in 441ms
+
+33 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+b1ad49ba1ef29d60a3c9099272024ea932adb8df
+Wrote roadrunner.env cleanly (permissions 0640, secrets redacted).
+-rw-r----- 1 root roadrunner 986 Dec  6 04:20 /etc/roadrunner/roadrunner.env
+{"env":"production","nodeId":"even","app":{"host":"127.0.0.1","port":3003},"pool":{"connectionLimit":10,"queueLimit":50,"connectTimeoutMs":3000,"queryTimeoutMs":10000,"acquireTimeoutMs":5000},"transactions":{"isolationLevel":"READ COMMITTED","lockTimeoutS":5},"databases":{"central":{"host":"stadvdb-s01-02-server0","port":3306,"database":"roadrunner_central","user":"roadrunner_peer","password":"[REDACTED]","tlsMode":"verify_identity","sslCa":"/etc/mysql/tls/ca.pem"},"odd":{"host":"stadvdb-s01-02-server1","port":3306,"database":"roadrunner_shard_odd","user":"roadrunner_peer","password":"[REDACTED]","tlsMode":"verify_identity","sslCa":"/etc/mysql/tls/ca.pem"},"even":{"host":"127.0.0.1","port":3306,"database":"roadrunner_shard_even","user":"roadrunner_app","password":"[REDACTED]","tlsMode":"disabled","sslCa":null}}}
+
+==========================================================================
+PHASE 3 MIGRATIONS - SERVER0 CENTRAL (step 3785)
+==========================================================================
+Command exited with code 0.
+
+Command output:
+
+> road-runner-oltp@0.1.0 migrate:recovery
+> node scripts/migrate-recovery.js --node central --allow-remote
+
+[OK] central (roadrunner_central): RecoveryLog created, 13 cols, InnoDB utf8mb4_0900_ai_ci, rows=0 (pending=0)
+MIGRATE_RECOVERY_OK
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> road-runner-oltp@0.1.0 migrate:central
+> node scripts/migrate-central.js --allow-remote
+
+Node 1 database: roadrunner_central
+OrderIdAllocator.nextId before: (missing)
+OrderIdAllocator.nextId after:  20001
+MAX(Orders.id):                 20000
+MIGRATE_CENTRAL_OK
+
+==========================================================================
+PHASE 3 MIGRATIONS - SERVER1 ODD (step 3786)
+==========================================================================
+Command exited with code 0.
+
+Command output:
+
+> road-runner-oltp@0.1.0 migrate:recovery
+> node scripts/migrate-recovery.js --node odd --allow-remote
+
+[OK] odd (roadrunner_shard_odd): RecoveryLog created, 13 cols, InnoDB utf8mb4_0900_ai_ci, rows=0 (pending=0)
+MIGRATE_RECOVERY_OK
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+==========================================================================
+PHASE 3 MIGRATIONS - SERVER2 EVEN (step 3787)
+==========================================================================
+Command exited with code 0.
+
+Command output:
+
+> road-runner-oltp@0.1.0 migrate:recovery
+> node scripts/migrate-recovery.js --node even --allow-remote
+
+[OK] even (roadrunner_shard_even): RecoveryLog created, 13 cols, InnoDB utf8mb4_0900_ai_ci, rows=0 (pending=0)
+MIGRATE_RECOVERY_OK
+npm notice
+npm notice New major version of npm available! 11.21.3 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+==========================================================================
+PHASE 3/4 INITIAL VERIFY:CLOUD FROM ALL 3 VMS (step 3789)
+==========================================================================
+Command exited with code 0.
+
+Command output:
+=== VERIFY_CLOUD PORT 20247 ===
+
+> road-runner-oltp@0.1.0 verify:cloud
+> node scripts/verify-cloud-nodes.js --allow-remote --check-migrations
+
+[OK] central (roadrunner_central @ 127.0.0.1, tls=disabled): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app' (CREATE=yes) | RecoveryLog=PRESENT, OrderIdAllocator=PRESENT(nextId=20001)
+[OK] odd (roadrunner_shard_odd @ stadvdb-s01-02-server1, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] even (roadrunner_shard_even @ stadvdb-s01-02-server2, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+REQUIRED_MIGRATIONS_PRESENT
+ALL_THREE_NODES_VERIFIED
+=== VERIFY_CLOUD PORT 20248 ===
+
+> road-runner-oltp@0.1.0 verify:cloud
+> node scripts/verify-cloud-nodes.js --allow-remote --check-migrations
+
+[OK] central (roadrunner_central @ stadvdb-s01-02-server0, tls=verify_identity): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT, OrderIdAllocator=PRESENT(nextId=20001)
+[OK] odd (roadrunner_shard_odd @ 127.0.0.1, tls=disabled): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app' (CREATE=yes) | RecoveryLog=PRESENT
+[OK] even (roadrunner_shard_even @ stadvdb-s01-02-server2, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+REQUIRED_MIGRATIONS_PRESENT
+ALL_THREE_NODES_VERIFIED
+=== VERIFY_CLOUD PORT 20249 ===
+
+> road-runner-oltp@0.1.0 verify:cloud
+> node scripts/verify-cloud-nodes.js --allow-remote --check-migrations
+
+[OK] central (roadrunner_central @ stadvdb-s01-02-server0, tls=verify_identity): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT, OrderIdAllocator=PRESENT(nextId=20001)
+[OK] odd (roadrunner_shard_odd @ stadvdb-s01-02-server1, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] even (roadrunner_shard_even @ 127.0.0.1, tls=disabled): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app' (CREATE=yes) | RecoveryLog=PRESENT
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+REQUIRED_MIGRATIONS_PRESENT
+ALL_THREE_NODES_VERIFIED
+
+==========================================================================
+PHASE 3 SYSTEMD INSTALL, RESTART & LOCAL /HEALTH ON ALL 3 VMS (step 3793)
+==========================================================================
+Command exited with code 1.
+
+Command output:
+=== SYSTEMD & HEALTH PORT 20247 ===
+ssh : Created symlink /etc/systemd/system/multi-user.target.wants/roadrunner.service -> 
+/etc/systemd/system/roadrunner.service.
+At line:18 char:13
++   $script | ssh -o BatchMode=yes -o ConnectTimeout=10 -p $p root@103. ...
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Created symlink...runner.service.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ENABLED=enabled ACTIVE=active MAINPID=36130
+* roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service
+     Loaded: loaded (/etc/systemd/system/roadrunner.service; enabled; preset: enabled)
+     Active: active (running) since Sun 2026-12-06 04:21:08 UTC; 1s ago
+   Main PID: 36130 (MainThread)
+      Tasks: 11 (limit: 629145)
+     Memory: 30.0M (peak: 30.0M)
+        CPU: 161ms
+     CGroup: /system.slice/roadrunner.service
+             `-36130 /usr/bin/node src/server.js
+
+Dec 06 04:21:08 stadvdb-s01-02-server0 systemd[1]: Started roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:08 stadvdb-s01-02-server0 roadrunner[36130]: [road-runner] Node "central" listening on http://127.0.0.1:3001
+Dec 06 04:21:07 stadvdb-s01-02-server0 systemd[1]: Started roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:07 stadvdb-s01-02-server0 roadrunner[36109]: [road-runner] Node "central" listening on http://127.0.0.1:3001
+Dec 06 04:21:08 stadvdb-s01-02-server0 systemd[1]: Stopping roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service...
+Dec 06 04:21:08 stadvdb-s01-02-server0 roadrunner[36109]: [road-runner] Received SIGTERM; shutting down...
+Dec 06 04:21:08 stadvdb-s01-02-server0 systemd[1]: roadrunner.service: Deactivated successfully.
+Dec 06 04:21:08 stadvdb-s01-02-server0 systemd[1]: Stopped roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:08 stadvdb-s01-02-server0 systemd[1]: Started roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:08 stadvdb-s01-02-server0 roadrunner[36130]: [road-runner] Node "central" listening on http://127.0.0.1:3001
+{"status":"healthy","application":{"status":"reachable","nodeId":"central"},"checkedAt":"2026-12-06T04:21:09.702Z","durationMs":4,"nodes":[{"id":"central","status":"reachable","durationMs":3},{"id":"odd","status":"reachable","durationMs":3},{"id":"even","status":"reachable","durationMs":3}]}
+=== SYSTEMD & HEALTH PORT 20248 ===
+ssh : Created symlink /etc/systemd/system/multi-user.target.wants/roadrunner.service -> 
+/etc/systemd/system/roadrunner.service.
+At line:18 char:13
++   $script | ssh -o BatchMode=yes -o ConnectTimeout=10 -p $p root@103. ...
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Created symlink...runner.service.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ENABLED=enabled ACTIVE=active MAINPID=34847
+* roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service
+     Loaded: loaded (/etc/systemd/system/roadrunner.service; enabled; preset: enabled)
+     Active: active (running) since Sun 2026-12-06 04:21:11 UTC; 1s ago
+   Main PID: 34847 (MainThread)
+      Tasks: 11 (limit: 629145)
+     Memory: 29.8M (peak: 29.8M)
+        CPU: 167ms
+     CGroup: /system.slice/roadrunner.service
+             `-34847 /usr/bin/node src/server.js
+
+Dec 06 04:21:11 stadvdb-s01-02-server1 systemd[1]: Started roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:11 stadvdb-s01-02-server1 roadrunner[34847]: [road-runner] Node "odd" listening on http://127.0.0.1:3002
+Dec 06 04:21:10 stadvdb-s01-02-server1 systemd[1]: Started roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:10 stadvdb-s01-02-server1 roadrunner[34825]: [road-runner] Node "odd" listening on http://127.0.0.1:3002
+Dec 06 04:21:11 stadvdb-s01-02-server1 roadrunner[34825]: [road-runner] Received SIGTERM; shutting down...
+Dec 06 04:21:11 stadvdb-s01-02-server1 systemd[1]: Stopping roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service...
+Dec 06 04:21:11 stadvdb-s01-02-server1 systemd[1]: roadrunner.service: Deactivated successfully.
+Dec 06 04:21:11 stadvdb-s01-02-server1 systemd[1]: Stopped roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:11 stadvdb-s01-02-server1 systemd[1]: Started roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:11 stadvdb-s01-02-server1 roadrunner[34847]: [road-runner] Node "odd" listening on http://127.0.0.1:3002
+{"status":"healthy","application":{"status":"reachable","nodeId":"odd"},"checkedAt":"2026-12-06T04:21:12.474Z","durationMs":4,"nodes":[{"id":"central","status":"reachable","durationMs":3},{"id":"odd","status":"reachable","durationMs":3},{"id":"even","status":"reachable","durationMs":3}]}
+=== SYSTEMD & HEALTH PORT 20249 ===
+ssh : Created symlink /etc/systemd/system/multi-user.target.wants/roadrunner.service -> 
+/etc/systemd/system/roadrunner.service.
+At line:18 char:13
++   $script | ssh -o BatchMode=yes -o ConnectTimeout=10 -p $p root@103. ...
++             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Created symlink...runner.service.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ENABLED=enabled ACTIVE=active MAINPID=34849
+* roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service
+     Loaded: loaded (/etc/systemd/system/roadrunner.service; enabled; preset: enabled)
+     Active: active (running) since Sun 2026-12-06 04:21:14 UTC; 1s ago
+   Main PID: 34849 (MainThread)
+      Tasks: 11 (limit: 629145)
+     Memory: 29.7M (peak: 29.7M)
+        CPU: 168ms
+     CGroup: /system.slice/roadrunner.service
+             `-34849 /usr/bin/node src/server.js
+
+Dec 06 04:21:14 stadvdb-s01-02-server2 systemd[1]: Started roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:14 stadvdb-s01-02-server2 roadrunner[34849]: [road-runner] Node "even" listening on http://127.0.0.1:3003
+Dec 06 04:21:13 stadvdb-s01-02-server2 systemd[1]: Started roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:13 stadvdb-s01-02-server2 roadrunner[34827]: [road-runner] Node "even" listening on http://127.0.0.1:3003
+Dec 06 04:21:14 stadvdb-s01-02-server2 roadrunner[34827]: [road-runner] Received SIGTERM; shutting down...
+Dec 06 04:21:14 stadvdb-s01-02-server2 systemd[1]: Stopping roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service...
+Dec 06 04:21:14 stadvdb-s01-02-server2 systemd[1]: roadrunner.service: Deactivated successfully.
+Dec 06 04:21:14 stadvdb-s01-02-server2 systemd[1]: Stopped roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:14 stadvdb-s01-02-server2 systemd[1]: Started roadrunner.service - Road Runner OLTP Web & Distributed Transaction Service.
+Dec 06 04:21:14 stadvdb-s01-02-server2 roadrunner[34849]: [road-runner] Node "even" listening on http://127.0.0.1:3003
+{"status":"healthy","application":{"status":"reachable","nodeId":"even"},"checkedAt":"2026-12-06T04:21:15.193Z","durationMs":5,"nodes":[{"id":"central","status":"reachable","durationMs":4},{"id":"odd","status":"reachable","durationMs":4},{"id":"even","status":"reachable","durationMs":4}]}
+
+==========================================================================
+PHASE 5 SSH TUNNELS + E2E_ISSUE18 RUN (step 3803)
+==========================================================================
+Command exited with code 0.
+
+Command output:
+PORT=3001 NODE=central STATUS=healthy DUR=1ms
+PORT=3002 NODE=odd STATUS=healthy DUR=1ms
+PORT=3003 NODE=even STATUS=healthy DUR=1ms
+EXIT_E2E=0
+{
+  "status": "PASS",
+  "evidence": {
+    "runTag": "MCO2-VAL18-mxbc49yf",
+    "health": {
+      "central": {
+        "status": 200,
+        "nodeId": "central",
+        "durationMs": 1
+      },
+      "odd": {
+        "status": 200,
+        "nodeId": "odd",
+        "durationMs": 1
+      },
+      "even": {
+        "status": 200,
+        "nodeId": "even",
+        "durationMs": 1
+      }
+    },
+    "crud": {
+      "createdIds": [
+        20001,
+        20002,
+        20003
+      ]
+    },
+    "transparent": {
+      "searchAllNodes": "PASS"
+    },
+    "reports": {
+      "all9Combinations": "PASS"
+    },
+    "concurrency": {
+      "targetId": 20002,
+      "wAMs": 64,
+      "wBMs": 63,
+      "finalUserId": 888,
+      "finalRiderId": 999
+    },
+    "cleanup": {
+      "deletedIds": [
+        20001,
+        20002,
+        20003
+      ],
+      "verified404": true
+    }
+  }
+}
+
+==========================================================================
+PHASE 7 FINAL VERIFY:CLOUD, DIRECT SQL PARITY, RECOVERYLOG 0 ROWS & SYSTEMD RESTART (step 3832)
+==========================================================================
+Command exited with code 0.
+
+Command output:
+=== PHASE 7 FINAL CHECK PORT 20247 ===
+
+> road-runner-oltp@0.1.0 verify:cloud
+> node scripts/verify-cloud-nodes.js --allow-remote --check-migrations
+
+[OK] central (roadrunner_central @ 127.0.0.1, tls=disabled): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app' (CREATE=yes) | RecoveryLog=PRESENT, OrderIdAllocator=PRESENT(nextId=20016)
+[OK] odd (roadrunner_shard_odd @ stadvdb-s01-02-server1, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] even (roadrunner_shard_even @ stadvdb-s01-02-server2, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+REQUIRED_MIGRATIONS_PRESENT
+ALL_THREE_NODES_VERIFIED
++----------+----------+----------+----------------------+---------------------+
+| ordCount | extraIds | fixtures | xor_hi               | xor_lo              |
++----------+----------+----------+----------------------+---------------------+
+|    20000 |        0 |        0 | 14628727983363952100 | 7476483303632200697 |
++----------+----------+----------+----------------------+---------------------+
+SYSTEMD_ACTIVE=active MAINPID=37327
+{"status":"healthy","application":{"status":"reachable","nodeId":"central"},"checkedAt":"2026-12-06T04:24:44.918Z","durationMs":4,"nodes":[{"id":"central","status":"reachable","durationMs":3},{"id":"odd","status":"reachable","durationMs":3},{"id":"even","status":"reachable","durationMs":3}]}
+=== PHASE 7 FINAL CHECK PORT 20248 ===
+
+> road-runner-oltp@0.1.0 verify:cloud
+> node scripts/verify-cloud-nodes.js --allow-remote --check-migrations
+
+[OK] central (roadrunner_central @ stadvdb-s01-02-server0, tls=verify_identity): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT, OrderIdAllocator=PRESENT(nextId=20016)
+[OK] odd (roadrunner_shard_odd @ 127.0.0.1, tls=disabled): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app' (CREATE=yes) | RecoveryLog=PRESENT
+[OK] even (roadrunner_shard_even @ stadvdb-s01-02-server2, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+REQUIRED_MIGRATIONS_PRESENT
+ALL_THREE_NODES_VERIFIED
++----------+----------+----------+--------------------+----------------------+
+| ordCount | extraIds | fixtures | xor_hi             | xor_lo               |
++----------+----------+----------+--------------------+----------------------+
+|    10000 |        0 |        0 | 227192826073339975 | 11152599404065491853 |
++----------+----------+----------+--------------------+----------------------+
+SYSTEMD_ACTIVE=active MAINPID=35747
+{"status":"healthy","application":{"status":"reachable","nodeId":"odd"},"checkedAt":"2026-12-06T04:24:46.694Z","durationMs":8,"nodes":[{"id":"central","status":"reachable","durationMs":7},{"id":"odd","status":"reachable","durationMs":7},{"id":"even","status":"reachable","durationMs":7}]}
+=== PHASE 7 FINAL CHECK PORT 20249 ===
+
+> road-runner-oltp@0.1.0 verify:cloud
+> node scripts/verify-cloud-nodes.js --allow-remote --check-migrations
+
+[OK] central (roadrunner_central @ stadvdb-s01-02-server0, tls=verify_identity): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT, OrderIdAllocator=PRESENT(nextId=20016)
+[OK] odd (roadrunner_shard_odd @ stadvdb-s01-02-server1, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] even (roadrunner_shard_even @ 127.0.0.1, tls=disabled): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app' (CREATE=yes) | RecoveryLog=PRESENT
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+REQUIRED_MIGRATIONS_PRESENT
+ALL_THREE_NODES_VERIFIED
++----------+----------+----------+----------------------+----------------------+
+| ordCount | extraIds | fixtures | xor_hi               | xor_lo               |
++----------+----------+----------+----------------------+----------------------+
+|    10000 |        0 |        0 | 14421801663023535523 | 18231754239198914676 |
++----------+----------+----------+----------------------+----------------------+
+SYSTEMD_ACTIVE=active MAINPID=35751
+{"status":"healthy","application":{"status":"reachable","nodeId":"even"},"checkedAt":"2026-12-06T04:24:48.431Z","durationMs":12,"nodes":[{"id":"central","status":"reachable","durationMs":1},{"id":"odd","status":"reachable","durationMs":1},{"id":"even","status":"reachable","durationMs":12}]}
+TUNNEL :3001 node=central status=healthy reachableLogs=3
+TUNNEL :3002 node=odd status=healthy reachableLogs=3
+TUNNEL :3003 node=even status=healthy reachableLogs=3
