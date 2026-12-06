@@ -1,0 +1,26 @@
+nohup: ignoring input
+case 3 READ UNCOMMITTED P1 writers served by central and fragment: 3 trial(s) done
+case 3 READ UNCOMMITTED P2 writers served by fragment and other fragment: 3 trial(s) done
+case 3 READ UNCOMMITTED P3 two writers served by fragment: 3 trial(s) done
+case 3 READ UNCOMMITTED P4 update on fragment, then delete on central: 3 trial(s) done
+case 3 READ UNCOMMITTED P5 delete on fragment, then update on central: 3 trial(s) done
+case 3 READ COMMITTED   P1 writers served by central and fragment: 3 trial(s) done
+case 3 READ COMMITTED   P2 writers served by fragment and other fragment: 3 trial(s) done
+case 3 READ COMMITTED   P3 two writers served by fragment: 3 trial(s) done
+case 3 READ COMMITTED   P4 update on fragment, then delete on central: 3 trial(s) done
+case 3 READ COMMITTED   P5 delete on fragment, then update on central: 3 trial(s) done
+case 3 REPEATABLE READ  P1 writers served by central and fragment: 3 trial(s) done
+case 3 REPEATABLE READ  P2 writers served by fragment and other fragment: 3 trial(s) done
+case 3 REPEATABLE READ  P3 two writers served by fragment: 3 trial(s) done
+case 3 REPEATABLE READ  P4 update on fragment, then delete on central: 3 trial(s) done
+case 3 REPEATABLE READ  P5 delete on fragment, then update on central: 3 trial(s) done
+case 3 SERIALIZABLE     P1 writers served by central and fragment: 3 trial(s) done
+case 3 SERIALIZABLE     P2 writers served by fragment and other fragment: 3 trial(s) done
+case 3 SERIALIZABLE     P3 two writers served by fragment: 3 trial(s) done
+case 3 SERIALIZABLE     P4 update on fragment, then delete on central: 3 trial(s) done
+case 3 SERIALIZABLE     P5 delete on fragment, then update on central: 3 trial(s) done
+Kept fixtures for runTag mxbmr654-tvh; verify, then clean up with verify.js --cleanup.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+
+120 runs written to /tmp/rr-c3-runner/validation/concurrency/case3_cloud.md
+Test records written to /tmp/rr-c3-runner/validation/concurrency/case3_cloud_records.md (and .csv)

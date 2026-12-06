@@ -1,0 +1,3270 @@
+{
+  "verifiedAt": "2026-12-06T09:22:57.325Z",
+  "source": "case3_cloud.json",
+  "results": [
+    {
+      "id": "C3-RU-P1-odd-T1",
+      "orderId": 21043,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P1-even-T1",
+      "orderId": 21044,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P1-odd-T2",
+      "orderId": 21047,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P1-even-T2",
+      "orderId": 21048,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P1-odd-T3",
+      "orderId": 21051,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P1-even-T3",
+      "orderId": 21052,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P2-odd-T1",
+      "orderId": 21055,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P2-even-T1",
+      "orderId": 21056,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P2-odd-T2",
+      "orderId": 21059,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P2-even-T2",
+      "orderId": 21060,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P2-odd-T3",
+      "orderId": 21063,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P2-even-T3",
+      "orderId": 21064,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P3-odd-T1",
+      "orderId": 21067,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P3-even-T1",
+      "orderId": 21068,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P3-odd-T2",
+      "orderId": 21071,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P3-even-T2",
+      "orderId": 21072,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P3-odd-T3",
+      "orderId": 21075,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P3-even-T3",
+      "orderId": 21076,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P4-odd-T1",
+      "orderId": 21079,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P4-even-T1",
+      "orderId": 21080,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P4-odd-T2",
+      "orderId": 21081,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P4-even-T2",
+      "orderId": 21082,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P4-odd-T3",
+      "orderId": 21083,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P4-even-T3",
+      "orderId": 21084,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P5-odd-T1",
+      "orderId": 21085,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P5-even-T1",
+      "orderId": 21086,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P5-odd-T2",
+      "orderId": 21087,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P5-even-T2",
+      "orderId": 21088,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P5-odd-T3",
+      "orderId": 21089,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P5-even-T3",
+      "orderId": 21090,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P1-odd-T1",
+      "orderId": 21091,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P1-even-T1",
+      "orderId": 21092,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P1-odd-T2",
+      "orderId": 21095,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P1-even-T2",
+      "orderId": 21096,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P1-odd-T3",
+      "orderId": 21099,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P1-even-T3",
+      "orderId": 21100,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P2-odd-T1",
+      "orderId": 21103,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P2-even-T1",
+      "orderId": 21104,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P2-odd-T2",
+      "orderId": 21107,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P2-even-T2",
+      "orderId": 21108,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P2-odd-T3",
+      "orderId": 21111,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P2-even-T3",
+      "orderId": 21112,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P3-odd-T1",
+      "orderId": 21115,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P3-even-T1",
+      "orderId": 21116,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P3-odd-T2",
+      "orderId": 21119,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P3-even-T2",
+      "orderId": 21120,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P3-odd-T3",
+      "orderId": 21123,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P3-even-T3",
+      "orderId": 21124,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P4-odd-T1",
+      "orderId": 21127,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P4-even-T1",
+      "orderId": 21128,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P4-odd-T2",
+      "orderId": 21129,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P4-even-T2",
+      "orderId": 21130,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P4-odd-T3",
+      "orderId": 21131,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P4-even-T3",
+      "orderId": 21132,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P5-odd-T1",
+      "orderId": 21133,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P5-even-T1",
+      "orderId": 21134,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P5-odd-T2",
+      "orderId": 21135,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P5-even-T2",
+      "orderId": 21136,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P5-odd-T3",
+      "orderId": 21137,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P5-even-T3",
+      "orderId": 21138,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P1-odd-T1",
+      "orderId": 21139,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P1-even-T1",
+      "orderId": 21140,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P1-odd-T2",
+      "orderId": 21143,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P1-even-T2",
+      "orderId": 21144,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P1-odd-T3",
+      "orderId": 21147,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P1-even-T3",
+      "orderId": 21148,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P2-odd-T1",
+      "orderId": 21151,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P2-even-T1",
+      "orderId": 21152,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P2-odd-T2",
+      "orderId": 21155,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P2-even-T2",
+      "orderId": 21156,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P2-odd-T3",
+      "orderId": 21159,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P2-even-T3",
+      "orderId": 21160,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P3-odd-T1",
+      "orderId": 21163,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P3-even-T1",
+      "orderId": 21164,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P3-odd-T2",
+      "orderId": 21167,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P3-even-T2",
+      "orderId": 21168,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P3-odd-T3",
+      "orderId": 21171,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P3-even-T3",
+      "orderId": 21172,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P4-odd-T1",
+      "orderId": 21175,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P4-even-T1",
+      "orderId": 21176,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P4-odd-T2",
+      "orderId": 21177,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P4-even-T2",
+      "orderId": 21178,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P4-odd-T3",
+      "orderId": 21179,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P4-even-T3",
+      "orderId": 21180,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P5-odd-T1",
+      "orderId": 21181,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P5-even-T1",
+      "orderId": 21182,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P5-odd-T2",
+      "orderId": 21183,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P5-even-T2",
+      "orderId": 21184,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P5-odd-T3",
+      "orderId": 21185,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P5-even-T3",
+      "orderId": 21186,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P1-odd-T1",
+      "orderId": 21187,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P1-even-T1",
+      "orderId": 21188,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P1-odd-T2",
+      "orderId": 21191,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P1-even-T2",
+      "orderId": 21192,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P1-odd-T3",
+      "orderId": 21195,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P1-even-T3",
+      "orderId": 21196,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P2-odd-T1",
+      "orderId": 21199,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P2-even-T1",
+      "orderId": 21200,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P2-odd-T2",
+      "orderId": 21203,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P2-even-T2",
+      "orderId": 21204,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P2-odd-T3",
+      "orderId": 21207,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P2-even-T3",
+      "orderId": 21208,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P3-odd-T1",
+      "orderId": 21211,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P3-even-T1",
+      "orderId": 21212,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P3-odd-T2",
+      "orderId": 21215,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P3-even-T2",
+      "orderId": 21216,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P3-odd-T3",
+      "orderId": 21219,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P3-even-T3",
+      "orderId": 21220,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P4-odd-T1",
+      "orderId": 21223,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P4-even-T1",
+      "orderId": 21224,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P4-odd-T2",
+      "orderId": 21225,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P4-even-T2",
+      "orderId": 21226,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P4-odd-T3",
+      "orderId": 21227,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P4-even-T3",
+      "orderId": 21228,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P5-odd-T1",
+      "orderId": 21229,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P5-even-T1",
+      "orderId": 21230,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P5-odd-T2",
+      "orderId": 21231,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P5-even-T2",
+      "orderId": 21232,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P5-odd-T3",
+      "orderId": 21233,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P5-even-T3",
+      "orderId": 21234,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P1-odd-T1",
+      "orderId": 21045,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P1-even-T1",
+      "orderId": 21046,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P1-odd-T2",
+      "orderId": 21049,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P1-even-T2",
+      "orderId": 21050,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P1-odd-T3",
+      "orderId": 21053,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P1-even-T3",
+      "orderId": 21054,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P2-odd-T1",
+      "orderId": 21057,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P2-even-T1",
+      "orderId": 21058,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P2-odd-T2",
+      "orderId": 21061,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P2-even-T2",
+      "orderId": 21062,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P2-odd-T3",
+      "orderId": 21065,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P2-even-T3",
+      "orderId": 21066,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P3-odd-T1",
+      "orderId": 21069,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P3-even-T1",
+      "orderId": 21070,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P3-odd-T2",
+      "orderId": 21073,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P3-even-T2",
+      "orderId": 21074,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P3-odd-T3",
+      "orderId": 21077,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RU-P3-even-T3",
+      "orderId": 21078,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P1-odd-T1",
+      "orderId": 21093,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P1-even-T1",
+      "orderId": 21094,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P1-odd-T2",
+      "orderId": 21097,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P1-even-T2",
+      "orderId": 21098,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P1-odd-T3",
+      "orderId": 21101,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P1-even-T3",
+      "orderId": 21102,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P2-odd-T1",
+      "orderId": 21105,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P2-even-T1",
+      "orderId": 21106,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P2-odd-T2",
+      "orderId": 21109,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P2-even-T2",
+      "orderId": 21110,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P2-odd-T3",
+      "orderId": 21113,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P2-even-T3",
+      "orderId": 21114,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P3-odd-T1",
+      "orderId": 21117,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P3-even-T1",
+      "orderId": 21118,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P3-odd-T2",
+      "orderId": 21121,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P3-even-T2",
+      "orderId": 21122,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P3-odd-T3",
+      "orderId": 21125,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RC-P3-even-T3",
+      "orderId": 21126,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P1-odd-T1",
+      "orderId": 21141,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P1-even-T1",
+      "orderId": 21142,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P1-odd-T2",
+      "orderId": 21145,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P1-even-T2",
+      "orderId": 21146,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P1-odd-T3",
+      "orderId": 21149,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P1-even-T3",
+      "orderId": 21150,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P2-odd-T1",
+      "orderId": 21153,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P2-even-T1",
+      "orderId": 21154,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P2-odd-T2",
+      "orderId": 21157,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P2-even-T2",
+      "orderId": 21158,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P2-odd-T3",
+      "orderId": 21161,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P2-even-T3",
+      "orderId": 21162,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P3-odd-T1",
+      "orderId": 21165,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P3-even-T1",
+      "orderId": 21166,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P3-odd-T2",
+      "orderId": 21169,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P3-even-T2",
+      "orderId": 21170,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P3-odd-T3",
+      "orderId": 21173,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-RR-P3-even-T3",
+      "orderId": 21174,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 110
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P1-odd-T1",
+      "orderId": 21189,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P1-even-T1",
+      "orderId": 21190,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P1-odd-T2",
+      "orderId": 21193,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P1-even-T2",
+      "orderId": 21194,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P1-odd-T3",
+      "orderId": 21197,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 101,
+        "odd": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": 110,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P1-even-T3",
+      "orderId": 21198,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 101,
+        "even": 110
+      },
+      "actual": {
+        "central": 101,
+        "odd": null,
+        "even": 110
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P2-odd-T1",
+      "orderId": 21201,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P2-even-T1",
+      "orderId": 21202,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P2-odd-T2",
+      "orderId": 21205,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P2-even-T2",
+      "orderId": 21206,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P2-odd-T3",
+      "orderId": 21209,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 110,
+        "odd": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P2-even-T3",
+      "orderId": 21210,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 110,
+        "even": 101
+      },
+      "actual": {
+        "central": 110,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P3-odd-T1",
+      "orderId": 21213,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 101
+      },
+      "actual": {
+        "central": 100,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P3-even-T1",
+      "orderId": 21214,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 101
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P3-odd-T2",
+      "orderId": 21217,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 101
+      },
+      "actual": {
+        "central": 100,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P3-even-T2",
+      "orderId": 21218,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 101
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P3-odd-T3",
+      "orderId": 21221,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 100,
+        "odd": 101
+      },
+      "actual": {
+        "central": 100,
+        "odd": 101,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3B-SER-P3-even-T3",
+      "orderId": 21222,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 100,
+        "even": 101
+      },
+      "actual": {
+        "central": 100,
+        "odd": null,
+        "even": 101
+      },
+      "pass": true,
+      "problems": []
+    }
+  ]
+}

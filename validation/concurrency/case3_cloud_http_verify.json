@@ -1,0 +1,210 @@
+{
+  "verifiedAt": "2026-12-06T09:47:48.336Z",
+  "source": "case3_cloud_http.json",
+  "results": [
+    {
+      "id": "C3H-H1-UU-odd-R1",
+      "orderId": 21235,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 1100,
+        "odd": 1100
+      },
+      "actual": {
+        "central": 1100,
+        "odd": 1100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H1-UD-odd-R1",
+      "orderId": 21237,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H1-DU-odd-R1",
+      "orderId": 21239,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H2-UU-odd-R1",
+      "orderId": 21241,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H2-UD-odd-R1",
+      "orderId": 21243,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H2-DU-odd-R1",
+      "orderId": 21245,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H1-UU-even-R1",
+      "orderId": 21236,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H1-UD-even-R1",
+      "orderId": 21238,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H1-DU-even-R1",
+      "orderId": 21240,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H2-UU-even-R1",
+      "orderId": 21242,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H2-UD-even-R1",
+      "orderId": 21244,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3H-H2-DU-even-R1",
+      "orderId": 21246,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "pass": true,
+      "problems": []
+    }
+  ]
+}
