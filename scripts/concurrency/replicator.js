@@ -53,6 +53,14 @@ function createSignalingReplicator(inner) {
     events.emit('committed', mutation);
     try {
       const outcome = await inner.replicateMutation(mutation);
+      if (outcome && Array.isArray(outcome.divergedColumns) && outcome.divergedColumns.length > 0) {
+        const err = Object.assign(
+          new Error(`Replication diverged on ${outcome.divergedColumns.join(', ')}`),
+          { code: 'REPLICATION_DIVERGED', outcome }
+        );
+        events.emit('replicationFailed', mutation, err);
+        return outcome;
+      }
       events.emit('replicated', mutation, outcome);
       return outcome;
     } catch (err) {
@@ -102,6 +110,11 @@ function createSignalingReplicator(inner) {
     innerStatus: inner.status,
     replicateMutation,
     waitFor,
+    on: (eventName, listener) => events.on(eventName, listener),
+    off: (eventName, listener) => events.off(eventName, listener),
+    once: (eventName, listener) => events.once(eventName, listener),
+    removeListener: (eventName, listener) => events.removeListener(eventName, listener),
+    listenerCount: (eventName) => events.listenerCount(eventName),
   });
 }
 

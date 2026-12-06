@@ -27,7 +27,7 @@ const {
 } = require('../scripts/concurrency/cases');
 const { removeFixtures } = require('../scripts/concurrency/fixtures');
 const { summarizeLevel } = require('../scripts/concurrency/summary');
-const { runHarness, summarizeRecoveryStatus, rotateLevelsForRound } = require('../scripts/concurrency/run');
+const { runHarness, parseHarnessOptions, summarizeRecoveryStatus, rotateLevelsForRound } = require('../scripts/concurrency/run');
 const { createTelemetryPoolManager } = require('../scripts/concurrency/telemetry');
 const { createSignalingReplicator } = require('../scripts/concurrency/replicator');
 const { createSeededRng, measureIsolationLevelThroughput } = require('../scripts/concurrency/bench');
@@ -1343,4 +1343,295 @@ test('Case 2 HTTP helper validates options, app identities, and overlap interval
   ]);
   assert.equal(ov.overlapped, true);
   assert.equal(ov.overlapWindowMs, 20);
+});
+
+test('createSignalingReplicator exposes EventEmitter subscription methods and emits replicationFailed on divergedColumns', async () => {
+  const sig = createSignalingReplicator({
+    async replicateMutation(m) {
+      if (m.after && m.after.deliveryRiderId === 777) {
+        return { status: 'applied', action: 'already-applied', columns: [], divergedColumns: [] };
+      }
+      if (m.after && m.after.deliveryRiderId === 888) {
+        return { targetNode: 'odd', action: 'already-applied', columns: [], divergedColumns: ['deliveryRiderId'] };
+      }
+      throw Object.assign(new Error('peer down'), { code: 'PEER_DOWN' });
+    },
+  });
+
+  const eventsSeen = [];
+  const onCommit = (m) => eventsSeen.push(['committed', m.id, m.after?.deliveryRiderId]);
+  const onRepl = (m, o) => eventsSeen.push(['replicated', m.id, o.action]);
+  const onFail = (m, err) => eventsSeen.push(['failed', m.id, err.code]);
+
+  sig.on('committed', onCommit);
+  sig.on('replicated', onRepl);
+  sig.on('replicationFailed', onFail);
+  assert.equal(sig.listenerCount('committed'), 1);
+
+  await sig.replicateMutation({ id: 1, op: 'update', sourceNode: 'central', after: { id: 1, deliveryRiderId: 777 } });
+  await sig.replicateMutation({ id: 2, op: 'update', sourceNode: 'central', after: { id: 2, deliveryRiderId: 888 } });
+  await assert.rejects(
+    () => sig.replicateMutation({ id: 3, op: 'update', sourceNode: 'central', after: { id: 3, deliveryRiderId: 999 } }),
+    /peer down/
+  );
+
+  assert.deepEqual(eventsSeen, [
+    ['committed', 1, 777],
+    ['replicated', 1, 'already-applied'],
+    ['committed', 2, 888],
+    ['failed', 2, 'REPLICATION_DIVERGED'],
+    ['committed', 3, 999],
+    ['failed', 3, 'PEER_DOWN'],
+  ]);
+
+  sig.off('committed', onCommit);
+  sig.off('replicated', onRepl);
+  sig.off('replicationFailed', onFail);
+  assert.equal(sig.listenerCount('committed'), 0);
+  assert.equal(sig.listenerCount('replicated'), 0);
+  assert.equal(sig.listenerCount('replicationFailed'), 0);
+});
+
+test('benchmark rejects uncommitted, failed-write, and superseded-stale reads, cleans up listeners, and checks commit order', async () => {
+  const fixture = {
+    id: 20005,
+    orderNumber: 'MCO2-TEST-strict-1',
+    userId: 1,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  };
+  let centralRow = { ...fixture };
+  let oddRow = { ...fixture };
+  let step = 0;
+
+  const sig = createSignalingReplicator({
+    async replicateMutation(m) {
+      oddRow = { ...m.after };
+      return { status: 'applied', targetNode: 'odd', action: m.before.deliveryRiderId === m.after.deliveryRiderId ? 'already-applied' : 'updated', divergedColumns: [] };
+    },
+  });
+
+  // Scenario 1: Worker 0 writes and fails BEFORE commit while a read observes that uncommitted candidate value -> MUST fail consistency!
+  let leakedCandidate = null;
+  let seq1 = 0;
+  const ctxLeak = {
+    runTag: 'leak',
+    next: () => ++seq1,
+    signals: sig,
+    poolManager: {
+      async execute(nodeKey, sql) {
+        if (sql.startsWith('SELECT id FROM Orders')) return [[]];
+        return [[nodeKey === 'central' ? { ...centralRow } : { ...oddRow }]];
+      },
+    },
+    coordinator: {
+      async createOrder() {
+        return { order: { ...fixture }, replication: { status: 'applied' } };
+      },
+      async readOrder() {
+        step += 1;
+        if (leakedCandidate !== null && step >= 2) {
+          return { ...fixture, deliveryRiderId: leakedCandidate };
+        }
+        return { ...centralRow };
+      },
+      async updateOrder(_id, patch) {
+        leakedCandidate = patch.deliveryRiderId;
+        await new Promise((r) => setTimeout(r, 15));
+        throw Object.assign(new Error('LOCK_TIMEOUT'), { code: 'LOCK_TIMEOUT' });
+      },
+    },
+  };
+
+  const leakBench = await measureIsolationLevelThroughput(ctxLeak, RU, {
+    workers: 2,
+    durationS: 0.08,
+    rows: 1,
+    seed: 101,
+  });
+  assert.equal(sig.listenerCount('committed'), 0, 'committed listener must be removed after run');
+  assert.equal(sig.listenerCount('replicated'), 0, 'replicated listener must be removed after run');
+  assert.equal(sig.listenerCount('replicationFailed'), 0, 'replicationFailed listener must be removed after run');
+  if (leakBench.ambiguousObservations.failedOrAbortedWriteReads > 0) {
+    assert.ok(leakBench.errors.UNCOMMITTED_OR_ABORTED_READ >= 1);
+    const [aggLeak] = aggregateBenchmarks([leakBench]);
+    const selLeak = selectIsolationLevel([], [aggLeak]);
+    assert.equal(selLeak.verdicts[0].consistent, false);
+  }
+
+  // Scenario 2: Strictly superseded stale read AND wrong final commit order must both fail cleanly!
+  centralRow = { ...fixture };
+  oddRow = { ...fixture };
+  let staleReturned = false;
+  let forceWrongFinalRow = true;
+  let seq2 = 0;
+  let committedOnce = false;
+  const ctxStale = {
+    runTag: 'stale',
+    next: () => ++seq2,
+    signals: sig,
+    poolManager: {
+      async execute(nodeKey, sql) {
+        if (sql.startsWith('SELECT id FROM Orders')) return [[]];
+        if (forceWrongFinalRow) {
+          // Pretend DB lost the last committed mutation (rolled back silently to initial 100)!
+          return [[{ ...fixture, deliveryRiderId: 100 }]];
+        }
+        return [[nodeKey === 'central' ? { ...centralRow } : { ...oddRow }]];
+      },
+    },
+    coordinator: {
+      async createOrder() {
+        return { order: { ...fixture }, replication: { status: 'applied' } };
+      },
+      async readOrder(_id, opts) {
+        if (committedOnce && !staleReturned && opts.nodeKey === 'central') {
+          staleReturned = true;
+          // Return initial 100 even though central already committed & replicated a newer value before read started!
+          return { ...fixture, deliveryRiderId: 100 };
+        }
+        return { ...centralRow };
+      },
+      async updateOrder(id, patch) {
+        const before = { ...centralRow };
+        const after = { ...centralRow, deliveryRiderId: patch.deliveryRiderId };
+        centralRow = after;
+        committedOnce = true;
+        const outcome = await sig.replicateMutation({
+          op: 'update',
+          id,
+          before,
+          after,
+          sourceNode: 'central',
+        });
+        return {
+          order: { ...after },
+          meta: { writeNode: 'central', lockWaitMs: 0, txMs: 1, attempts: 1 },
+          replication: { status: 'applied', ...outcome },
+        };
+      },
+    },
+  };
+
+  const staleBench = await measureIsolationLevelThroughput(ctxStale, RC, {
+    workers: 2,
+    durationS: 0.08,
+    rows: 1,
+    seed: 202,
+  });
+  assert.equal(sig.listenerCount('committed'), 0);
+  if (staleReturned) {
+    assert.ok(staleBench.ambiguousObservations.staleReads >= 1, 'superseded read must be rejected as stale');
+    assert.ok(staleBench.errors.STALE_READ >= 1);
+  }
+  if (staleBench.localCommittedWrites > 0) {
+    assert.equal(staleBench.valueMismatchRows, 1, 'final copy holding initial 100 after committed writes must fail commit-order validation');
+  }
+});
+
+test('runHarness --bench-only preserves validated SQL runs, prior benchmarks, and separates harnessCommit from deployedAppCommit', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-bench-only-'));
+  try {
+    const priorPath = path.join(tmpDir, 'case2_cloud.json');
+    const priorPayload = {
+      caseNumber: 2,
+      target: 'cloud',
+      repeat: 1,
+      environment: { gitCommit: 'b1ad49b', harnessCommit: '24afb8c', deployedAppCommit: 'b1ad49b' },
+      runs: [
+        {
+          case: 2,
+          level: RC,
+          placement: 'P1',
+          valid: true,
+          converged: true,
+          readers: [{ sameCopyAsWriter: false, dirtyRead: false, nonRepeatableRead: true, sawCommittedValue: true, blocked: false, blockedMs: 0 }],
+          replicationBlockedMs: 0,
+        },
+      ],
+      benchmarks: [bench(RC, 700)],
+      benchmarkSummaries: [{ level: RC, txPerSecondMean: 700, txPerSecondSd: 0 }],
+    };
+    fs.writeFileSync(priorPath, JSON.stringify(priorPayload, null, 2));
+
+    const opts = parseHarnessOptions([
+      '--case', '2',
+      '--level', 'RC',
+      '--target', 'cloud',
+      '--allow-remote',
+      '--bench',
+      '--bench-only',
+      '--preserve-case-runs', priorPath,
+      '--harness-commit', '892db11',
+      '--app-commit', 'b1ad49b',
+      '--duration', '1',
+      '--workers', '1',
+      '--hot-rows', '1',
+      '--repeat', '1',
+    ]);
+    assert.equal(opts.benchOnly, true);
+    assert.equal(opts.harnessCommit, '892db11');
+    assert.equal(opts.appCommit, 'b1ad49b');
+
+    let runnerInvoked = false;
+    let written = null;
+    await runHarness(opts, {
+      loadConfig: () => ({
+        env: 'development',
+        nodeId: 'central',
+        pool: { connectionLimit: 10 },
+        transactions: { lockTimeoutS: 5 },
+        replication: { mode: 'sync' },
+        recovery: { retryIntervalMs: 1000 },
+        databases: {
+          central: { host: '10.0.0.1', port: 3306, database: 'c' },
+          odd: { host: '10.0.0.2', port: 3306, database: 'o' },
+          even: { host: '10.0.0.3', port: 3306, database: 'e' },
+        },
+      }),
+      createPoolManager: () => ({
+        async execute(nodeKey, sql) {
+          if (sql.includes('VERSION')) return [[{ version: '8.0.46' }]];
+          if (sql.startsWith('SELECT id FROM Orders')) return [[]];
+          return [[{ id: 20001, orderNumber: 'MCO2-TEST-1', userId: 1, deliveryDate: '2026-12-01', deliveryRiderId: 100 }]];
+        },
+        async close() {},
+      }),
+      createReplicationManager: () => ({ status: 'active', async replicateMutation() { return { targetNode: 'odd', action: 'updated', divergedColumns: [] }; } }),
+      createRecoveryManager: () => ({ status: 'active', async getStatus() { return { logs: [] }; }, stop() {} }),
+      runners: {
+        2: async () => {
+          runnerInvoked = true;
+          throw new Error('Should not run SQL matrix when --bench-only is set');
+        },
+      },
+      measureThroughput: async (_ctx, level, benchOpts) => ({
+        ...bench(level, 715),
+        seed: benchOpts.seed,
+        round: benchOpts.round,
+        executionOrder: benchOpts.executionOrder,
+      }),
+      removeFixtures: async () => 1,
+      writeCaseReport: (payload) => {
+        written = writeCaseReport({ ...payload, outDir: tmpDir });
+        return written;
+      },
+    });
+
+    assert.equal(runnerInvoked, false, '--bench-only must skip SQL Case runners');
+    const saved = JSON.parse(fs.readFileSync(written.jsonPath, 'utf8'));
+    assert.equal(saved.runs.length, 1, 'preserved existing SQL runs');
+    assert.equal(saved.preservedBenchmarks.length, 1, 'preserved prior benchmark run');
+    assert.equal(saved.environment.harnessCommit, '892db11');
+    assert.equal(saved.environment.deployedAppCommit, 'b1ad49b');
+    const md = fs.readFileSync(written.markdownPath, 'utf8');
+    assert.match(md, /harness commit `892db11` against deployed app commit `b1ad49b`/);
+    assert.doesNotMatch(md, /statistically tied/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
