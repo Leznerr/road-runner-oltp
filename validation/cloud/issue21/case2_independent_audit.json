@@ -1,1 +1,184 @@
-﻿{  "sqlAudit": {    "totalRuns": 120,    "updateRuns": 60,    "deleteRuns": 60,    "validRuns": 120,    "overlappedRuns": 120,    "convergedRuns": 120,    "placedCorrectlyRuns": 120,    "writerIsoConfirmedRuns": 120,    "writerReplAppliedRuns": 120,    "distinctConnIdsVerified": 120,    "oddOrderIds": 60,    "evenOrderIds": 60,    "minOverlapMs": 1.98,    "maxOverlapMs": 307.02,    "errorsCount": 0,    "preservedFailuresCount": 0  },  "benchAudit": {    "totalBenchmarks": 20,    "rounds": [      {        "round": 1,        "order": [          "1:READ UNCOMMITTED",          "2:READ COMMITTED",          "3:REPEATABLE READ",          "4:SERIALIZABLE"        ]      },      {        "round": 2,        "order": [          "1:READ COMMITTED",          "2:REPEATABLE READ",          "3:SERIALIZABLE",          "4:READ UNCOMMITTED"        ]      },      {        "round": 3,        "order": [          "1:REPEATABLE READ",          "2:SERIALIZABLE",          "3:READ UNCOMMITTED",          "4:READ COMMITTED"        ]      },      {        "round": 4,        "order": [          "1:SERIALIZABLE",          "2:READ UNCOMMITTED",          "3:READ COMMITTED",          "4:REPEATABLE READ"        ]      },      {        "round": 5,        "order": [          "1:READ UNCOMMITTED",          "2:READ COMMITTED",          "3:REPEATABLE READ",          "4:SERIALIZABLE"        ]      }    ],    "totals": {      "attemptedOps": 440913,      "successfulReads": 309056,      "localCommittedWrites": 131857,      "confirmedReplicatedWrites": 131857,      "unconfirmedPropagationWrites": 0,      "failedTransactions": 0,      "retries": 0,      "lockTimeouts": 0,      "blockingCount": 438,      "divergentRows": 0,      "missingRows": 0,      "misplacedRows": 0,      "valueMismatchRows": 0    },    "inFlightDrainedMax": 8,    "parityTotals": {      "odd": 200,      "even": 200    }  },  "httpAudit": {    "totalRuns": 24,    "updateRuns": 12,    "deleteRuns": 12,    "passedRuns": 24,    "centralToFrag": 12,    "fragToCentral": 12,    "oddParity": 12,    "evenParity": 12,    "overlapped": 24,    "writerOk": 24,    "postConverged": 24,    "readerObservedNewCount": 6,    "readerObservedOldCount": 36,    "readerObservedAbsentCount": 6,    "readSourcesSeen": [      "200:central:current",      "404:null:null"    ]  }}
+{
+  "sqlAudit": {
+    "totalRuns": 120,
+    "updateRuns": 60,
+    "deleteRuns": 60,
+    "validRuns": 120,
+    "overlappedRuns": 120,
+    "convergedRuns": 120,
+    "placedCorrectlyRuns": 120,
+    "writerIsoConfirmedRuns": 120,
+    "writerReplAppliedRuns": 120,
+    "distinctConnIdsVerified": 120,
+    "oddOrderIds": 60,
+    "evenOrderIds": 60,
+    "minOverlapMs": 1.98,
+    "maxOverlapMs": 307.02,
+    "errorsCount": 0,
+    "preservedFailuresCount": 0
+  },
+  "benchAudit": {
+    "harnessCommit": "c1045d5",
+    "deployedAppCommit": "b1ad49b",
+    "preservedBenchmarkBatches": 1,
+    "totalBenchmarks": 20,
+    "rounds": [
+      {
+        "round": 1,
+        "order": [
+          "1:READ UNCOMMITTED",
+          "2:READ COMMITTED",
+          "3:REPEATABLE READ",
+          "4:SERIALIZABLE"
+        ]
+      },
+      {
+        "round": 2,
+        "order": [
+          "1:READ COMMITTED",
+          "2:REPEATABLE READ",
+          "3:SERIALIZABLE",
+          "4:READ UNCOMMITTED"
+        ]
+      },
+      {
+        "round": 3,
+        "order": [
+          "1:REPEATABLE READ",
+          "2:SERIALIZABLE",
+          "3:READ UNCOMMITTED",
+          "4:READ COMMITTED"
+        ]
+      },
+      {
+        "round": 4,
+        "order": [
+          "1:SERIALIZABLE",
+          "2:READ UNCOMMITTED",
+          "3:READ COMMITTED",
+          "4:REPEATABLE READ"
+        ]
+      },
+      {
+        "round": 5,
+        "order": [
+          "1:READ UNCOMMITTED",
+          "2:READ COMMITTED",
+          "3:REPEATABLE READ",
+          "4:SERIALIZABLE"
+        ]
+      }
+    ],
+    "totals": {
+      "attemptedOps": 437673,
+      "attemptedReads": 306812,
+      "successfulReads": 303172,
+      "localCommittedWrites": 130861,
+      "confirmedReplicatedWrites": 130861,
+      "unconfirmedPropagationWrites": 0,
+      "failedTransactions": 0,
+      "retries": 0,
+      "lockTimeouts": 0,
+      "blockingCount": 440,
+      "divergentRows": 0,
+      "missingRows": 0,
+      "misplacedRows": 0,
+      "valueMismatchRows": 0,
+      "committedSignals": 130861,
+      "replicatedSignals": 130861,
+      "fallbackCommits": 0,
+      "ambiguousObservations": {
+        "uncommittedOrPreCommitReads": 3640,
+        "staleReads": 0,
+        "replicaLagReads": 4548,
+        "staleBehindFailedReplicationReads": 0,
+        "failedOrAbortedWriteReads": 0,
+        "unknownValueReads": 0
+      }
+    },
+    "byLevelComparison": [
+      {
+        "level": "READ UNCOMMITTED",
+        "priorConfirmedTpsMean": 736.8,
+        "priorConfirmedTpsSd": 61.7,
+        "remediatedConfirmedTpsMean": 714.5,
+        "remediatedConfirmedTpsSd": 51.4,
+        "deltaMean": -22.3,
+        "successfulReads": 74381,
+        "confirmedReplicatedWrites": 32910,
+        "ambiguousObservations": {
+          "uncommittedOrPreCommitReads": 2427,
+          "staleReads": 0,
+          "replicaLagReads": 532,
+          "staleBehindFailedReplicationReads": 0,
+          "failedOrAbortedWriteReads": 0,
+          "unknownValueReads": 0
+        }
+      },
+      {
+        "level": "READ COMMITTED",
+        "priorConfirmedTpsMean": 738.6,
+        "priorConfirmedTpsSd": 53.1,
+        "remediatedConfirmedTpsMean": 728.4,
+        "remediatedConfirmedTpsSd": 48.7,
+        "deltaMean": -10.2,
+        "successfulReads": 76789,
+        "confirmedReplicatedWrites": 32635,
+        "ambiguousObservations": {
+          "uncommittedOrPreCommitReads": 48,
+          "staleReads": 0,
+          "replicaLagReads": 1925,
+          "staleBehindFailedReplicationReads": 0,
+          "failedOrAbortedWriteReads": 0,
+          "unknownValueReads": 0
+        }
+      },
+      {
+        "level": "REPEATABLE READ",
+        "priorConfirmedTpsMean": 731.8,
+        "priorConfirmedTpsSd": 51.8,
+        "remediatedConfirmedTpsMean": 727.7,
+        "remediatedConfirmedTpsSd": 55.7,
+        "deltaMean": -4,
+        "successfulReads": 76498,
+        "confirmedReplicatedWrites": 32748,
+        "ambiguousObservations": {
+          "uncommittedOrPreCommitReads": 49,
+          "staleReads": 0,
+          "replicaLagReads": 1891,
+          "staleBehindFailedReplicationReads": 0,
+          "failedOrAbortedWriteReads": 0,
+          "unknownValueReads": 0
+        }
+      },
+      {
+        "level": "SERIALIZABLE",
+        "priorConfirmedTpsMean": 728.6,
+        "priorConfirmedTpsSd": 50.5,
+        "remediatedConfirmedTpsMean": 719.7,
+        "remediatedConfirmedTpsSd": 51.3,
+        "deltaMean": -8.9,
+        "successfulReads": 75504,
+        "confirmedReplicatedWrites": 32568,
+        "ambiguousObservations": {
+          "uncommittedOrPreCommitReads": 1116,
+          "staleReads": 0,
+          "replicaLagReads": 200,
+          "staleBehindFailedReplicationReads": 0,
+          "failedOrAbortedWriteReads": 0,
+          "unknownValueReads": 0
+        }
+      }
+    ]
+  },
+  "httpAudit": {
+    "totalRuns": 24,
+    "passedRuns": 24,
+    "centralToFrag": 12,
+    "fragToCentral": 12,
+    "oddParity": 12,
+    "evenParity": 12,
+    "overlapped": 24,
+    "postConverged": 24
+  }
+}
