@@ -51,8 +51,8 @@ flowchart TD
     O -->|"σ id MOD 2 = 1"| N2["Node 2: roadrunner_shard_odd<br/>F_odd<br/>10,000 rows"]
     O -->|"σ id MOD 2 = 0"| N3["Node 3: roadrunner_shard_even<br/>F_even<br/>10,000 rows"]
 
-    N1 <-.->|"two-way eager replication"| N2
-    N1 <-.->|"two-way eager replication"| N3
+    N1 <-.->|"two-way synchronous replication"| N2
+    N1 <-.->|"two-way synchronous replication"| N3
 
     N2 --> U(("∪"))
     N3 --> U
@@ -87,9 +87,9 @@ sequenceDiagram
     participant T as Failed Copy
 
     Note over T: Node stopped
-    A->>S: Lock X, write X, COMMIT
+    A->>S: Lock X, write X, stage log entry, COMMIT
     A-xT: Propagate fails
-    A->>S: Log change in RecoveryLog
+    Note over S: Entry stays pending in RecoveryLog
     Note over T: Node restarts
     A->>S: Read pending entries in order
     A->>T: Lock X, apply change
