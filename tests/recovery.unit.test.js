@@ -876,3 +876,38 @@ test('#17 pendingColumnsFor tracks opposite-direction catch-up columns and catch
   assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: ['central'], unverified: [] });
   assert.equal(insertAttemptsOnCatchUp, 0, 'read-path catchUpStatus must stay read-only');
 });
+
+test('recovery CLI harnesses validate target, outage mode, fragment selection, and remote guards', () => {
+  const centralCli = require('../scripts/recovery/central-outage');
+  const fragmentCli = require('../scripts/recovery/fragment-outage');
+  const cloudCli = require('../scripts/recovery/cloud-recovery');
+
+  assert.deepEqual(centralCli.parseOptions(['--runs', '3', '--target', 'cloud', '--allow-remote', '--outage', 'manual']), {
+    runs: 3,
+    target: 'cloud',
+    allowRemote: true,
+    outage: 'manual',
+  });
+  assert.throws(() => centralCli.parseOptions(['--runs', '0']), /--runs/);
+
+  assert.deepEqual(fragmentCli.parseOptions(['--runs', '4', '--target', 'local', '--fragment', 'alternate']), {
+    runs: 4,
+    target: 'local',
+    allowRemote: false,
+    outage: 'docker',
+    fragment: 'alternate',
+  });
+  assert.throws(() => fragmentCli.parseOptions(['--fragment', 'central']), /--fragment/);
+
+  assert.throws(() => cloudCli.parseOptions([]), /--allow-remote/);
+  assert.throws(() => cloudCli.parseOptions(['--allow-remote']), /--ssh-host/);
+  assert.deepEqual(
+    cloudCli.parseOptions(['--allow-remote', '--ssh-host', '192.0.2.10', '--runs-12', '3', '--runs-34', '4']),
+    {
+      sshHost: '192.0.2.10',
+      sshUser: 'root',
+      runs12: 3,
+      runs34: 4,
+    }
+  );
+});

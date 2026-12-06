@@ -1,0 +1,369 @@
+뿯붿
+> road-runner-oltp@0.1.0 test
+> node --test tests/config.test.js tests/db.unit.test.js tests/http.test.js tests/transactions.unit.test.js tests/replication.unit.test.js tests/concurrency.report.test.js tests/concurrency.case3.test.js tests/recovery.unit.test.js tests/reports.unit.test.js tests/deploy.scripts.test.js
+
+✔ takeFixture returns the requested parity and keeps the other one as a spare (1.9329ms)
+✔ isolation probe records the level MySQL accepted for the transaction that wrote the order (2.2421ms)
+✔ Case 3 report keeps same-node runs out of the cross-node table and counts errored trials as failures (10.9868ms)
+✔ Case 3 records name the fragment and show the confirmed isolation level (0.8506ms)
+✔ verify: expected values on central and the home fragment, nothing on the wrong fragment (0.8272ms)
+✔ HTTP judge: derives the serial order from what each write saw (0.5313ms)
+✔ HTTP options: local needs loopback URLs, cloud needs --allow-remote and all three URLs (2.2303ms)
+✔ harness option --keep-fixtures is parsed (0.3341ms)
+✔ judgeCase3Trial: PASS needs overlap, equal copies and the right global commit order (0.7297ms)
+✔ five-field comparison catches a copy that differs outside deliveryRiderId (0.3199ms)
+✔ verify: compares all five fields when the report recorded the expected row (0.3111ms)
+✔ HTTP judge: classifies both-committed and expected rejections, and builds the five-field row (0.2628ms)
+✔ HTTP and harness options accept --app-commit and --output-name (0.4642ms)
+✔ postcheck: flags checksum drift, leftovers, unsettled recovery and unhealthy apps (0.4135ms)
+✔ rescore re-judges stored trials and leaves errored and baseline runs alone (0.2328ms)
+case 2 READ COMMITTED   P1 update on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 1 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyijrp-ti4.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+Failed to write case report: Error: REPORT_WRITE_FAILED
+    at invokeWithInjections (C:\Users\User\road-runner-oltp\tests\concurrency.report.test.js:670:43)
+    at TestContext.<anonymous> (C:\Users\User\road-runner-oltp\tests\concurrency.report.test.js:738:30)
+    at Test.runInAsyncScope (node:async_hooks:227:14)
+    at Test.run (node:internal/test_runner/test:1306:25)
+    at Test.processPendingSubtests (node:internal/test_runner/test:897:18)
+    at Test.postRun (node:internal/test_runner/test:1447:19)
+    at Test.run (node:internal/test_runner/test:1372:12)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+case 3 READ COMMITTED   P1 writers served by central and fragment: 1 trial(s) done
+case 3 READ COMMITTED   P2 writers served by fragment and other fragment: 1 trial(s) done
+case 3 READ COMMITTED   P3 two writers served by fragment: 1 trial(s) done
+case 3 READ COMMITTED   P4 update on fragment, then delete on central: 1 trial(s) done
+case 3 READ COMMITTED   P5 delete on fragment, then update on central: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyijtw-ti4.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+
+10 runs written to ignored.md
+case 3 READ COMMITTED   P1 writers served by central and fragment: 1 trial(s) done
+case 3 READ COMMITTED   P2 writers served by fragment and other fragment: 1 trial(s) done
+Failed to write case report: Error: REPORT_DISK_FULL
+    at invokeWithInjections (C:\Users\User\road-runner-oltp\tests\concurrency.report.test.js:670:43)
+    at TestContext.<anonymous> (C:\Users\User\road-runner-oltp\tests\concurrency.report.test.js:761:35)
+    at async Test.run (node:internal/test_runner/test:1313:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+case 3 READ COMMITTED   P3 two writers served by fragment: 1 trial(s) done
+case 3 READ COMMITTED   P4 update on fragment, then delete on central: 1 trial(s) done
+case 3 READ COMMITTED   P5 delete on fragment, then update on central: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyijvt-ti4.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+case 2 READ COMMITTED   P1 update on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 1 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 1 trial(s) done
+Failed to clean up fixtures for runTag mxbyijy1-ti4: Error: FIXTURE_CLEANUP_FAILED
+    at TestContext.<anonymous> (C:\Users\User\road-runner-oltp\tests\concurrency.report.test.js:855:73)
+    at Test.runInAsyncScope (node:async_hooks:227:14)
+    at Test.run (node:internal/test_runner/test:1306:25)
+    at Test.processPendingSubtests (node:internal/test_runner/test:897:18)
+    at Test.postRun (node:internal/test_runner/test:1447:19)
+    at Test.run (node:internal/test_runner/test:1372:12)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+Warning: Pre-run recovery state is not clean: 2 unsettled entries.
+case 2 READ COMMITTED   P1 update on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 1 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyijzo-ti4.
+Post-run RecoveryLog check: 2 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+Cleaned up 3 fixture rows for runTag mxbyik1j-ti4.
+Failed to check post-run RecoveryLog status: Error: RECOVERY_STATUS_UNAVAILABLE
+    at TestContext.<anonymous> (C:\Users\User\road-runner-oltp\tests\concurrency.report.test.js:868:21)
+    at async Test.run (node:internal/test_runner/test:1313:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+case 2 READ COMMITTED   P1 update on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 1 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyik1k-ti4.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+Failed to stop recovery manager: Error: RECOVERY_STOP_FAILED
+    at TestContext.<anonymous> (C:\Users\User\road-runner-oltp\tests\concurrency.report.test.js:876:16)
+    at async Test.run (node:internal/test_runner/test:1313:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+Failed to close DB pools: Error: POOL_CLOSE_FAILED
+    at TestContext.<anonymous> (C:\Users\User\road-runner-oltp\tests\concurrency.report.test.js:877:17)
+    at async Test.run (node:internal/test_runner/test:1313:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+Warning: Pre-run recovery state is not clean: 1 unresolved recovery conflict(s).
+case 2 READ COMMITTED   P1 update on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 1 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyik3c-ti4.
+Post-run RecoveryLog check: 0 unsettled, 1 unresolved conflict(s), 0 unreachable log(s).
+Warning: Pre-run recovery state is not clean: 1 unresolved recovery conflict(s).
+case 2 READ COMMITTED   P1 update on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 1 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyik4y-ti4.
+Post-run RecoveryLog check: 0 unsettled, 1 unresolved conflict(s), 0 unreachable log(s).
+Warning: Pre-run recovery state is not clean: unreachable RecoveryLog on odd.
+case 2 READ COMMITTED   P1 update on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 1 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyik6y-ti4.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 1 unreachable log(s).
+Warning: Pre-run recovery state is not clean: 2 unresolved recovery conflict(s) on central, odd.
+case 2 READ COMMITTED   P1 update on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 1 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyik8x-ti4.
+Post-run RecoveryLog check: 0 unsettled, 2 unresolved conflict(s), 0 unreachable log(s).
+Cleaned up 3 fixture rows for runTag mxbyikae-ti4.
+Failed to check post-run RecoveryLog status: Error: CATCHUP_PROBE_FAILED
+    at TestContext.<anonymous> (C:\Users\User\road-runner-oltp\tests\concurrency.report.test.js:1002:19)
+    at async Test.run (node:internal/test_runner/test:1313:7)
+    at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+case 2 READ COMMITTED   P1 update on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 1 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 1 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 1 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 1 trial(s) done
+Cleaned up 3 fixture rows for runTag mxbyikaf-ti4.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+
+6 runs written to ignored.md
+✔ statistics: mean, sample standard deviation, and formatting (1.0275ms)
+✔ aggregation: repeated Case 2 trials collapse into one row per level 뿯½ placement 뿯½ reader copy (11.9515ms)
+✔ aggregation: Case 3 ignores baseline runs in the coordinated table and reports them separately (0.7451ms)
+✔ selection rule: the highest-throughput consistent level wins when it is clearly ahead (1.3061ms)
+✔ selection rule: statistically tied levels resolve to the one that blocks least, then to throughput (1.2061ms)
+✔ selection rule: lost updates, divergence, or ambiguous benchmark writes make a level inconsistent (0.3315ms)
+✔ summary: one row per level across all three cases and rejects legacy unvalidated Case 1 entries (0.4959ms)
+✔ Case 3 final-copies check: equal but wrong, or missing, rows are not success (0.3542ms)
+✔ Case 3 test records follow the prescribed format and explain failures (0.8518ms)
+✔ removeFixtures scopes cleanup to the current runTag without touching other members fixtures (0.4822ms)
+✔ case1-http: validates distinct app endpoints, /health nodeId identities, timeout bounds, and overlap (1.4806ms)
+✔ Case 1 SQL validation: overlap windows, 5-column checks, and excluding non-overlapping or failed trials (0.582ms)
+✔ Case 1 harness reliability: cleans acquired reader on sibling failure, rejects commit failure, and preserves failures (8.0014ms)
+✔ Case 2 and Case 3 reporting safely handle failed runner records without readers or writers (6.9261ms)
+✔ runHarness preserves Case 2/3 failure fields and runs cleanup even if report generation fails (229.1514ms)
+✔ runHarness rejects cleanup, unsettled recovery, and pool-close failures without writing passing reports (191.6512ms)
+✔ runHarness rejects unresolved recovery conflicts and unreachable logs while allowing safely superseded entries (310.0353ms)
+✔ Case 2 placements cover both update and delete across all three schedules (0.138ms)
+✔ telemetry wrapper preserves primary writer transaction when replication runs later (0.9878ms)
+✔ replicator waitFor enforces bounded timeout and cancel stops listener cleanly (26.8004ms)
+✔ Case 2 runner rejects missing writer telemetry, failed replication, and verifies delete convergence (4.2562ms)
+✔ benchmark excludes unconfirmed/failed propagation from confirmedConsistentTps and disqualifies inconsistency (60.54ms)
+✔ Case 2 HTTP helper validates options, app identities, and overlap intervals (0.7511ms)
+✔ createSignalingReplicator exposes EventEmitter subscription methods and emits replicationFailed on divergedColumns (0.4117ms)
+Preserved 1 existing SQL run(s) and 1 prior benchmark archive(s) from C:\Users\User\AppData\Local\Temp\mco2-bench-only-o2vCQ1\case2_cloud.json.
+bench  round 1 (#1) READ COMMITTED  : undefined confirmed tx/s (undefined local tx/s), p95 10 ms, unconfirmed undefined, errors undefined
+Cleaned up 1 fixture rows for runTag mxbyikjn-ti4.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+
+1 runs written to C:\Users\User\AppData\Local\Temp\mco2-bench-only-o2vCQ1\case2_cloud.md
+Selected isolation level: READ COMMITTED
+✔ benchmark rejects uncommitted, failed-write, and superseded-stale reads, cleans up listeners, and checks commit order (181.6487ms)
+✔ runHarness --bench-only preserves validated SQL runs, prior benchmarks, and separates harnessCommit from deployedAppCommit (56.1431ms)
+✔ loads valid local development configuration with Compose defaults and optional pool defaults (2.4246ms)
+✔ supports all three valid node identities (0.455ms)
+✔ supports representative cloud configuration with SAN-compatible hostnames and TLS CA (8.292ms)
+✔ rejects missing required variables and placeholder passwords without exposing secrets (0.9729ms)
+✔ rejects invalid node identities, ports, limits, timeouts, and enums (0.4395ms)
+✔ rejects disabled/downgraded TLS on remote hosts, IP literals with verify_identity, and missing CA files (2.3079ms)
+✔ external environment variables take precedence over .env.app and Compose .env is ignored (98.5778ms)
+✔ sanitizeConfig redacts all database credentials (0.2608ms)
+✔ transaction settings: defaults to READ COMMITTED and a 5 s lock timeout (0.2842ms)
+✔ transaction settings: accepts all four isolation levels case- and whitespace-insensitively (1.0343ms)
+✔ transaction settings: rejects unknown isolation levels and out-of-range lock timeouts (0.3766ms)
+✔ pool acquire timeout: defaults to 5000 ms and enforces 100..60000 (0.3226ms)
+✔ topology: validates node keys, boundary IDs, and modulo-2 placement (2.1449ms)
+✔ pools: builds independent bounded options, disables multi-statements, preserves DATE strings, and maps TLS modes (9.4966ms)
+✔ pools: direct pool construction enforces remote TLS and verify_identity DNS-hostname restrictions (3.5577ms)
+✔ errors: sanitizes both ordinary errors and pre-wrapped DatabaseError instances without exposing secrets (0.8249ms)
+✔ isolation allowlist: cannot be mutated through exported ISOLATION_LEVELS state (0.3726ms)
+✔ pools (mocked): distinguishes query timeout, destroys timed-out connections, and enforces queue bounds without retries (1.5058ms)
+✔ transactions (mocked failure paths): handles start failure, rollback, own vs propagated UNCERTAIN_COMMIT, rollback failure, and zero retries (2.2718ms)
+✔ health probes share concurrent work and release each usable connection once (45.2251ms)
+✔ health bounds repeated acquisition timeouts, releases late connections and recovers (46.199ms)
+✔ health destroys a timed-out query connection and ignores its late rejection after recovery (30.5664ms)
+✔ health distinguishes saturation, malformed results and driver query failures safely (0.703ms)
+✔ withTransactionOnConnection: same protocol on a caller-held connection, never releases it (0.6762ms)
+✔ pools (mocked): bounded acquisition times out, releases the late connection, and leaves normal acquires unchanged (398.4475ms)
+✔ migrate-recovery: resolveTargetNodes validates node filters (1.7769ms)
+✔ migrate-recovery: assertValidRecoverySchema validates engine, collation, columns, defaults, extras, and indexes (1.0402ms)
+✔ migrate-recovery: refuses remote target unless --allow-remote is passed (6.61ms)
+✔ verify-cloud-nodes: enforces --allow-remote guard and strict scoped DB grants (1.0634ms)
+✔ deploy templates avoid Requires=mysql.service, install devDependencies before build, and omit zero-data-loss claims (1.8199ms)
+✔ prepare-node-env: serializes special-character passwords cleanly for loadConfig without exposing credentials (8.9854ms)
+✔ verify-cloud-nodes: migration gate rejects missing tables, invalid RecoveryLog schema, and invalid allocator marks (0.5599ms)
+✔ verify-cloud-nodes: cloud peer grants must be strictly DML-only (0.4089ms)
+✔ app factory: validates injected dependencies, skips eager DB calls, and does not listen automatically (4.1653ms)
+✔ operations console serves its shell and same-origin assets under the accepted CSP (69.1774ms)
+✔ mascot motion accelerates, decelerates, and returns every joint to its resting pose (4.0289ms)
+✔ console client sends only approved query keys and preserves transaction outcome priority (5.2416ms)
+✔ console warns when order results are incomplete or possibly out of date (0.9395ms)
+✔ order reads expose the answering copy, missing fragments and freshness in headers (13.2789ms)
+✔ console order editor builds safe write payloads, validates inputs, and checks write results (1.5127ms)
+✔ HTTP server & API contracts: routes, operational reports, validation 400, 404, 413, static CSS, and security headers (63.8448ms)
+✔ order reads: routed to a reachable copy, 503 DB_UNAVAILABLE when every copy is down (7.9566ms)
+✔ order write HTTP contracts: 201/200 success, 404, 409 conflict and lock timeout shapes (10.4049ms)
+✔ health HTTP responds with a complete no-store observation for healthy and degraded pools (7.7732ms)
+✔ frontend accepts structured health 503 without changing other request contracts (1.544ms)
+Error: Post-header failure secret-xyz
+    at C:\Users\User\road-runner-oltp\tests\http.test.js:1011:10
+    at Layer.handleRequest (C:\Users\User\road-runner-oltp\node_modules\router\lib\layer.js:169:33)
+    at next (C:\Users\User\road-runner-oltp\node_modules\router\lib\route.js:163:13)
+    at Route.dispatch (C:\Users\User\road-runner-oltp\node_modules\router\lib\route.js:123:3)
+    at handle (C:\Users\User\road-runner-oltp\node_modules\router\index.js:449:11)
+    at Layer.handleRequest (C:\Users\User\road-runner-oltp\node_modules\router\lib\layer.js:169:33)
+    at C:\Users\User\road-runner-oltp\node_modules\router\index.js:309:15
+    at processParams (C:\Users\User\road-runner-oltp\node_modules\router\index.js:619:12)
+    at next (C:\Users\User\road-runner-oltp\node_modules\router\index.js:305:5)
+    at router.handle (C:\Users\User\road-runner-oltp\node_modules\router\index.js:187:3)
+✔ app factory error mapper: distinguishes DB error categories and suppresses internal secrets/stacks (12.5439ms)
+✔ HTTP server: handles port conflicts cleanly, closes HTTP before DB pools, is idempotent, and enforces shutdown deadline (73.1737ms)
+✔ HTTP server CLI: boots with valid external env despite unreachable DBs and exits on invalid config without secrets (437.6752ms)
+✔ HTTP server signal handler lifecycle: captures pre-readiness signals and enforces exit code (1.1057ms)
+✔ #16 recovery UI and endpoints: HTML replaces placeholder, summarizes replay outcomes, and exposes /api/recovery routes (9.5752ms)
+✔ classifyEntry: idempotent and stale-safe decisions (1.4341ms)
+✔ otherCopy routes central writes to the parity fragment and fragment writes to central (0.2563ms)
+✔ logMissedWrite stores on the source node and falls back to central (1.3785ms)
+✔ logMissedWrite refuses to lose a write silently when no outbox is reachable (0.6247ms)
+✔ recordIfMissed logs failover and failed replication only (0.3632ms)
+✔ FR-4 style: fragment down, writes fail over, fragment returns and catches up in log order (3.669ms)
+✔ interrupted recovery: re-applying an entry that was applied but not marked is harmless (0.6234ms)
+✔ stale entries are skipped, not applied over a newer value (0.5871ms)
+✔ FR-2 style: fragment-sourced entries replay into central once it returns (0.7304ms)
+✔ lazy CREATE TABLE statement is the real statement, not text from the header comment (0.6347ms)
+✔ hasPendingFor: true only while the target still has a pending entry for that order (0.7926ms)
+✔ hasPendingFor: reads the order's other copy and Node 1, and throws when one is unreachable (0.2768ms)
+✔ catchUpStatus: a copy is catching up while any reachable outbox holds a pending entry for it (0.9821ms)
+✔ catchUpStatus: an unreadable or skipped outbox leaves the copy unverified, never current (0.4513ms)
+✔ catchUpStatus: unresolved recovery conflicts prevent current even when zero pending logs remain (1.5328ms)
+✔ recordIfMissed: an explicit reason forces logging and is stored as given (0.4176ms)
+✔ pre-provisioned recovery logs work on DML-only peer pools without CREATE (0.8335ms)
+✔ missing recovery table is created only after a missing-table error and then probed (0.4687ms)
+✔ missing outbox with CREATE denied is not cached as ready; later migration permits retry (0.3951ms)
+✔ outbox permission or connectivity errors never trigger DDL or report an empty backlog (0.3054ms)
+✔ #15 stale copy: userId changed while odd was down, deliveryRiderId changed on odd after it returned; both changes survive (0.7889ms)
+✔ #15 competing same-field changes on both copies converge to one value (0.5972ms)
+✔ #15 a later assignment equal to the stale value is not overwritten by the older change (0.5446ms)
+✔ #15 a delayed update never brings back a row deleted on the other copy (1.6139ms)
+✔ #15 a missed write aimed at the wrong fragment is rejected, not logged (0.2598ms)
+✔ #15 replaying the same backlog twice changes nothing the second time (0.3026ms)
+✔ #15 tied timestamps resolve the same way on both copies (central wins) (0.29ms)
+✔ #15 the later of two same-field changes wins on both copies (0.3893ms)
+✔ #15 logged updates keep the fields the user assigned (0.1959ms)
+✔ #38 concurrent stale batch cannot reapply settled entries after another app catches up (0.8049ms)
+✔ #38 mixed conflict persists partial outcome instead of claiming full application (0.5363ms)
+✔ #38 partial replay retried after target commit but before settlement stays partial (0.2062ms)
+✔ #38 failed settlement stops the batch and leaves work pending for retry (0.4367ms)
+✔ #16/#17 stagePendingInTx tracks in-flight propagation, excludes self in hasPendingFor, and handles concurrent replay settlement (0.4492ms)
+✔ #16/#17 recordIfMissed returning { logged: false } marks target unverified until reset (0.2426ms)
+✔ #17 replay preserves newer non-assigned values and keeps unexplained non-assigned drift unverified (0.3074ms)
+✔ #17 replay checks live source row under locks so normally replicated peer writes resolve cleanly to current (0.323ms)
+✔ #17 pendingColumnsFor tracks opposite-direction catch-up columns and catchUpStatus does not block on outbox writes (0.5979ms)
+✔ recovery CLI harnesses validate target, outage mode, fragment selection, and remote guards (18.3293ms)
+✔ target node: central -> parity fragment, fragment -> central, wrong fragment rejected (1.5672ms)
+✔ changedColumns: only columns whose value changed (0.63ms)
+✔ insert: central -> fragment upserts the full row; a redelivery is a no-op (2.386ms)
+✔ update: fragment -> central applies only the changed columns (0.8293ms)
+✔ update from a stale source never rolls back a newer value on the target (0.4654ms)
+✔ #15 assignedColumns repairs diverged target even when source already held the value (0.4424ms)
+✔ #15 replication rejects instead of claiming already-applied when copies remain diverged (0.9537ms)
+✔ update of a row the target is missing never re-inserts it (id contract, #31) (0.3936ms)
+✔ delete: removes the target row; deleting a missing row is success (0.3998ms)
+✔ failures throw (commit stays on the source) and are logged; invalid mutations rejected (0.5447ms)
+✔ read router: by id reads central, falls back to the parity fragment when central is down (0.8342ms)
+✔ read router: search falls back to merging both fragments in the requested order (0.9032ms)
+✔ read router: reports freshness from the recovery backlog only when a catch-up check is wired (1.2074ms)
+✔ read router helpers: deterministic comparator and parameterized filters (0.3305ms)
+✔ valid report types, default summary, invalid repeated/nested types (1.3818ms)
+✔ summary counts logical orders once and reports physical replica counts (1.6924ms)
+✔ healthy integrity checks all rows and placement (0.3583ms)
+✔ delivery groups by date and rider with no duplicate counts (0.345ms)
+✔ all three reports handle an empty dataset (0.5112ms)
+✔ integrity reports missing, extra, incorrect parity, overlap and all mismatched fields (0.3777ms)
+✔ central divergence warns without treating fragment-only rows as current truth (0.2802ms)
+✔ central outage: fallback uses both correctly placed fragments (0.7091ms)
+✔ central outage with misplaced replica does not double count (0.4073ms)
+✔ central and one fragment unavailable: partial counts cannot be global totals (0.467ms)
+✔ central available, fragment unavailable: integrity unknown, not zero (0.4608ms)
+✔ all unavailable returns a sanitized 503 (0.7858ms)
+✔ schema or authentication failures are not treated as normal outages (0.3687ms)
+✔ invalid report type does not query any database (0.1364ms)
+✔ invalid IDs are flagged and excluded from fallback (0.2356ms)
+✔ resolveWriteNode: creates and orderNumber changes go to central; others write the local copy when held (1.87ms)
+✔ lockNamesFor: sorted global order, <= 64 chars, case-insensitive orderNumber hashing (1.6513ms)
+✔ updateOrder: strict 2PL over the lock set — central then fragment lock, tx on the fragment lock session, replicate under both, unlock in reverse (4.6178ms)
+✔ updateOrder: per-call isolation level override is validated and applied (1.0065ms)
+✔ global lock: timeout -> 409 LOCK_TIMEOUT and NULL -> 503, without starting a local transaction (1.062ms)
+✔ global lock: every lock node unreachable maps to 503 without leaking secrets (1.0991ms)
+✔ global locks are released in reverse order even when the local transaction fails (0.8982ms)
+✔ missing rows return 404 without writing or replicating (0.9083ms)
+✔ retry policy: rolled-back deadlocks are retried with bounded attempts (173.3123ms)
+✔ retry policy: an uncertain commit is never retried and never replicated (0.534ms)
+✔ replication outcome: provisional -> pending, failure keeps the commit and reports a safe code (1.3092ms)
+✔ createOrder: allocates MAX(id)+1 on central under rr:alloc + orderNumber locks (0.6747ms)
+✔ createOrder and orderNumber updates: duplicates -> 409 CONFLICT with nothing written (1.4889ms)
+✔ createOrder: an empty table starts global IDs at 1 (0.2502ms)
+✔ order identity: deleting the highest id never lets the next create reuse it (0.4285ms)
+✔ order identity: a delayed delete/update for a deleted order cannot touch the new order (0.7421ms)
+✔ order identity: a high-water mark seeded behind MAX(id) self-corrects (0.2165ms)
+✔ order identity: a rolled-back create consumes no id and leaves the mark unchanged (0.5454ms)
+✔ order identity: a duplicate orderNumber is rejected before the mark moves (0.2604ms)
+✔ order identity: concurrent creates get unique ids on the right odd/even fragment (1.1031ms)
+✔ order identity: an unmigrated Node 1 fails creates with 503 ID_ALLOCATOR_MISSING, writing nothing (0.4636ms)
+✔ order identity: ids past the INT range fail with 503 ID_SPACE_EXHAUSTED (0.2577ms)
+✔ updateOrder rejects an empty patch before acquiring any lock (0.1942ms)
+✔ afterWrite hook runs inside the open transaction in test, and is ignored in production (0.509ms)
+✔ readOrder: plain read on the requested copy at the requested isolation level (0.243ms)
+✔ connection economy: a central write runs its transaction on the lock session (one central connection) (0.2121ms)
+✔ connection economy: a fragment write uses one central lock session and one fragment session (lock + tx) (0.2358ms)
+✔ local lock queue: concurrent writers to one order wait in memory, not on Node 1 connections (5.8792ms)
+✔ local lock queue: the timeout budget yields 409 LOCK_TIMEOUT and later writers recover (1008.464ms)
+✔ lock session: an uncertain commit destroys the shared session so its locks are dropped (0.5128ms)
+✔ admission gate: lock sessions are capped at half the central pool so replication always gets a connection (0.9104ms)
+✔ pool acquire deadline: the lock connection waits only for the remaining lock budget, then 503 and full recovery (0.6004ms)
+✔ fragment failover: an unreachable fragment sends the write to Node 1 under the same global lock (0.5641ms)
+✔ fragment failover: never used when something may already have run on the fragment (0.5928ms)
+✔ central outage: an update degrades to the fragment lock alone, commits on the fragment and is logged for central (0.4566ms)
+✔ central outage: a delete also degrades and is logged; the fragment row is gone, central keeps it until replay (0.271ms)
+✔ central outage: creates and orderNumber changes get 503 CENTRAL_UNAVAILABLE and touch no node (0.7684ms)
+✔ central outage: only an unreachable central degrades; a busy pool or a lock timeout does not (0.3984ms)
+✔ lock set: a fragment lock timeout is a 409 too, and no transaction starts (0.2866ms)
+✔ lock loss: central dies mid fragment write -> the fragment lock still covers the commit, and the response reports the failed propagation (0.341ms)
+✔ lock loss: the session that holds the lock and runs the tx dies -> error, no retry elsewhere, nothing propagated or logged (0.6595ms)
+✔ queue behind: with older missed writes pending for the order, a new write is logged behind them, not replicated past them (0.4369ms)
+✔ catch-up routing: a write planned for a copy that is behind goes to the up-to-date copy (0.439ms)
+✔ queue behind: with nothing pending, writes replicate as before and nothing is logged (0.1738ms)
+✔ withGlobalLocks: requireCentral (recovery replay) never runs in degraded mode (0.2481ms)
+✔ #16/#17 staged in-tx outbox survives post-commit replication and reason-update failure, rolls back on tx error (1.4042ms)
+ℹ tests 205
+ℹ suites 0
+ℹ pass 205
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 16023.2405

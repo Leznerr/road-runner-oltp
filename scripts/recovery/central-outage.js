@@ -41,9 +41,10 @@ const OUT_DIR = path.join(REPO_ROOT, 'validation', 'recovery');
 const FIXTURE_PREFIX = 'MCO2-FR12-';
 const CENTRAL_SERVICE = 'node1-central';
 const LOCAL_PORTS = Object.freeze({ central: 3311, odd: 3312, even: 3313 });
-const POLL_MS = 500;
+const POLL_MS = 200;
 const WAIT_LIMIT_MS = 180000;
 const HOLD_MS = 400;
+const FIVE_FIELDS = Object.freeze(['id', 'orderNumber', 'userId', 'deliveryDate', 'deliveryRiderId']);
 const quiet = { log() {}, error() {} };
 
 function parseOptions(argv) {
@@ -137,6 +138,11 @@ async function readRow(poolManager, nodeKey, id) {
   return rows[0] ? { ...rows[0], id: Number(rows[0].id), deliveryDate: String(rows[0].deliveryDate).slice(0, 10) } : null;
 }
 
+function sameFiveFields(a, b) {
+  if (!a || !b) return a === b;
+  return FIVE_FIELDS.every((k) => a[k] === b[k]);
+}
+
 async function logEntries(poolManager, ids, { skipUnreachable = false } = {}) {
   const out = [];
   for (const nodeKey of ['central', 'odd', 'even']) {
@@ -194,16 +200,22 @@ async function runCentralOutageScenario(runNo, options, config) {
     log(`== Run ${runNo} (${options.target}, outage=${options.outage}) started ${stamp()} ==`);
     await cleanup(admin, []);
 
-    // 1. Fixtures while central is up: one odd and one even order.
+    // 1. Fixtures while central is up: one odd, one even, plus one odd delete fixture.
     const fixtures = {};
-    for (let i = 0; i < 4 && (!fixtures.odd || !fixtures.even); i += 1) {
+    let oddDeleteId = null;
+    for (let i = 0; i < 8 && (!fixtures.odd || !fixtures.even || !oddDeleteId); i += 1) {
       const r = await appA.coordinator.createOrder({ orderNumber: `${tag}${i}`, userId: 100, deliveryDate: '2026-12-10', deliveryRiderId: 10 });
       ids.push(r.order.id);
-      fixtures[r.placement.fragmentNode] = fixtures[r.placement.fragmentNode] || r.order.id;
+      if (r.placement.fragmentNode === 'odd') {
+        if (!fixtures.odd) fixtures.odd = r.order.id;
+        else if (!oddDeleteId) oddDeleteId = r.order.id;
+      } else if (!fixtures.even) {
+        fixtures.even = r.order.id;
+      }
     }
     const oddId = fixtures.odd;
     const evenId = fixtures.even;
-    log(`fixtures: odd order ${oddId}, even order ${evenId} (both copies: ${fmt(await readRow(admin, 'central', oddId))})`);
+    log(`fixtures: odd order ${oddId}, even order ${evenId}, delete-odd ${oddDeleteId} (both copies: ${fmt(await readRow(admin, 'central', oddId))})`);
 
     // 2. Real outage of Node 1.
     if (options.outage === 'docker') {
@@ -250,6 +262,28 @@ async function runCentralOutageScenario(runNo, options, config) {
     check('creates are refused with a clear response while central is down', '503 CENTRAL_UNAVAILABLE',
       `${createErr.status} ${createErr.code}`, createErr.status === 503 && createErr.code === 'CENTRAL_UNAVAILABLE');
 
+    const orderNoErr = await appA.coordinator
+      .updateOrder(oddId, { orderNumber: `${tag}RENAME-FAIL` }, { servingNode: 'odd' })
+      .catch((e) => e);
+    check('orderNumber changes are refused while central is down', '503 CENTRAL_UNAVAILABLE',
+      `${orderNoErr.status} ${orderNoErr.code}`, orderNoErr.status === 503 && orderNoErr.code === 'CENTRAL_UNAVAILABLE');
+
+    const rollbackErr = await appA.coordinator
+      .updateOrder(evenId, { deliveryRiderId: 9999 }, {
+        servingNode: 'even',
+        hooks: { afterWrite: async () => { throw new Error('INJECTED_ABORT'); } },
+      })
+      .catch((e) => e);
+    const evenDuringAbortCheck = await readRow(admin, 'even', evenId);
+    check('aborted/rolled-back fragment write leaves no Orders or outbox mutation', 'rollback error; even rider stays 601',
+      `${rollbackErr.message}; even rider=${evenDuringAbortCheck && evenDuringAbortCheck.deliveryRiderId}`,
+      rollbackErr instanceof Error && evenDuringAbortCheck && evenDuringAbortCheck.deliveryRiderId === 601);
+
+    const delDegraded = await appB.coordinator.deleteOrder(oddDeleteId, { servingNode: 'odd' });
+    check('degraded delete removes order from fragment and logs missed delete for central', 'delete on odd logged->central',
+      `${delDegraded.meta.writeNode}, logged=${delDegraded.recovery && delDegraded.recovery.logged}->${delDegraded.recovery && delDegraded.recovery.targetNode}`,
+      delDegraded.meta.writeNode === 'odd' && delDegraded.recovery && delDegraded.recovery.logged && delDegraded.recovery.targetNode === 'central');
+
     const readOdd = await appA.reader.getOrder(oddId);
     const readEven = await appA.reader.getOrder(evenId);
     check('healthy data stays readable during the outage', 'served from the fragments with the new values',
@@ -259,9 +293,9 @@ async function runCentralOutageScenario(runNo, options, config) {
 
     const pendingDuring = (await logEntries(admin, ids, { skipUnreachable: true })).filter((e) => e.status === 'pending');
     log(`  RecoveryLog pending during outage (read directly from the fragment outboxes): ${pendingDuring.map((e) => `${e.logNode}#${e.seq} ${e.op} order ${e.id} -> ${e.target} (${e.reason})`).join('; ')}`);
-    check('missed writes are durably recorded during the outage', '3 pending entries targeting central on the fragment outboxes',
+    check('missed writes are durably recorded during the outage', '4 pending entries (3 updates + 1 delete) targeting central on the fragment outboxes',
       `${pendingDuring.length} pending: ${pendingDuring.map((e) => `${e.logNode}->${e.target}`).join(', ')}`,
-      pendingDuring.length === 3 && pendingDuring.every((e) => e.target === 'central' && e.logNode !== 'central'));
+      pendingDuring.length === 4 && pendingDuring.every((e) => e.target === 'central' && e.logNode !== 'central'));
 
     // 4. Central returns, still missing the writes.
     if (options.outage === 'docker') {
@@ -284,19 +318,29 @@ async function runCentralOutageScenario(runNo, options, config) {
 
     // 6. Independent reconciliation.
     const after = {};
-    for (const [label, id, frag] of [['odd', oddId, 'odd'], ['even', evenId, 'even']]) {
-      after[label] = { central: await readRow(admin, 'central', id), fragment: await readRow(admin, frag, id) };
+    for (const [label, id, frag, wrong] of [['odd', oddId, 'odd', 'even'], ['even', evenId, 'even', 'odd']]) {
+      after[label] = {
+        central: await readRow(admin, 'central', id),
+        fragment: await readRow(admin, frag, id),
+        wrong: await readRow(admin, wrong, id),
+      };
     }
-    check('central caught up: both copies equal (read directly, not from replay summary)', 'odd rider=501 user=502; even rider=601; central == fragment',
-      `odd central ${fmt(after.odd.central)} / odd ${fmt(after.odd.fragment)}; even central ${fmt(after.even.central)} / even ${fmt(after.even.fragment)}`,
-      JSON.stringify(after.odd.central) === JSON.stringify(after.odd.fragment) &&
-        JSON.stringify(after.even.central) === JSON.stringify(after.even.fragment) &&
-        after.odd.central.deliveryRiderId === 501 && after.odd.central.userId === 502 && after.even.central.deliveryRiderId === 601);
+    const delAfterCentral = await readRow(admin, 'central', oddDeleteId);
+    const delAfterFrag = await readRow(admin, 'odd', oddDeleteId);
+    check('central caught up: all 5 fields equal, wrong fragments empty, deleted order gone',
+      'odd rider=501 user=502; even rider=601; wrong=null; deleted=null',
+      `odd central ${fmt(after.odd.central)} / odd ${fmt(after.odd.fragment)}; even central ${fmt(after.even.central)} / even ${fmt(after.even.fragment)}; del=(${delAfterCentral === null}/${delAfterFrag === null})`,
+      sameFiveFields(after.odd.central, after.odd.fragment) &&
+        sameFiveFields(after.even.central, after.even.fragment) &&
+        after.odd.wrong === null && after.even.wrong === null &&
+        delAfterCentral === null && delAfterFrag === null &&
+        after.odd.central.deliveryRiderId === 501 && after.odd.central.userId === 502 &&
+        after.even.central.deliveryRiderId === 601 && after.even.central.deliveryRiderId !== 9999);
     const pendingAfter = (await logEntries(admin, ids)).filter((e) => e.status === 'pending');
     const appliedAfter = (await logEntries(admin, ids)).filter((e) => e.target === 'central');
     check('missed-write accounting: nothing left pending, every entry applied (not skipped)', '0 pending; all entries for central applied',
       `${pendingAfter.length} pending; ${appliedAfter.map((e) => e.status).join(',')}`,
-      pendingAfter.length === 0 && appliedAfter.length >= 3 && appliedAfter.every((e) => e.status === 'applied'));
+      pendingAfter.length === 0 && appliedAfter.length >= 4 && appliedAfter.every((e) => e.status === 'applied'));
   } catch (err) {
     check('run completed without an unexpected error', 'no error', `${err.code || err.name}: ${err.message}`, false);
   } finally {
