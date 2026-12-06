@@ -122,12 +122,20 @@ async function applyMutation(conn, id, mutation) {
   const current = await selectForUpdate(conn, id);
 
   if (!current) {
+    // Ids are never reused (#31): a missing row was deleted, so an update must not bring it back.
+    if (mutation.op === 'update') {
+      throw new ReplicationError(`Order ${id} is missing on the target copy`, 'REPLICATION_TARGET_MISSING');
+    }
     await insertRow(conn, after);
     return { action: 'inserted', columns: [...MUTABLE_COLUMNS], divergedColumns: [] };
   }
 
-  // Updates apply only the columns they changed, so a stale source cannot roll back newer values.
-  const owned = mutation.op === 'insert' ? MUTABLE_COLUMNS : changedColumns(mutation.before, after);
+  // Updates apply changed columns plus any explicitly assigned columns whose target copy drifted.
+  const changed = mutation.op === 'insert' ? MUTABLE_COLUMNS : changedColumns(mutation.before, after);
+  const owned =
+    mutation.op === 'update' && Array.isArray(mutation.assignedColumns)
+      ? [...new Set([...changed, ...MUTABLE_COLUMNS.filter((c) => mutation.assignedColumns.includes(c))])]
+      : changed;
   const pending = owned.filter((c) => !sameValue(current[c], after[c]));
 
   if (pending.length > 0) {
@@ -135,11 +143,22 @@ async function applyMutation(conn, id, mutation) {
   }
   const merged = { ...current };
   for (const c of pending) merged[c] = after[c];
+  const divergedColumns = differingColumns(merged, after);
+
+  if (
+    owned.some((c) => !sameValue(merged[c], after[c])) ||
+    (pending.length === 0 && divergedColumns.length > 0)
+  ) {
+    throw new ReplicationError(
+      `Order ${id} target copy remains diverged on ${divergedColumns.join(', ')}`,
+      'REPLICATION_DIVERGED'
+    );
+  }
 
   return {
     action: pending.length > 0 ? 'updated' : 'already-applied',
     columns: pending,
-    divergedColumns: differingColumns(merged, after),
+    divergedColumns,
   };
 }
 

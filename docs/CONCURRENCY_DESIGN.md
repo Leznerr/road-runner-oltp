@@ -1,6 +1,6 @@
 # Road Runner — Transactions & Concurrency Control Design (Role B)
 
-> **Status:** Proposed design for team review. No code has been written yet.
+> **Status:** Implemented, unit- and integration-tested, and locally validated on `main` @ `5347fec` (with Role C active replication and Role D transactional outbox/recovery wired). Graded CCS Cloud runs remain pending (`#19–#24`).
 > **Owner:** Role B (Transactions + Concurrency).
 > **Reviewers:** Role A (Servers + Basic App), Role C (Data Sync + Access), Role D (Failure + Recovery).
 > **Feeds:** Report §3 (shared with C).
@@ -511,7 +511,7 @@ Setup: READ COMMITTED, `DB_POOL_LIMIT=10`, 10 s per cell, 70/30 read/write. Each
 | Global concurrency control: algorithm | §3 (strict 2PL with Node 1 as lock manager, write-node rules, global ID and `orderNumber` uniqueness, retry and failure semantics), §4 (contracts with C and D), `src/transactions/index.js`, and 24 coordinator unit tests. Measured: Case 3 shows no lost update and matching copies at every level, and the connection-pressure fix is in §6.5. |
 | Global concurrency control: simulation, "each of the 3 cases" | Case 1 in `case1_local.md`, Case 2 in `case2_local.md`, Case 3 plus the control group in `case3_local.md`, and the combined `summary_local.md`. Method: deterministic schedules (§6.2), 3 placements × 4 levels × 5 trials, and the statistical selection rule (§5.3). |
 | Sound testing of isolation levels | Case 2 shows the textbook anomaly at each level (dirty read under RU, non-repeatable read under RC, stable snapshot under RR, blocking under SER). The Case 3 control group shows lost updates under RU/RC/RR, a deadlock abort under SER, and failure of every level across copies. |
-| Still required for full marks | The same runs on the **deployed CCS Cloud system**, and C's replication in place of the test stand-in. |
+| Still required for full marks | The same runs on the **deployed CCS Cloud system** (`#19–#24`; Role C's real replication is integrated and already used in local `5347fec` runs). |
 
 ---
 

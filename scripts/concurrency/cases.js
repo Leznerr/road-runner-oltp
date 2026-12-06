@@ -31,9 +31,12 @@ const PLACEMENTS = Object.freeze({
     { id: 'P3', label: 'two central readers', readers: ['central', 'central'] },
   ],
   2: [
-    { id: 'P1', label: 'write on central, read on fragment', writer: 'central', readers: ['fragment'] },
-    { id: 'P2', label: 'write on fragment, read on central', writer: 'fragment', readers: ['central'] },
-    { id: 'P3', label: 'write on central, read on central + fragment', writer: 'central', readers: ['central', 'fragment'] },
+    { id: 'P1', op: 'update', label: 'update on central, read on fragment', writer: 'central', readers: ['fragment'] },
+    { id: 'P2', op: 'update', label: 'update on fragment, read on central', writer: 'fragment', readers: ['central'] },
+    { id: 'P3', op: 'update', label: 'update on central, read on central + fragment', writer: 'central', readers: ['central', 'fragment'] },
+    { id: 'P1-DEL', op: 'delete', label: 'delete on central, read on fragment', writer: 'central', readers: ['fragment'] },
+    { id: 'P2-DEL', op: 'delete', label: 'delete on fragment, read on central', writer: 'fragment', readers: ['central'] },
+    { id: 'P3-DEL', op: 'delete', label: 'delete on central, read on central + fragment', writer: 'central', readers: ['central', 'fragment'] },
   ],
   3: [
     { id: 'P1', label: 'writers served by central and fragment', writers: ['central', 'fragment'] },
@@ -69,30 +72,57 @@ function resolveNode(role, placement) {
 }
 
 /** Opens a pinned connection with an explicit isolation level and confirms DB session state. */
-async function openReader(poolManager, nodeKey, level) {
+async function openReader(poolManager, nodeKey, level, refMs = null) {
   const conn = await poolManager.acquireConnection(nodeKey);
   try {
+    const txOpenedAt = new Date().toISOString();
     await conn.query(`SET SESSION TRANSACTION ISOLATION LEVEL ${level}`);
     await conn.beginTransaction();
-    const [[isoRow]] = await conn.query('SELECT @@transaction_isolation AS level');
+    const txStartedRelMs = refMs !== null ? elapsedMs(refMs) : null;
+    const [[isoRow]] = await conn.query(
+      'SELECT @@transaction_isolation AS level, DATABASE() AS dbName, CONNECTION_ID() AS connectionId'
+    );
     const confirmedLevel = String(isoRow && isoRow.level ? isoRow.level : '').replace(/-/g, ' ');
     if (confirmedLevel !== level) {
       throw new Error(`Expected session isolation ${level} on ${nodeKey}, got ${confirmedLevel}`);
     }
-    return { nodeKey, conn, confirmedLevel };
+    return {
+      nodeKey,
+      conn,
+      confirmedLevel,
+      dbName: isoRow && isoRow.dbName ? isoRow.dbName : null,
+      connectionId: isoRow && isoRow.connectionId ? Number(isoRow.connectionId) : null,
+      txOpenedAt,
+      txStartedRelMs,
+    };
   } catch (err) {
     conn.destroy();
     throw err;
   }
 }
 
-async function closeReader(reader) {
+async function closeReader(reader, refMsOrOpts = null) {
+  const opts = refMsOrOpts && typeof refMsOrOpts === 'object' ? refMsOrOpts : {};
+  const refMs = typeof refMsOrOpts === 'number' ? refMsOrOpts : opts.refMs;
+  const txEndedRelMs = typeof refMs === 'number' ? elapsedMs(refMs) : null;
+  const rollback = Boolean(opts.rollback);
   try {
-    await reader.conn.commit();
+    if (rollback) {
+      await reader.conn.rollback();
+    } else {
+      await reader.conn.commit();
+    }
     await reader.conn.query('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     reader.conn.release();
-  } catch {
+    return { txEndedRelMs, committed: !rollback, rolledBack: rollback, commitError: null };
+  } catch (err) {
     reader.conn.destroy();
+    return {
+      txEndedRelMs,
+      committed: false,
+      rolledBack: rollback,
+      commitError: (err && (err.code || err.message)) || 'CLOSE_FAILED',
+    };
   }
 }
 
@@ -100,6 +130,62 @@ async function timedRead(reader, id) {
   const startedAt = performance.now();
   const [rows] = await reader.conn.execute('SELECT deliveryRiderId FROM Orders WHERE id = ?', [id]);
   return { value: rows[0] ? Number(rows[0].deliveryRiderId) : null, ms: elapsedMs(startedAt) };
+}
+
+async function timedFullRead(reader, id, refMs) {
+  const readStartedRelMs = elapsedMs(refMs);
+  const startedAt = performance.now();
+  const [rows] = await reader.conn.execute(
+    'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ?',
+    [id]
+  );
+  const readEndedRelMs = elapsedMs(refMs);
+  const raw = rows[0];
+  const row = raw
+    ? {
+        id: Number(raw.id),
+        orderNumber: raw.orderNumber,
+        userId: Number(raw.userId),
+        deliveryDate: raw.deliveryDate,
+        deliveryRiderId: Number(raw.deliveryRiderId),
+      }
+    : null;
+  return {
+    row,
+    value: row ? row.deliveryRiderId : null,
+    ms: elapsedMs(startedAt),
+    readStartedRelMs,
+    readEndedRelMs,
+  };
+}
+
+function sameOrderRow(a, b) {
+  return (
+    Boolean(a && b) &&
+    Number(a.id) === Number(b.id) &&
+    a.orderNumber === b.orderNumber &&
+    Number(a.userId) === Number(b.userId) &&
+    a.deliveryDate === b.deliveryDate &&
+    Number(a.deliveryRiderId) === Number(b.deliveryRiderId)
+  );
+}
+
+function measureTxOverlap(windows) {
+  if (!Array.isArray(windows) || windows.length < 2) {
+    return { maxStartRelMs: null, minEndRelMs: null, overlapWindowMs: 0, overlapped: false };
+  }
+  if (windows.some((w) => typeof w.startRelMs !== 'number' || typeof w.endRelMs !== 'number')) {
+    return { maxStartRelMs: null, minEndRelMs: null, overlapWindowMs: 0, overlapped: false };
+  }
+  const maxStartRelMs = Math.round(Math.max(...windows.map((w) => w.startRelMs)) * 100) / 100;
+  const minEndRelMs = Math.round(Math.min(...windows.map((w) => w.endRelMs)) * 100) / 100;
+  const overlapWindowMs = Math.round((minEndRelMs - maxStartRelMs) * 100) / 100;
+  return {
+    maxStartRelMs,
+    minEndRelMs,
+    overlapWindowMs,
+    overlapped: maxStartRelMs < minEndRelMs,
+  };
 }
 
 /** Starts a read and records whether it has finished yet. */
@@ -114,137 +200,585 @@ function trackedRead(reader, id) {
 
 /** Case 1: concurrent transactions read the same order from different nodes. */
 async function runConcurrentReadsCase(ctx, level, placementSpec) {
+  const trialStartedAt = new Date().toISOString();
   const startedAt = performance.now();
-  const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c1-${ctx.next()}`);
-  const placement = getRecordPlacement(row.id);
-  const readers = await Promise.all(
-    placementSpec.readers.map((role) => openReader(ctx.poolManager, resolveNode(role, placement), level))
+  const targetNodes = placementSpec.readers.map((role) =>
+    role === 'central' ? 'central' : null
   );
+  let row = null;
+  let expected = null;
+  let placement = null;
+  let resolvedNodes = targetNodes;
+  let readers = [];
+  let reads = [];
+  let closeResults = [];
+  let error = null;
+
   try {
-    const reads = await Promise.all(readers.map((r) => timedRead(r, row.id)));
-    const values = reads.map((r) => r.value);
-    return {
-      case: 1,
-      level,
-      placement: placementSpec.id,
-      placementLabel: placementSpec.label,
-      crossNode: new Set(readers.map((r) => r.nodeKey)).size > 1,
-      orderId: row.id,
-      readers: readers.map((r, i) => ({
-        node: r.nodeKey,
-        confirmedIsolation: r.confirmedLevel,
-        value: values[i],
-        readMs: reads[i].ms,
-      })),
-      consistent: values.every((v) => v === row.deliveryRiderId),
-      converged: copiesConverged(await readCopies(ctx.poolManager, placement)),
-      totalMs: elapsedMs(startedAt),
+    row = await createFixture(ctx.coordinator, `${ctx.runTag}-c1-${ctx.next()}`);
+    expected = {
+      id: row.id,
+      orderNumber: row.orderNumber,
+      userId: row.userId,
+      deliveryDate: row.deliveryDate,
+      deliveryRiderId: row.deliveryRiderId,
     };
+    placement = getRecordPlacement(row.id);
+    resolvedNodes = placementSpec.readers.map((role) => resolveNode(role, placement));
+
+    const settledReaders = await Promise.allSettled(
+      resolvedNodes.map((nodeKey) => openReader(ctx.poolManager, nodeKey, level, startedAt))
+    );
+    readers = settledReaders.filter((s) => s.status === 'fulfilled').map((s) => s.value);
+    const rejectedReader = settledReaders.find((s) => s.status === 'rejected');
+    if (rejectedReader) {
+      const err = rejectedReader.reason;
+      error = (err && (err.code || err.message)) || 'CASE1_ACQUIRE_ERROR';
+    } else {
+      reads = await Promise.all(readers.map((r) => timedFullRead(r, row.id, startedAt)));
+    }
+  } catch (err) {
+    error = (err && (err.code || err.message)) || 'CASE1_READ_ERROR';
   } finally {
-    await Promise.all(readers.map(closeReader));
+    if (readers.length) {
+      closeResults = await Promise.all(
+        readers.map((r) => closeReader(r, { refMs: startedAt, rollback: Boolean(error) }))
+      );
+    }
   }
-}
 
-/**
- * Case 2: one transaction updates an order while concurrent transactions read it.
- * The writer pauses before COMMIT so each reader's first read happens while the
- * write is uncommitted; the second read happens after commit + replication.
- */
-async function runReadsDuringWriteCase(ctx, level, placementSpec) {
-  const startedAt = performance.now();
-  const row = await createFixture(ctx.coordinator, `${ctx.runTag}-c2-${ctx.next()}`);
-  const placement = getRecordPlacement(row.id);
-  const writerNode = resolveNode(placementSpec.writer, placement);
-  const oldValue = row.deliveryRiderId;
-  const newValue = oldValue + 1000;
+  const commitFailure = closeResults.find((c) => c && c.commitError);
+  if (!error && commitFailure) {
+    error = commitFailure.commitError;
+  } else if (!error && readers.length > 0 && closeResults.some((c) => !c || !c.committed)) {
+    error = 'CASE1_COMMIT_INCOMPLETE';
+  }
 
-  const readers = await Promise.all(
-    placementSpec.readers.map((role) => openReader(ctx.poolManager, resolveNode(role, placement), level))
+  const readerRecords = readers.map((r, i) => {
+    const rd = reads[i];
+    const closed = closeResults[i] || {};
+    const txEndedRelMs = typeof closed.txEndedRelMs === 'number' ? closed.txEndedRelMs : null;
+    const matchesExpected = rd ? sameOrderRow(rd.row, expected) : false;
+    return {
+      node: r.nodeKey,
+      dbName: r.dbName,
+      connectionId: r.connectionId,
+      confirmedIsolation: r.confirmedLevel,
+      txOpenedAt: r.txOpenedAt,
+      txStartedRelMs: r.txStartedRelMs,
+      readStartedRelMs: rd ? rd.readStartedRelMs : null,
+      readEndedRelMs: rd ? rd.readEndedRelMs : null,
+      txEndedRelMs,
+      committed: Boolean(closed.committed),
+      ...(closed.commitError ? { commitError: closed.commitError } : {}),
+      value: rd ? rd.value : null,
+      row: rd ? rd.row : null,
+      matchesExpected,
+      readMs: rd ? rd.ms : null,
+    };
+  });
+
+  const overlap = measureTxOverlap(
+    readerRecords.map((r) => ({ startRelMs: r.txStartedRelMs, endRelMs: r.txEndedRelMs }))
   );
-  const written = deferred();
-  const release = deferred();
-  const committed = ctx.signals.waitFor('committed', row.id);
-  const replicated = ctx.signals.waitFor('replicated', row.id);
 
-  const writer = ctx.coordinator
-    .updateOrder(row.id, { deliveryRiderId: newValue }, {
-      servingNode: writerNode,
-      isolationLevel: level,
-      hooks: {
-        afterWrite: async () => {
-          written.resolve();
-          await release.promise;
-        },
-      },
-    })
-    .then((value) => ({ value }), (error) => ({ error }));
-
-  let observations;
-  try {
-    await written.promise;
-    // Read #1 while the writer's transaction is open and uncommitted.
-    const first = readers.map((r) => trackedRead(r, row.id));
-    await Promise.race([Promise.all(first.map((f) => f.promise)), delay(BLOCK_THRESHOLD_MS)]);
-    const blocked = first.map((f) => !f.state.done);
-    release.resolve();
-    const read1 = await Promise.all(first.map((f) => f.promise));
-
-    // Read #2 after the commit has been replicated (or after a bounded wait if
-    // the reader's own shared lock is holding the replication apply back).
-    const committedAt = (await committed).at;
-    const replicatedInTime = await Promise.race([
-      replicated.then(() => true),
-      delay(REPLICATION_WAIT_MS).then(() => false),
-    ]);
-    const read2 = await Promise.all(readers.map((r) => timedRead(r, row.id)));
-    observations = { blocked, read1, read2, replicatedInTime, committedAt };
-  } finally {
-    release.resolve();
-    await Promise.all(readers.map(closeReader));
+  let placedCorrectly = false;
+  let converged = false;
+  if (placement && expected) {
+    try {
+      const copies = await readCopies(ctx.poolManager, placement);
+      const otherFragment = placement.fragmentNode === 'odd' ? 'even' : 'odd';
+      const [otherRows] = await ctx.poolManager.execute(otherFragment, 'SELECT id FROM Orders WHERE id = ?', [row.id]);
+      placedCorrectly = otherRows.length === 0;
+      converged =
+        copiesConverged(copies) && Object.values(copies).every((c) => sameOrderRow(c, expected));
+    } catch (err) {
+      if (!error) error = (err && (err.code || err.message)) || 'CASE1_VERIFY_ERROR';
+    }
   }
 
-  const outcome = await writer;
-  if (outcome.error) throw outcome.error;
-  const replicatedAt = (await replicated).at;
-  const copies = await readCopies(ctx.poolManager, placement);
-  const { meta } = outcome.value;
+  const consistent =
+    !error &&
+    expected !== null &&
+    readerRecords.length === resolvedNodes.length &&
+    readerRecords.every((r) => r.matchesExpected && r.confirmedIsolation === level && r.committed);
+  const valid = Boolean(!error && consistent && converged && placedCorrectly && overlap.overlapped);
 
   return {
-    case: 2,
+    case: 1,
+    startedAt: trialStartedAt,
+    endedAt: new Date().toISOString(),
     level,
     placement: placementSpec.id,
     placementLabel: placementSpec.label,
-    crossNode: readers.some((r) => r.nodeKey !== meta.writeNode),
+    crossNode: new Set(resolvedNodes.filter(Boolean)).size > 1,
+    orderId: row ? row.id : null,
+    expected,
+    readers: readerRecords,
+    overlapped: overlap.overlapped,
+    overlapWindowMs: overlap.overlapWindowMs,
+    consistent,
+    converged,
+    placedCorrectly,
+    valid,
+    ...(error ? { error } : {}),
+    totalMs: elapsedMs(startedAt),
+  };
+}
+
+/**
+ * Bounded full-row read helper for Case 2: explicitly distinguishes 'present',
+ * 'absent', 'timeout', and 'error' states without masking lock timeouts as absent rows.
+ */
+async function timedFullReadResult(reader, id, refMs, timeoutMs = 15000) {
+  let timer = null;
+  let timedOut = false;
+  try {
+    const res = await Promise.race([
+      timedFullRead(reader, id, refMs),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          const err = new Error(`Case 2 read timed out after ${timeoutMs} ms`);
+          err.code = 'READ_WAIT_TIMEOUT';
+          reject(err);
+        }, timeoutMs);
+      }),
+    ]);
+    return {
+      ...res,
+      state: res.row ? 'present' : 'absent',
+      error: null,
+    };
+  } catch (err) {
+    return {
+      row: null,
+      value: null,
+      ms: null,
+      readStartedRelMs: null,
+      readEndedRelMs: elapsedMs(refMs),
+      state: timedOut ? 'timeout' : 'error',
+      error: (err && (err.code || err.message)) || 'READ_ERROR',
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function trackedFullRead(reader, id, refMs, timeoutMs = 15000) {
+  const state = { done: false };
+  const promise = timedFullReadResult(reader, id, refMs, timeoutMs).then((r) => {
+    state.done = true;
+    return r;
+  });
+  return { state, promise };
+}
+
+/**
+ * Case 2: one transaction updates or deletes an order while concurrent
+ * transactions read it. The writer pauses before COMMIT so each reader's first
+ * read happens while the write is uncommitted; the second read happens after
+ * commit + replication.
+ */
+async function runReadsDuringWriteCase(ctx, level, placementSpec) {
+  const SYNC_WAIT_MS = 15000;
+  const trialStartedAt = new Date().toISOString();
+  const startedAt = performance.now();
+  const op = placementSpec.op || 'update';
+  const row = await createFixture(
+    ctx.coordinator,
+    `${ctx.runTag}-c2-${op === 'delete' ? 'del-' : ''}${ctx.next()}`
+  );
+  const placement = getRecordPlacement(row.id);
+  const writerNode = resolveNode(placementSpec.writer, placement);
+  const resolvedReaders = placementSpec.readers.map((role) => resolveNode(role, placement));
+  const oldValue = row.deliveryRiderId;
+  const newValue = op === 'update' ? oldValue + 1000 : null;
+  const expectedBefore = {
+    id: row.id,
+    orderNumber: row.orderNumber,
+    userId: row.userId,
+    deliveryDate: row.deliveryDate,
+    deliveryRiderId: oldValue,
+  };
+  const expectedAfter =
+    op === 'update' ? { ...expectedBefore, deliveryRiderId: newValue } : null;
+
+  if (ctx.telemetry && typeof ctx.telemetry.clearWriterTx === 'function') {
+    ctx.telemetry.clearWriterTx(row.id);
+  }
+
+  let readers = [];
+  let error = null;
+  let writerEarlyError = null;
+  const written = deferred();
+  const release = deferred();
+  const committedWait = ctx.signals.waitFor('committed', row.id, { timeoutMs: SYNC_WAIT_MS });
+  const replicatedWait = ctx.signals.waitFor('replicated', row.id, { timeoutMs: SYNC_WAIT_MS });
+
+  const writeOpts = {
+    servingNode: writerNode,
+    isolationLevel: level,
+    hooks: {
+      afterWrite: async () => {
+        written.resolve(true);
+        await Promise.race([release.promise, delay(SYNC_WAIT_MS)]);
+      },
+    },
+  };
+  const writerCall =
+    op === 'delete'
+      ? ctx.coordinator.deleteOrder(row.id, writeOpts)
+      : ctx.coordinator.updateOrder(row.id, { deliveryRiderId: newValue }, writeOpts);
+
+  const writer = writerCall.then(
+    (value) => ({ value, error: null }),
+    (err) => {
+      writerEarlyError = err;
+      written.resolve(false);
+      return { value: null, error: err };
+    }
+  );
+
+  let read1Results = [];
+  let read2Results = [];
+  let blockedFlags = [];
+  let closeResults = [];
+  let committedAt = null;
+  let replicatedInTime = false;
+  let replicatedAt = null;
+
+  try {
+    const settledReaders = await Promise.allSettled(
+      resolvedReaders.map((nodeKey) => openReader(ctx.poolManager, nodeKey, level, startedAt))
+    );
+    readers = settledReaders.filter((s) => s.status === 'fulfilled').map((s) => s.value);
+    const rejectedReader = settledReaders.find((s) => s.status === 'rejected');
+    if (rejectedReader) {
+      const err = rejectedReader.reason;
+      error = (err && (err.code || err.message)) || 'CASE2_READER_ACQUIRE_ERROR';
+    } else {
+      const pauseArrived = await Promise.race([
+        written.promise,
+        delay(SYNC_WAIT_MS).then(() => 'timeout'),
+      ]);
+      if (pauseArrived === 'timeout') {
+        error = 'CASE2_WRITER_PAUSE_TIMEOUT';
+      } else if (writerEarlyError) {
+        error = (writerEarlyError && (writerEarlyError.code || writerEarlyError.message)) || 'CASE2_WRITER_ERROR';
+      } else {
+        const first = readers.map((r) => trackedFullRead(r, row.id, startedAt));
+        await Promise.race([Promise.all(first.map((f) => f.promise)), delay(BLOCK_THRESHOLD_MS)]);
+        blockedFlags = first.map((f) => !f.state.done);
+        release.resolve();
+        read1Results = await Promise.all(first.map((f) => f.promise));
+
+        const commitSignal = await committedWait.catch((err) => ({ error: err }));
+        if (commitSignal && commitSignal.error) {
+          error =
+            error ||
+            (commitSignal.error.code || commitSignal.error.message || 'CASE2_COMMIT_SIGNAL_TIMEOUT');
+        } else if (commitSignal) {
+          committedAt = commitSignal.at;
+        }
+
+        const replRace = await Promise.race([
+          replicatedWait.then(
+            (ev) => ({ status: 'applied', event: ev }),
+            (err) => ({ status: 'error', error: err })
+          ),
+          delay(REPLICATION_WAIT_MS).then(() => ({ status: 'delayed' })),
+        ]);
+        replicatedInTime = replRace.status === 'applied';
+        if (replRace.status === 'applied' && replRace.event) {
+          replicatedAt = replRace.event.at;
+        } else if (replRace.status === 'error' && replRace.error) {
+          error =
+            error ||
+            (replRace.error.code || replRace.error.message || 'CASE2_REPLICATION_SIGNAL_ERROR');
+        }
+
+        read2Results = await Promise.all(
+          readers.map((r) => timedFullReadResult(r, row.id, startedAt))
+        );
+      }
+    }
+  } catch (err) {
+    error = error || (err && (err.code || err.message)) || 'CASE2_EXECUTION_ERROR';
+  } finally {
+    release.resolve();
+    if (readers.length > 0) {
+      closeResults = await Promise.all(
+        readers.map((r) => closeReader(r, { refMs: startedAt, rollback: Boolean(error) }))
+      );
+    }
+  }
+
+  const outcome = await Promise.race([
+    writer,
+    delay(SYNC_WAIT_MS).then(() => ({
+      value: null,
+      error: Object.assign(new Error('Writer did not finish within bounded timeout'), {
+        code: 'CASE2_WRITER_FINISH_TIMEOUT',
+      }),
+    })),
+  ]);
+  if (outcome.error && !error) {
+    error = (outcome.error && (outcome.error.code || outcome.error.message)) || 'CASE2_WRITER_FAILED';
+  }
+
+  if (!replicatedAt) {
+    const lateRepl = await replicatedWait.catch((err) => ({ error: err }));
+    if (lateRepl && lateRepl.error) {
+      const replCode = lateRepl.error.code || lateRepl.error.message;
+      // Only treat replication signal failure as run error if writer actually committed.
+      if (!outcome.error && replCode && !error) {
+        error = replCode;
+      }
+    } else if (lateRepl) {
+      replicatedAt = lateRepl.at;
+    }
+  }
+  committedWait.cancel();
+  replicatedWait.cancel();
+
+  const closeFailure = closeResults.find((c) => c && c.commitError);
+  if (!error && closeFailure) {
+    error = closeFailure.commitError;
+  } else if (!error && readers.length > 0 && closeResults.some((c) => !c || !c.committed)) {
+    error = 'CASE2_READER_COMMIT_INCOMPLETE';
+  }
+
+  const writerVal = outcome.value;
+  const meta = writerVal && writerVal.meta ? writerVal.meta : null;
+  const actualWriteNode = meta && meta.writeNode ? meta.writeNode : writerNode;
+  const replicationInfo = writerVal && writerVal.replication ? writerVal.replication : null;
+  const replicationStatus = replicationInfo ? replicationInfo.status : null;
+  if (!error && !outcome.error && replicationStatus !== 'applied') {
+    error = `CASE2_REPLICATION_${String(replicationStatus || 'MISSING').toUpperCase()}`;
+  }
+
+  const writerTx =
+    ctx.telemetry && typeof ctx.telemetry.getWriterTx === 'function'
+      ? ctx.telemetry.getWriterTx(row.id, actualWriteNode)
+      : null;
+  const telemetryExpected = Boolean(ctx.telemetry);
+  const writerIsolationConfirmed = writerTx
+    ? Boolean(
+        writerTx.isolationSqlExecuted &&
+          writerTx.requestedIsolation === level &&
+          writerTx.outcome === 'committed'
+      )
+    : !telemetryExpected;
+  if (!error && telemetryExpected && !writerIsolationConfirmed) {
+    error = writerTx
+      ? `CASE2_WRITER_ISOLATION_MISMATCH_${writerTx.requestedIsolation || 'NONE'}`
+      : 'CASE2_MISSING_WRITER_TELEMETRY';
+  }
+
+  const writerStartedRelMs =
+    writerTx && typeof writerTx.txStartedMs === 'number'
+      ? Math.round((writerTx.txStartedMs - startedAt) * 100) / 100
+      : null;
+  const writerEndedRelMs =
+    writerTx && typeof writerTx.txEndedMs === 'number'
+      ? Math.round((writerTx.txEndedMs - startedAt) * 100) / 100
+      : null;
+
+  const readerRecords = readers.map((r, i) => {
+    const read1 = read1Results[i] || {
+      row: null,
+      value: null,
+      ms: null,
+      readStartedRelMs: null,
+      readEndedRelMs: null,
+      state: 'error',
+      error: 'MISSING_READ1',
+    };
+    const read2 = read2Results[i] || {
+      row: null,
+      value: null,
+      ms: null,
+      readStartedRelMs: null,
+      readEndedRelMs: null,
+      state: 'error',
+      error: 'MISSING_READ2',
+    };
+    const closed = closeResults[i] || {};
+    const blocked = Boolean(blockedFlags[i]);
+    const txEndedRelMs = typeof closed.txEndedRelMs === 'number' ? closed.txEndedRelMs : null;
+
+    const dirtyRead =
+      !blocked &&
+      (op === 'update'
+        ? read1.state === 'present' && read1.value === newValue
+        : read1.state === 'absent');
+
+    const sawCommittedValue =
+      op === 'update'
+        ? read2.state === 'present' && sameOrderRow(read2.row, expectedAfter)
+        : read2.state === 'absent';
+
+    const read1MatchesAfter =
+      op === 'update'
+        ? read1.state === 'present' && sameOrderRow(read1.row, expectedAfter)
+        : read1.state === 'absent';
+    const read1MatchesBefore =
+      read1.state === 'present' && sameOrderRow(read1.row, expectedBefore);
+    const read2MatchesBefore =
+      read2.state === 'present' && sameOrderRow(read2.row, expectedBefore);
+
+    const nonRepeatableRead =
+      read1.state !== 'error' &&
+      read1.state !== 'timeout' &&
+      read2.state !== 'error' &&
+      read2.state !== 'timeout' &&
+      (read1.state !== read2.state ||
+        (read1.state === 'present' && !sameOrderRow(read1.row, read2.row)));
+
+    const sawOlderCommittedReplica =
+      op === 'update' || op === 'delete'
+        ? Boolean(read1MatchesBefore && read2MatchesBefore && replicatedInTime)
+        : false;
+
+    return {
+      node: r.nodeKey,
+      dbName: r.dbName,
+      connectionId: r.connectionId,
+      confirmedIsolation: r.confirmedLevel,
+      txOpenedAt: r.txOpenedAt,
+      txStartedRelMs: r.txStartedRelMs,
+      txEndedRelMs,
+      committed: Boolean(closed.committed),
+      ...(closed.commitError ? { commitError: closed.commitError } : {}),
+      sameCopyAsWriter: r.nodeKey === actualWriteNode,
+      read1: op === 'update' ? read1.value : read1.state,
+      read2: op === 'update' ? read2.value : read2.state,
+      read1State: read1.state,
+      read2State: read2.state,
+      read1Row: read1.row,
+      read2Row: read2.row,
+      read1Ms: read1.ms,
+      read2Ms: read2.ms,
+      read1StartedRelMs: read1.readStartedRelMs,
+      read1EndedRelMs: read1.readEndedRelMs,
+      read2StartedRelMs: read2.readStartedRelMs,
+      read2EndedRelMs: read2.readEndedRelMs,
+      ...(read1.error ? { read1Error: read1.error } : {}),
+      ...(read2.error ? { read2Error: read2.error } : {}),
+      blocked,
+      blockedMs: blocked && typeof read1.ms === 'number' ? read1.ms : 0,
+      dirtyRead,
+      localDirtyRead: dirtyRead,
+      nonRepeatableRead,
+      sawCommittedValue,
+      sawOlderCommittedReplica,
+      read1MatchedUncommittedTarget: read1MatchesAfter,
+    };
+  });
+
+  const overlapWindows = [];
+  if (typeof writerStartedRelMs === 'number' && typeof writerEndedRelMs === 'number') {
+    overlapWindows.push({ startRelMs: writerStartedRelMs, endRelMs: writerEndedRelMs });
+  }
+  for (const r of readerRecords) {
+    if (typeof r.txStartedRelMs === 'number' && typeof r.txEndedRelMs === 'number') {
+      overlapWindows.push({ startRelMs: r.txStartedRelMs, endRelMs: r.txEndedRelMs });
+    }
+  }
+  const overlap =
+    overlapWindows.length >= 2
+      ? measureTxOverlap(overlapWindows)
+      : { maxStartRelMs: null, minEndRelMs: null, overlapWindowMs: 0, overlapped: false };
+
+  let placedCorrectly = false;
+  let converged = false;
+  let finalCopies = null;
+  try {
+    const copies = await readCopies(ctx.poolManager, placement);
+    finalCopies = copies;
+    const otherFragment = placement.fragmentNode === 'odd' ? 'even' : 'odd';
+    const [otherRows] = await ctx.poolManager.execute(otherFragment, 'SELECT id FROM Orders WHERE id = ?', [
+      row.id,
+    ]);
+    placedCorrectly = otherRows.length === 0;
+    if (op === 'update') {
+      converged =
+        copiesConverged(copies) &&
+        Object.values(copies).every((c) => sameOrderRow(c, expectedAfter));
+    } else {
+      converged = copies.central === null && copies[placement.fragmentNode] === null;
+    }
+  } catch (err) {
+    error = error || (err && (err.code || err.message)) || 'CASE2_FINAL_VERIFY_ERROR';
+  }
+
+  const allReadsOk =
+    readerRecords.length === resolvedReaders.length &&
+    readerRecords.every(
+      (r) =>
+        r.committed &&
+        r.confirmedIsolation === level &&
+        r.read1State !== 'error' &&
+        r.read1State !== 'timeout' &&
+        r.read2State !== 'error' &&
+        r.read2State !== 'timeout'
+    );
+  const valid = Boolean(
+    !error &&
+      !outcome.error &&
+      replicationStatus === 'applied' &&
+      writerIsolationConfirmed &&
+      allReadsOk &&
+      converged &&
+      placedCorrectly &&
+      overlap.overlapped
+  );
+
+  return {
+    case: 2,
+    op,
+    startedAt: trialStartedAt,
+    endedAt: new Date().toISOString(),
+    level,
+    placement: placementSpec.id,
+    placementLabel: placementSpec.label,
+    crossNode: readers.some((r) => r.nodeKey !== actualWriteNode),
     orderId: row.id,
+    initialRow: expectedBefore,
+    expectedAfter,
     writer: {
-      node: meta.writeNode,
+      node: actualWriteNode,
+      op,
       oldValue,
       newValue,
-      lockWaitMs: meta.lockWaitMs,
-      txMs: meta.txMs,
-      attempts: meta.attempts,
+      lockWaitMs: meta ? meta.lockWaitMs : null,
+      txMs: meta ? meta.txMs : null,
+      attempts: meta ? meta.attempts : null,
+      replicationStatus,
+      replicatedTo: replicationInfo ? replicationInfo.targetNode || null : null,
+      dbName: writerTx ? writerTx.dbName : null,
+      connectionId: writerTx ? writerTx.connectionId : null,
+      requestedIsolation: writerTx ? writerTx.requestedIsolation : null,
+      isolationSqlExecuted: writerTx ? writerTx.isolationSqlExecuted : false,
+      sessionBaselineIsolation: writerTx ? writerTx.sessionBaselineIsolation : null,
+      txOpenedAt: writerTx ? writerTx.txOpenedAt : null,
+      txStartedRelMs: writerStartedRelMs,
+      txEndedRelMs: writerEndedRelMs,
+      outcome: writerTx ? writerTx.outcome : outcome.error ? 'failed' : 'committed',
     },
-    readers: readers.map((r, i) => {
-      const read1 = observations.read1[i];
-      const read2 = observations.read2[i];
-      const blocked = observations.blocked[i];
-      return {
-        node: r.nodeKey,
-        confirmedIsolation: r.confirmedLevel,
-        sameCopyAsWriter: r.nodeKey === meta.writeNode,
-        read1: read1.value,
-        read2: read2.value,
-        blocked,
-        blockedMs: blocked ? read1.ms : 0,
-        dirtyRead: !blocked && read1.value === newValue,
-        nonRepeatableRead: read1.value !== read2.value,
-        sawCommittedValue: read2.value === newValue,
-      };
-    }),
-    replicationBlockedMs: observations.replicatedInTime
-      ? 0
-      : Math.round(replicatedAt - observations.committedAt),
-    converged: copiesConverged(copies) && copies.central.deliveryRiderId === newValue,
+    readers: readerRecords,
+    overlapped: overlap.overlapped,
+    overlapWindowMs: overlap.overlapWindowMs,
+    replicationBlockedMs:
+      replicatedInTime || replicatedAt === null || committedAt === null
+        ? 0
+        : Math.max(0, Math.round(replicatedAt - committedAt)),
+    finalCopies,
+    placedCorrectly,
+    converged,
+    valid,
+    ...(error ? { error } : {}),
     totalMs: elapsedMs(startedAt),
   };
 }
@@ -557,6 +1091,8 @@ module.exports = {
   runUncoordinatedWritesCase,
   expectedCase3,
   checkCopies,
+  sameOrderRow,
+  measureTxOverlap,
   delay,
   elapsedMs,
 };

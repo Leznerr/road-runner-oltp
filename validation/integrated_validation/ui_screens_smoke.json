@@ -1,6 +1,6 @@
 {
   "status": "PASS",
-  "testedAt": "2026-12-03T16:42:44.560Z",
+  "testedAt": "2026-12-06T03:56:28.858Z",
   "ordersByNode": {
     "central": {
       "node": "central",
@@ -20,7 +20,11 @@
         "firstId": "1",
         "statusTitle": "Showing all orders · 25 orders on this page"
       },
-      "page2FirstId": "26"
+      "page2FirstId": "26",
+      "recovery": {
+        "recoveryTitle": "All outboxes clean",
+        "recoveryRows": 3
+      }
     },
     "odd": {
       "node": "odd",
@@ -40,7 +44,11 @@
         "firstId": "1",
         "statusTitle": "Showing all orders · 25 orders on this page"
       },
-      "page2FirstId": "26"
+      "page2FirstId": "26",
+      "recovery": {
+        "recoveryTitle": "All outboxes clean",
+        "recoveryRows": 3
+      }
     },
     "even": {
       "node": "even",
@@ -60,7 +68,11 @@
         "firstId": "1",
         "statusTitle": "Showing all orders · 25 orders on this page"
       },
-      "page2FirstId": "26"
+      "page2FirstId": "26",
+      "recovery": {
+        "recoveryTitle": "All outboxes clean",
+        "recoveryRows": 3
+      }
     }
   },
   "reportStatus": {
@@ -69,11 +81,15 @@
   },
   "concurrencyHeading": "Concurrency",
   "replicationDom": {
-    "statusTitle": "No propagations yet",
-    "rowCount": 0
+    "statusTitle": "5 recent propagations",
+    "rowCount": 5
   },
   "recoveryDom": {
-    "text": "Crash recovery is not implemented"
+    "statusTitle": "All outboxes clean",
+    "statusTone": "success",
+    "rowCount": 3,
+    "replayTitle": "Replay completed",
+    "replayTone": "success"
   },
   "consoleErrors": 0,
   "pageExceptions": 0,

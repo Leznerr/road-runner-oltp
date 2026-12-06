@@ -350,6 +350,7 @@ test('updateOrder: strict 2PL over the lock set — central then fragment lock, 
   assert.equal(mutation.sourceNode, 'odd');
   assert.deepEqual(mutation.before, ROW_7);
   assert.equal(mutation.after.deliveryRiderId, 99);
+  assert.deepEqual(mutation.assignedColumns, ['deliveryRiderId']);
   assert.ok(!Number.isNaN(Date.parse(mutation.committedAt)));
 
   // The local fragment changed; the central copy is left for replication (Role C).
@@ -1440,4 +1441,108 @@ test('withGlobalLocks: requireCentral (recovery replay) never runs in degraded m
   // Without requireCentral the same lock degrades to the fragment.
   const seen = await coordinator.withGlobalLocks(['rr:order:7'], async (ctx) => ctx.coordination);
   assert.deepEqual(seen, { mode: 'degraded', lockNodes: ['odd'] });
+});
+
+test('#16/#17 staged in-tx outbox survives post-commit replication and reason-update failure, rolls back on tx error', async () => {
+  const cluster = createFakeCluster({ rows: [ROW_7] });
+  const replication = makeReplication(cluster);
+  const stagedRows = new Map();
+  let nextSeq = 1;
+  let failUpdateReason = false;
+  let failSettle = false;
+  const recovery = {
+    async ensureTable() {},
+    async stagePendingInTx(conn, entry) {
+      // Simulate rollback awareness by recording into an array rolled back if conn rolls back, or track committed rows.
+      const seq = nextSeq++;
+      const rec = { seq, ...entry, status: 'pending' };
+      stagedRows.set(seq, rec);
+      const origRollback = conn.rollback.bind(conn);
+      conn.rollback = async () => {
+        stagedRows.delete(seq);
+        return origRollback();
+      };
+      return { logged: true, logNode: entry.sourceNode, seq, targetNode: entry.targetNode };
+    },
+    async settleStagedPending(staged) {
+      if (failSettle) return false;
+      stagedRows.delete(staged.seq);
+      return true;
+    },
+    async updateStagedReason(staged, reason) {
+      if (failUpdateReason) return false;
+      const rec = stagedRows.get(staged.seq);
+      if (rec) rec.reason = reason;
+      return true;
+    },
+    async hasPendingFor() {
+      return false;
+    },
+    async recordIfMissed() {
+      throw new Error('recordIfMissed fallback should not be needed when staged in tx');
+    },
+  };
+
+  const coord = createTransactionCoordinator({
+    config: makeConfig({ nodeId: 'odd' }),
+    poolManager: cluster.poolManager,
+    replicationManager: replication,
+    recoveryManager: recovery,
+  });
+
+  // 1. Clean write stages and settles cleanly.
+  const ok = await coord.updateOrder(7, { deliveryRiderId: 22 });
+  assert.equal(ok.replication.status, 'applied');
+  assert.equal(ok.recovery, undefined);
+  assert.equal(stagedRows.size, 0);
+
+  // 2. Rolled-back transaction removes staged entry too.
+  await assert.rejects(
+    coord.updateOrder(7, { deliveryRiderId: 23 }, { hooks: { afterWrite: async () => { throw new Error('boom'); } } })
+  );
+  assert.equal(stagedRows.size, 0);
+
+  // 3. Post-commit replication failure + updateStagedReason failure STILL preserves durable pending entry.
+  replication.replicateMutation = async () => { throw Object.assign(new Error('down'), { code: 'ECONNREFUSED' }); };
+  failUpdateReason = true;
+  const missed = await coord.updateOrder(7, { deliveryRiderId: 24 });
+  assert.equal(missed.replication.status, 'failed');
+  assert.equal(missed.recovery.logged, true);
+  assert.equal(stagedRows.size, 1);
+  assert.equal([...stagedRows.values()][0].reason, 'in_flight');
+
+  // 4. Clean replication with settle failure leaves recovery.settled = false and pending row intact.
+  failUpdateReason = false;
+  failSettle = true;
+  replication.replicateMutation = async (m) => ({ targetNode: 'central', action: 'updated', columns: ['deliveryRiderId'], divergedColumns: [], id: m.id });
+  const unsettled = await coord.updateOrder(7, { deliveryRiderId: 25 });
+  assert.equal(unsettled.recovery.logged, true);
+  assert.equal(unsettled.recovery.settled, false);
+  assert.equal(stagedRows.size, 2);
+
+  // 5. #17 partial replication with unexplained divergedColumns reports failed REPLICATION_DIVERGED and preserves staged outbox,
+  //    while pending opposite-direction catch-up explains divergedColumns cleanly as applied.
+  failSettle = false;
+  let pendingCols = new Set();
+  recovery.pendingColumnsFor = async () => pendingCols;
+  replication.replicateMutation = async (m) => ({
+    targetNode: 'central',
+    action: 'updated',
+    columns: ['deliveryRiderId'],
+    divergedColumns: ['userId'],
+    id: m.id,
+  });
+  const partialDiverged = await coord.updateOrder(7, { deliveryRiderId: 26 });
+  assert.equal(partialDiverged.replication.status, 'failed');
+  assert.equal(partialDiverged.replication.code, 'REPLICATION_DIVERGED');
+  assert.deepEqual(partialDiverged.replication.divergedColumns, ['userId']);
+  assert.equal(partialDiverged.recovery.logged, true);
+  assert.equal(stagedRows.size, 3);
+  assert.equal([...stagedRows.values()].at(-1).reason, 'replication_diverged');
+
+  pendingCols = new Set(['userId']);
+  const explainedByPending = await coord.updateOrder(7, { deliveryRiderId: 27 });
+  assert.equal(explainedByPending.replication.status, 'applied');
+  assert.equal(explainedByPending.recovery, undefined);
+  assert.equal(stagedRows.size, 3);
 });

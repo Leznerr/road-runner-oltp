@@ -1,3 +1,5 @@
+> **[SUPERSEDED HISTORICAL RECORD]** Preserved as the `2026-12-04` validation snapshot (`48c1932` -> `b5b86f6`). Superseded on `main` @ `5347fec` by [ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md](ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md).
+
 # MCO2-07 (Issue #18) — Integrated Local Application Validation Report
 
 - **Repository:** `https://github.com/Leznerr/road-runner-oltp`

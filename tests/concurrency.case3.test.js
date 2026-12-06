@@ -87,7 +87,7 @@ function case3Run(extra = {}) {
   };
 }
 
-test('Case 3 report keeps same-node runs and errored trials out of the cross-node table and coverage', () => {
+test('Case 3 report keeps same-node runs out of the cross-node table and counts errored trials as failures', () => {
   const runs = [
     case3Run(),
     case3Run({ fragment: 'even' }),
@@ -95,7 +95,9 @@ test('Case 3 report keeps same-node runs and errored trials out of the cross-nod
     case3Run({ placement: 'P4', ops: ['update', 'delete'] }),
     { level: RC, placement: 'P5', fragment: 'odd', trial: 1, error: { code: 'ER_LOCK_WAIT_TIMEOUT', message: 'x' }, pass: false },
   ];
-  assert.equal(aggregateCaseRuns(3, runs).rows.length, 3, 'P1 odd, P1 even, P4 odd');
+  const table = aggregateCaseRuns(3, runs);
+  assert.equal(table.rows.length, 4, 'P1 odd, P1 even, P4 odd, and the errored P5 odd');
+  assert.equal(table.rows.find((r) => r[1] === 'P5')[8], '0/1');
   assert.equal(aggregateSameNodeRuns(runs).rows.length, 1);
 
   const { header, rows } = case3Coverage(runs);

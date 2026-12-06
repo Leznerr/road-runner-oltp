@@ -738,6 +738,17 @@ async function lockHolder(nodeKey, name) {
 async function killConnection(nodeKey, connectionId) {
   assert.ok(Number.isSafeInteger(connectionId) && connectionId > 0);
   await manager.query(nodeKey, `KILL ${connectionId}`);
+  const deadline = Date.now() + 2000;
+  while (Date.now() < deadline) {
+    const [rows] = await manager.execute(
+      nodeKey,
+      'SELECT COUNT(*) AS alive FROM information_schema.PROCESSLIST WHERE ID = ?',
+      [connectionId]
+    );
+    if (Number(rows[0].alive) === 0) return;
+    await delay(10);
+  }
+  throw new Error(`Killed connection ${connectionId} on ${nodeKey} remained in PROCESSLIST after 2000ms`);
 }
 
 test('integration (central outage): degraded writers serialize on the fragment lock across app instances; FR-1 logs, FR-2 replay reconciles', async () => {

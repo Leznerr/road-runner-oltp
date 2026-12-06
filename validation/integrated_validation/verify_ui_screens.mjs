@@ -140,7 +140,15 @@ async function verifyOrdersUiOnNode(cdp, node) {
   await cdp.eval(`document.querySelector('#previous-page').click()`);
   await waitFor(() => cdp.eval(`document.querySelector('#page-status')?.textContent === 'Page 1' && document.querySelectorAll('#order-rows tr').length === 25`));
 
-  return { node: node.key, url: node.url, autoLoad, filteredTitle, viewAll, page2FirstId };
+  await cdp.eval(`document.querySelector('#navigation a[href="#recovery"]').click()`);
+  await waitFor(() => cdp.eval(`!document.querySelector('[data-view="recovery"]').hidden`));
+  await waitFor(() =>
+    cdp.eval(`document.querySelectorAll('#recovery-rows tr').length >= 3 && document.querySelector('#recovery-status')?.dataset?.tone !== 'loading'`)
+  );
+  const recoveryTitle = await cdp.eval(`document.querySelector('#recovery-status strong')?.textContent`);
+  const recoveryRows = await cdp.eval(`document.querySelectorAll('#recovery-rows tr').length`);
+
+  return { node: node.key, url: node.url, autoLoad, filteredTitle, viewAll, page2FirstId, recovery: { recoveryTitle, recoveryRows } };
 }
 
 async function main() {
@@ -241,14 +249,26 @@ async function main() {
       Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')
     );
 
-    // Verify Recovery screen placeholder state (#16)
+    // Verify live Recovery screen (#16)
     await cdp.eval(`document.querySelector('#navigation a[href="#recovery"]').click()`);
     await waitFor(() => cdp.eval(`!document.querySelector('[data-view="recovery"]').hidden`));
+    await waitFor(() =>
+      cdp.eval(`document.querySelectorAll('#recovery-rows tr').length > 0 && document.querySelector('#recovery-status')?.dataset?.tone !== 'loading'`)
+    );
+    await cdp.eval(`document.querySelector('#run-recovery-replay').click()`);
+    await waitFor(() =>
+      cdp.eval(`document.querySelector('#recovery-replay-status')?.dataset?.tone === 'success' || document.querySelector('#recovery-replay-status')?.dataset?.tone === 'warning'`)
+    );
     const recoveryDom = await cdp.eval(`({
-      text: document.querySelector('[data-view="recovery"] .state strong')?.textContent,
+      statusTitle: document.querySelector('#recovery-status strong')?.textContent,
+      statusTone: document.querySelector('#recovery-status')?.dataset?.tone || null,
+      rowCount: document.querySelectorAll('#recovery-rows tr').length,
+      replayTitle: document.querySelector('#recovery-replay-status strong')?.textContent,
+      replayTone: document.querySelector('#recovery-replay-status')?.dataset?.tone || null,
     })`);
+    assert.equal(recoveryDom.rowCount >= 3, true, 'Recovery outbox table must show all 3 nodes');
     fs.writeFileSync(
-      path.join(SCREENSHOT_DIR, 'recovery_placeholder.png'),
+      path.join(SCREENSHOT_DIR, 'recovery_live.png'),
       Buffer.from((await cdp.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')
     );
 

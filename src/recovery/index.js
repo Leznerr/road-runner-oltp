@@ -28,14 +28,15 @@ const { badRequest, serviceUnavailable } = require('../http/errors');
  *   2. Collect pending records for T from every reachable outbox; order them by
  *      created_at, then outbox seq.
  *   3. For each record: take GET_LOCK('rr:order:<id>') on Node 1, read T's row,
- *      classify it (already applied / apply / stale), apply the after-image with an
- *      idempotent upsert or delete, then mark the record applied.
+ *      recheck that the outbox record is pending, classify/apply it, and settle
+ *      it before releasing the shared locks. Partial conflicts are separate
+ *      from full application; settled records are never reapplied.
  *   4. On the first failure, record attempts/last_error and stop processing T so
  *      later records never overtake an earlier one.
  *
- * Apply and mark-applied touch two databases and are not atomic. That is safe
- * because apply is idempotent: a crash between them only re-applies the same
- * after-image on the next run.
+ * Target commit and outbox settlement are not atomic across databases. A
+ * failed settlement leaves pending work. Retry rechecks the row and rival
+ * evidence under the locks; this is not an exactly-once crash-atomic protocol.
  */
 
 const TABLE = 'RecoveryLog';
@@ -53,6 +54,7 @@ const ORDER_COLUMNS = Object.freeze([
   'deliveryDate',
   'deliveryRiderId',
 ]);
+const MUTABLE_COLUMNS = Object.freeze(ORDER_COLUMNS.filter((c) => c !== 'id'));
 const PROBE_TIMEOUT_MS = 2000;
 const DEFAULT_BATCH_LIMIT = 500;
 const DEFAULT_INTERVAL_MS = 15000;
@@ -80,30 +82,99 @@ function sameRow(a, b) {
   return ORDER_COLUMNS.every((c) => x[c] === y[c]);
 }
 
+/** Fields the write assigned; older log entries without the list fall back to the changed fields. */
+function assignedColumns(entry) {
+  const listed = entry.after && entry.after.assignedColumns;
+  if (Array.isArray(listed)) {
+    return MUTABLE_COLUMNS.filter((c) => listed.includes(c));
+  }
+  const before = toRow(entry.before);
+  const after = toRow(entry.after);
+  if (!before || !after) return [...MUTABLE_COLUMNS];
+  return MUTABLE_COLUMNS.filter((c) => before[c] !== after[c]);
+}
+
+/** True when `rival` (a write from the other copy) happened after `entry`; ties go to central. */
+function isLater(rival, entry) {
+  if (rival.createdAt !== entry.createdAt) return rival.createdAt > entry.createdAt;
+  return rival.sourceNode === 'central';
+}
+
+/**
+ * Plans an update replay field by field (docs/REPLICATION_DESIGN.md §3.8).
+ * `rivals` are logged updates of the same order made on the target copy.
+ * A field is applied when the target still holds the entry's old value or the
+ * value of an older rival write; a later rival write to the field wins. An
+ * update never re-inserts a missing row: ids are never reused (#31), so the row
+ * was deleted.
+ */
+function planUpdate(entry, current, rivals = []) {
+  const assigned = assignedColumns(entry);
+  const columns = [];
+  const supersededColumns = [];
+  const unresolvedColumns = [];
+  const alreadyMatchingColumns = [];
+  if (!current) {
+    return { verdict: 'stale', columns, supersededColumns, unresolvedColumns: assigned, alreadyMatchingColumns };
+  }
+  const before = toRow(entry.before) || {};
+  const after = toRow(entry.after);
+  for (const c of assigned) {
+    if (current[c] === after[c]) {
+      alreadyMatchingColumns.push(c);
+      continue;
+    }
+    const competing = rivals.filter((r) => assignedColumns(r).includes(c));
+    if (competing.some((r) => isLater(r, entry))) {
+      supersededColumns.push(c);
+    } else if (current[c] === before[c] || competing.some((r) => toRow(r.after)[c] === current[c])) {
+      columns.push(c);
+    } else {
+      unresolvedColumns.push(c);
+    }
+  }
+  const lost = supersededColumns.length + unresolvedColumns.length;
+  const verdict = lost
+    ? (columns.length || alreadyMatchingColumns.length ? 'partial' : 'stale')
+    : (columns.length ? 'apply' : 'already_applied');
+  return { verdict, columns, supersededColumns, unresolvedColumns, alreadyMatchingColumns };
+}
+
 /**
  * Decides what replay must do with one record, given the target's current row.
- * Returns 'already_applied' | 'apply' | 'stale'.
+ * Returns 'already_applied' | 'apply' | 'partial' | 'stale'.
  */
-function classifyEntry(entry, current) {
+function classifyEntry(entry, current, rivals = []) {
   if (entry.op === 'delete') {
     return current ? 'apply' : 'already_applied';
   }
-  if (current && sameRow(current, entry.after)) {
-    return 'already_applied';
-  }
   if (entry.op === 'insert') {
-    return current ? 'stale' : 'apply';
+    if (!current) return 'apply';
+    return sameRow(current, entry.after) ? 'already_applied' : 'stale';
   }
-  // update: the target must still hold the before-image (or have lost the row,
-  // in which case the full after-image restores it).
-  if (!current || sameRow(current, entry.before)) {
-    return 'apply';
-  }
-  return 'stale';
+  return planUpdate(entry, current, rivals).verdict;
 }
 
 function otherCopy(sourceNode, orderId) {
   return sourceNode === 'central' ? getRecordPlacement(orderId).fragmentNode : 'central';
+}
+
+function isUnresolvedConflictRow(row) {
+  if (!row) return false;
+  if (row.op === 'insert') return true;
+  const note = typeof row.last_error === 'string' ? row.last_error : '';
+  const prefix = note.startsWith('PARTIAL_REPLAY:')
+    ? 'PARTIAL_REPLAY:'
+    : note.startsWith('STALE_REPLAY:')
+      ? 'STALE_REPLAY:'
+      : null;
+  if (!prefix) return true;
+  try {
+    const parsed = JSON.parse(note.slice(prefix.length));
+    return !Array.isArray(parsed.unresolved) || parsed.unresolved.length > 0;
+  } catch {
+    return true;
+  }
 }
 
 function createRecoveryManager({ config, poolManager, logger = console }) {
@@ -115,6 +186,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
   const intervalMs = Number.isSafeInteger(settings.intervalMs) ? settings.intervalMs : DEFAULT_INTERVAL_MS;
   const ensured = new Set();
   const running = new Map();
+  const unloggedTargets = new Set();
   let coordinator = null;
   let timer = null;
 
@@ -166,6 +238,79 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     if (entry.op !== 'delete' && !entry.after) {
       throw new TypeError('logMissedWrite: insert/update needs an after-image');
     }
+    if (otherCopy(entry.sourceNode, entry.id) !== entry.targetNode || otherCopy(entry.targetNode, entry.id) !== entry.sourceNode) {
+      throw new TypeError(`logMissedWrite: order ${entry.id} does not live on ${entry.sourceNode} and ${entry.targetNode}`);
+    }
+  }
+
+  function afterJson(entry) {
+    if (!entry.after) return null;
+    const row = toRow(entry.after);
+    if (entry.op === 'update' && Array.isArray(entry.assignedColumns)) {
+      row.assignedColumns = MUTABLE_COLUMNS.filter((c) => entry.assignedColumns.includes(c));
+    }
+    return JSON.stringify(row);
+  }
+
+  function outboxParams(entry, defaultReason = 'replication_failed') {
+    return [
+      entry.op,
+      entry.id,
+      entry.before ? JSON.stringify(toRow(entry.before)) : null,
+      afterJson(entry),
+      entry.sourceNode,
+      entry.targetNode,
+      String(entry.reason || defaultReason).slice(0, 64),
+    ];
+  }
+
+  /**
+   * Stages a pending recovery entry inside an active source-node InnoDB transaction
+   * so committed writes survive post-commit replication or logging failures.
+   */
+  async function stagePendingInTx(conn, entry) {
+    validateEntry(entry);
+    const [result] = await conn.execute(
+      `INSERT INTO ${TABLE} (op, order_id, before_json, after_json, source_node, target_node, reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      outboxParams(entry, 'in_flight')
+    );
+    return Object.freeze({
+      logged: true,
+      logNode: entry.sourceNode,
+      seq: Number(result.insertId),
+      targetNode: entry.targetNode,
+    });
+  }
+
+  async function settleStagedPending(staged) {
+    if (!staged || !staged.logNode || !Number.isSafeInteger(staged.seq)) return false;
+    try {
+      const [result] = await poolManager.execute(
+        staged.logNode,
+        `DELETE FROM ${TABLE} WHERE seq = ? AND status = 'pending' AND reason = 'in_flight'`,
+        [staged.seq]
+      );
+      return Number(result.affectedRows) > 0;
+    } catch (err) {
+      logger.error(`[recovery] could not settle staged entry ${staged.logNode}#${staged.seq}: ${err.message}`);
+      return false;
+    }
+  }
+
+  async function updateStagedReason(staged, reason) {
+    if (!staged || !staged.logNode || !Number.isSafeInteger(staged.seq)) return false;
+    try {
+      await poolManager.execute(
+        staged.logNode,
+        `UPDATE ${TABLE} SET reason = ? WHERE seq = ? AND status = 'pending'`,
+        [String(reason || 'replication_failed').slice(0, 64), staged.seq]
+      );
+      return true;
+    } catch (err) {
+      logger.error(`[recovery] could not update staged entry ${staged.logNode}#${staged.seq}: ${err.message}`);
+      return false;
+    }
   }
 
   /**
@@ -178,15 +323,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     const candidates = [...new Set([entry.sourceNode, 'central'])].filter(
       (n) => n !== entry.targetNode
     );
-    const params = [
-      entry.op,
-      entry.id,
-      entry.before ? JSON.stringify(toRow(entry.before)) : null,
-      entry.after ? JSON.stringify(toRow(entry.after)) : null,
-      entry.sourceNode,
-      entry.targetNode,
-      String(entry.reason || 'replication_failed').slice(0, 64),
-    ];
+    const params = outboxParams(entry);
     let lastErr = null;
     for (const logNode of candidates) {
       try {
@@ -229,9 +366,49 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         reason: reason || (failover ? 'fragment_unreachable_failover' : 'replication_failed'),
       });
     } catch (err) {
+      unloggedTargets.add(targetNode);
       logger.error(`[recovery] could not log missed ${mutation.op} for order ${mutation.id}`);
       return Object.freeze({ logged: false, targetNode, code: err.code || 'RECOVERY_LOG_FAILED' });
     }
+  }
+
+  /**
+   * Mutable columns currently owned by pending missed writes targeting `targetNode`.
+   * Used to distinguish explainable pending catch-up drift from unexplained divergence.
+   */
+  async function pendingColumnsFor(targetNode, orderId, opts = {}) {
+    if (!VALID_NODE_IDS.includes(targetNode)) {
+      throw new TypeError('pendingColumnsFor: invalid target node');
+    }
+    validateOrderId(orderId);
+    const exclude = opts && opts.exclude;
+    const outboxes = [...new Set([otherCopy(targetNode, orderId), 'central'])].filter(
+      (n) => n !== targetNode
+    );
+    const columns = new Set();
+    for (const logNode of outboxes) {
+      await ensureTable(logNode);
+      const excludeSelf =
+        exclude && exclude.logNode === logNode && Number.isSafeInteger(exclude.seq);
+      const [rows] = await poolManager.execute(
+        logNode,
+        excludeSelf
+          ? `SELECT op, before_json, after_json FROM ${TABLE}
+              WHERE order_id = ? AND target_node = ? AND status = 'pending' AND seq <> ?`
+          : `SELECT op, before_json, after_json FROM ${TABLE}
+              WHERE order_id = ? AND target_node = ? AND status = 'pending'`,
+        excludeSelf ? [orderId, targetNode, exclude.seq] : [orderId, targetNode]
+      );
+      for (const r of rows) {
+        if (r.op === 'insert') {
+          for (const c of MUTABLE_COLUMNS) columns.add(c);
+        } else if (r.op === 'update') {
+          const cols = assignedColumns({ before: parseJson(r.before_json), after: parseJson(r.after_json) });
+          for (const c of cols) columns.add(c);
+        }
+      }
+    }
+    return columns;
   }
 
   /**
@@ -240,26 +417,85 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
    * source) and Node 1 (the fallback outbox). Throws if one of them cannot be
    * read, so the caller can choose the safe answer.
    */
-  async function hasPendingFor(targetNode, orderId) {
+  async function hasPendingFor(targetNode, orderId, opts = {}) {
     if (!VALID_NODE_IDS.includes(targetNode)) {
       throw new TypeError('hasPendingFor: invalid target node');
     }
     validateOrderId(orderId);
+    const exclude = opts && opts.exclude;
     const outboxes = [...new Set([otherCopy(targetNode, orderId), 'central'])].filter(
       (n) => n !== targetNode
     );
     for (const logNode of outboxes) {
       await ensureTable(logNode);
+      const excludeSelf =
+        exclude && exclude.logNode === logNode && Number.isSafeInteger(exclude.seq);
       const [rows] = await poolManager.execute(
         logNode,
-        `SELECT seq FROM ${TABLE}
-          WHERE order_id = ? AND target_node = ? AND status = 'pending'
-          LIMIT 1`,
-        [orderId, targetNode]
+        excludeSelf
+          ? `SELECT seq FROM ${TABLE}
+              WHERE order_id = ? AND target_node = ? AND status = 'pending' AND seq <> ?
+              LIMIT 1`
+          : `SELECT seq FROM ${TABLE}
+              WHERE order_id = ? AND target_node = ? AND status = 'pending'
+              LIMIT 1`,
+        excludeSelf ? [orderId, targetNode, exclude.seq] : [orderId, targetNode]
       );
       if (rows.length > 0) return true;
     }
     return false;
+  }
+
+  /**
+   * Which of `targets` still have pending missed writes (catchingUp) and which could
+   * not be confirmed current because an outbox was skipped, unreadable, or holds
+   * unresolved recovery conflicts or failed recovery logging (unverified).
+   */
+  async function catchUpStatus(targets, { skip = [] } = {}) {
+    const verdicts = await Promise.all(
+      targets.map(async (targetNode) => {
+        let unknown = unloggedTargets.has(targetNode);
+        const found = await Promise.all(
+          VALID_NODE_IDS.map(async (logNode) => {
+            const canHoldPending = logNode !== targetNode;
+            if (skip.includes(logNode)) {
+              if (canHoldPending) unknown = true;
+              return false;
+            }
+            try {
+              await ensureTable(logNode);
+              if (canHoldPending) {
+                const [pendingRows] = await poolManager.execute(
+                  logNode,
+                  `SELECT seq FROM ${TABLE} WHERE target_node = ? AND status = 'pending' LIMIT 1`,
+                  [targetNode]
+                );
+                if (pendingRows.length > 0) return true;
+              }
+              const [conflictRows] = await poolManager.execute(
+                logNode,
+                `SELECT op, last_error FROM ${TABLE}
+                  WHERE status = 'skipped_stale' AND (target_node = ? OR source_node = ?)`,
+                [targetNode, targetNode]
+              );
+              if (conflictRows.some(isUnresolvedConflictRow)) {
+                unknown = true;
+              }
+              return false;
+            } catch {
+              unknown = true;
+              return false;
+            }
+          })
+        );
+        if (found.some(Boolean)) return 'catchingUp';
+        return unknown ? 'unverified' : 'current';
+      })
+    );
+    return {
+      catchingUp: targets.filter((_, i) => verdicts[i] === 'catchingUp'),
+      unverified: targets.filter((_, i) => verdicts[i] === 'unverified'),
+    };
   }
 
   async function readPending(targetNode, limit) {
@@ -271,7 +507,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         await ensureTable(logNode);
         const [rows] = await poolManager.query(
           logNode,
-          `SELECT seq, op, order_id, before_json, after_json, source_node, target_node, created_at
+          `SELECT seq, op, order_id, before_json, after_json, source_node, target_node, reason, created_at
              FROM ${TABLE}
             WHERE target_node = ? AND status = 'pending'
             ORDER BY seq
@@ -287,6 +523,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
             before: parseJson(r.before_json),
             after: parseJson(r.after_json),
             sourceNode: r.source_node,
+            reason: r.reason || null,
             createdAt: new Date(r.created_at).getTime(),
           });
         }
@@ -298,29 +535,112 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     return { entries, unreachable };
   }
 
-  async function markEntry(entry, status, errMessage = null) {
+  // Settle successful replay inside the same shared per-order lock.
+  async function markEntry(entry, status, errMessage = null, execute = poolManager.execute.bind(poolManager, entry.logNode)) {
     if (status === 'failed') {
-      await poolManager.execute(
-        entry.logNode,
-        `UPDATE ${TABLE} SET attempts = attempts + 1, last_error = ? WHERE seq = ?`,
+      await execute(
+        `UPDATE ${TABLE} SET attempts = attempts + 1, last_error = ? WHERE seq = ? AND status = 'pending'`,
         [String(errMessage || 'unknown').slice(0, 255), entry.seq]
       );
       return;
     }
-    await poolManager.execute(
-      entry.logNode,
-      `UPDATE ${TABLE} SET status = ?, attempts = attempts + 1, applied_at = CURRENT_TIMESTAMP(3), last_error = NULL
+    const [result] = await execute(
+      `UPDATE ${TABLE} SET status = ?, attempts = attempts + 1, applied_at = CURRENT_TIMESTAMP(3), last_error = ?
         WHERE seq = ? AND status = 'pending'`,
-      [status, entry.seq]
+      [status, errMessage, entry.seq]
     );
+    if (result.affectedRows !== 1) {
+      throw serviceUnavailable('Recovery entry settlement was not confirmed', { module: 'recovery', nodeKey: entry.logNode }, 'RECOVERY_SETTLEMENT_UNCONFIRMED');
+    }
   }
 
-  async function applyOne(conn, entry) {
+  /** Updates of the same order logged in the opposite direction, in any status. */
+  async function readRivals(entry) {
+    const outboxes = [...new Set([otherCopy(entry.sourceNode, entry.id), 'central'])].filter(
+      (n) => n !== entry.sourceNode
+    );
+    const rivals = [];
+    for (const logNode of outboxes) {
+      await ensureTable(logNode);
+      const [rows] = await poolManager.execute(
+        logNode,
+        `SELECT seq, source_node, before_json, after_json, created_at FROM ${TABLE}
+          WHERE order_id = ? AND target_node = ? AND op = 'update'`,
+        [entry.id, entry.sourceNode]
+      );
+      for (const r of rows) {
+        rivals.push({
+          op: 'update',
+          sourceNode: r.source_node,
+          before: parseJson(r.before_json),
+          after: parseJson(r.after_json),
+          createdAt: new Date(r.created_at).getTime(),
+        });
+      }
+    }
+    return rivals;
+  }
+
+  async function applyOne(conn, entry, rivals, sourceRow = null, pendingForTarget = null) {
     const [rows] = await conn.execute(
       'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ? FOR UPDATE',
       [entry.id]
     );
     const current = toRow(rows[0]);
+    if (entry.op === 'update') {
+      const plan = planUpdate(entry, current, rivals);
+      const a = toRow(entry.after);
+      if (plan.columns.length > 0) {
+        await conn.execute(
+          `UPDATE Orders SET ${plan.columns.map((c) => `\`${c}\` = ?`).join(', ')} WHERE id = ?`,
+          [...plan.columns.map((c) => a[c]), entry.id]
+        );
+      }
+      const extraUnresolved = [];
+      const extraSuperseded = [];
+      if (current) {
+        const afterUpdate = { ...current };
+        for (const c of plan.columns) afterUpdate[c] = a[c];
+        // Compare non-assigned columns against the live source copy (read under global locks)
+        // so normal writes that replicated afterward are not mistaken for divergence, while ignoring
+        // columns still owned by later pending entries targeting this node.
+        const reference = sourceRow || a;
+        const assigned = new Set(assignedColumns(entry));
+        for (const c of MUTABLE_COLUMNS) {
+          if (assigned.has(c) || afterUpdate[c] === reference[c]) continue;
+          if (pendingForTarget && pendingForTarget.has(c)) continue;
+          const competing = rivals.filter((r) => assignedColumns(r).includes(c));
+          if (competing.some((r) => toRow(r.after)[c] === afterUpdate[c])) {
+            extraSuperseded.push(c);
+          } else {
+            extraUnresolved.push(c);
+          }
+        }
+      }
+      const unresolvedColumns = [...plan.unresolvedColumns, ...extraUnresolved];
+      const supersededColumns = [...plan.supersededColumns, ...extraSuperseded];
+      let outcome;
+      if (unresolvedColumns.length > 0) {
+        outcome =
+          plan.columns.length > 0 || plan.alreadyMatchingColumns.length > 0
+            ? 'partially_applied'
+            : 'stale';
+      } else {
+        outcome =
+          plan.verdict === 'apply'
+            ? 'applied'
+            : plan.verdict === 'partial'
+              ? 'partially_applied'
+              : plan.verdict;
+      }
+      return {
+        outcome,
+        appliedColumns: plan.columns,
+        supersededColumns,
+        unresolvedColumns,
+        alreadyMatchingColumns: plan.alreadyMatchingColumns,
+      };
+    }
     const verdict = classifyEntry(entry, current);
     if (verdict !== 'apply') {
       return verdict;
@@ -342,22 +662,70 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
 
   async function replayEntry(targetNode, entry) {
     const isolation = 'READ COMMITTED';
-    const work = (conn) => applyOne(conn, entry);
-    // Replay takes the same lock set as a live write of the order (Node 1, then the
-    // order's fragment), so it serializes with normal and degraded-mode writers.
-    // It still requires Node 1: replay never runs in degraded mode.
+    // A fetched batch contains candidates; another app may settle one first.
     return coordinator.withGlobalLocks(
       [`rr:order:${entry.id}`],
-      async ({ lockSession, fragmentSession }) => {
-        // Reuse the target's lock session, like a live write, so replay holds one
-        // connection per node and applies on the connection that holds the lock.
-        const session = targetNode === 'central' ? lockSession : fragmentSession;
-        if (session) {
-          return withTransactionOnConnection(session.connection, targetNode, isolation, work, {
-            onConnectionUnusable: session.markUnusable,
-          });
+      async ({ lockSession, fragmentSession, coordination }) => {
+        if (coordination && (!lockSession || !fragmentSession)) {
+          throw serviceUnavailable('Both order copies must be locked for replay', { module: 'recovery' }, 'RECOVERY_LOCKS_UNAVAILABLE');
         }
-        return withTransactionOnManager(poolManager, targetNode, isolation, work);
+        const logSession = entry.logNode === 'central' ? lockSession : fragmentSession;
+        const executeLog = logSession
+          ? logSession.connection.execute.bind(logSession.connection)
+          : poolManager.execute.bind(poolManager, entry.logNode);
+        const [logRows] = await executeLog(
+          `SELECT status FROM ${TABLE} WHERE seq = ? AND order_id = ? AND target_node = ?`,
+          [entry.seq, entry.id, targetNode]
+        );
+        if (logRows.length === 0 && entry.reason === 'in_flight') {
+          return { outcome: 'already_handled', settledStatus: 'applied' };
+        }
+        if (logRows.length !== 1 || !['pending', 'applied', 'skipped_stale'].includes(logRows[0].status)) {
+          throw serviceUnavailable('Recovery entry identity or status could not be verified', { module: 'recovery', nodeKey: entry.logNode }, 'RECOVERY_ENTRY_UNVERIFIED');
+        }
+        if (logRows[0].status !== 'pending') {
+          return { outcome: 'already_handled', settledStatus: logRows[0].status };
+        }
+        let rivals = [];
+        let sourceRow = null;
+        let pendingForTarget = null;
+        if (entry.op === 'update') {
+          rivals = await readRivals(entry);
+          pendingForTarget = await pendingColumnsFor(targetNode, entry.id, { exclude: entry });
+          const sourceSession = entry.sourceNode === 'central' ? lockSession : fragmentSession;
+          const executeSource = sourceSession
+            ? sourceSession.connection.execute.bind(sourceSession.connection)
+            : poolManager.execute.bind(poolManager, entry.sourceNode);
+          const [srcRows] = await executeSource(
+            'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ?',
+            [entry.id]
+          );
+          sourceRow = toRow(srcRows[0]);
+        }
+        const work = (conn) => applyOne(conn, entry, rivals, sourceRow, pendingForTarget);
+        const session = targetNode === 'central' ? lockSession : fragmentSession;
+        const result = session
+          ? await withTransactionOnConnection(session.connection, targetNode, isolation, work, {
+              onConnectionUnusable: session.markUnusable,
+            })
+          : await withTransactionOnManager(poolManager, targetNode, isolation, work);
+        const details = typeof result === 'string' ? { outcome: result } : result;
+        // Keep the three-state schema; partial changes are NOT full applies.
+        const partial = details.outcome === 'partially_applied';
+        const stale = details.outcome === 'stale';
+        const status = partial || stale ? 'skipped_stale' : 'applied';
+        const note = partial || stale
+          ? (partial ? 'PARTIAL_REPLAY:' : 'STALE_REPLAY:') + JSON.stringify({
+              applied: details.appliedColumns || [],
+              superseded: details.supersededColumns || [],
+              unresolved: details.unresolvedColumns || [],
+              matching: details.alreadyMatchingColumns || [],
+            })
+          : null;
+        // Target commit and outbox settlement are separate operations; hold
+        // both locks across them and never advance the batch on an error.
+        await markEntry(entry, status, note, executeLog);
+        return details;
       },
       { requireCentral: true }
     );
@@ -369,6 +737,8 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
       status: 'completed',
       applied: 0,
       alreadyApplied: 0,
+      alreadyHandled: 0,
+      partiallyApplied: 0,
       skippedStale: 0,
       failed: 0,
       remaining: 0,
@@ -398,12 +768,12 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         await markEntry(entry, 'failed', err.code || err.message).catch(() => {});
         return summary;
       }
-      const status = outcome === 'stale' ? 'skipped_stale' : 'applied';
-      await markEntry(entry, status);
-      if (outcome === 'applied') summary.applied += 1;
-      else if (outcome === 'already_applied') summary.alreadyApplied += 1;
+      if (outcome.outcome === 'applied') summary.applied += 1;
+      else if (outcome.outcome === 'already_applied') summary.alreadyApplied += 1;
+      else if (outcome.outcome === 'already_handled') summary.alreadyHandled += 1;
+      else if (outcome.outcome === 'partially_applied') summary.partiallyApplied += 1;
       else summary.skippedStale += 1;
-      summary.details.push({ logNode: entry.logNode, seq: entry.seq, op: entry.op, id: entry.id, outcome });
+      summary.details.push({ logNode: entry.logNode, seq: entry.seq, op: entry.op, id: entry.id, ...outcome });
     }
     if (unreachable.length > 0) {
       summary.status = 'partial_logs_unreachable';
@@ -443,7 +813,13 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         await ensureTable(logNode);
         const [rows] = await poolManager.query(
           logNode,
-          `SELECT target_node, status, COUNT(*) AS n FROM ${TABLE} GROUP BY target_node, status`,
+          `SELECT target_node,
+             CASE WHEN status = 'skipped_stale' AND last_error LIKE 'PARTIAL_REPLAY:%'
+                  THEN 'partially_applied' ELSE status END AS status, COUNT(*) AS n
+             FROM ${TABLE}
+             GROUP BY target_node,
+               CASE WHEN status = 'skipped_stale' AND last_error LIKE 'PARTIAL_REPLAY:%'
+                    THEN 'partially_applied' ELSE status END`,
           []
         );
         logs.push({
@@ -465,9 +841,9 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
       replayPendingOperations()
         .then(({ results }) => {
           for (const r of results) {
-            if (r.applied || r.skippedStale || r.failed) {
+            if (r.applied || r.partiallyApplied || r.skippedStale || r.failed) {
               logger.log(
-                `[recovery] ${r.targetNode}: applied=${r.applied} stale=${r.skippedStale} failed=${r.failed} status=${r.status}`
+                `[recovery] ${r.targetNode}: applied=${r.applied} partial=${r.partiallyApplied} stale=${r.skippedStale} failed=${r.failed} status=${r.status}`
               );
             }
           }
@@ -487,9 +863,15 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
   return Object.freeze({
     status: 'active',
     attachCoordinator,
+    ensureTable,
+    stagePendingInTx,
+    settleStagedPending,
+    updateStagedReason,
     logMissedWrite,
     recordIfMissed,
     hasPendingFor,
+    pendingColumnsFor,
+    catchUpStatus,
     replayPendingOperations,
     getStatus,
     start,

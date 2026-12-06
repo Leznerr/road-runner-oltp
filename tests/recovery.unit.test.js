@@ -15,6 +15,7 @@ const row = (id, rider = 1) => ({
  */
 function createFakeCluster() {
   const nodes = {};
+  let clock = 0;
   for (const n of ['central', 'odd', 'even']) {
     nodes[n] = { up: true, orders: new Map(), log: [], seq: 0 };
   }
@@ -35,35 +36,108 @@ function createFakeCluster() {
       const [op, order_id, before_json, after_json, source_node, target_node, reason] = params;
       n.seq += 1;
       n.log.push({ seq: n.seq, op, order_id, before_json, after_json, source_node, target_node, reason,
-        status: 'pending', attempts: 0, created_at: new Date(Date.now() + n.seq) });
+        status: 'pending', attempts: 0, created_at: new Date(1_700_000_000_000 + (clock += 1)) });
       return [{ insertId: n.seq }];
     }
     if (s.startsWith('SELECT seq FROM RecoveryLog WHERE order_id')) {
+      const [orderId, target, excludeSeq] = params;
+      return [
+        n.log
+          .filter(
+            (e) =>
+              e.order_id === orderId &&
+              e.target_node === target &&
+              e.status === 'pending' &&
+              (excludeSeq === undefined || e.seq !== excludeSeq)
+          )
+          .slice(0, 1),
+      ];
+    }
+    if (s.startsWith('DELETE FROM RecoveryLog WHERE seq = ?')) {
+      const [seq] = params;
+      const idx = n.log.findIndex((e) => e.seq === seq && e.status === 'pending' && e.reason === 'in_flight');
+      if (idx >= 0) {
+        n.log.splice(idx, 1);
+        return [{ affectedRows: 1 }];
+      }
+      return [{ affectedRows: 0 }];
+    }
+    if (s.startsWith('UPDATE RecoveryLog SET reason = ?')) {
+      const [reason, seq] = params;
+      const e = n.log.find((x) => x.seq === seq && x.status === 'pending');
+      if (e) e.reason = reason;
+      return [{ affectedRows: e ? 1 : 0 }];
+    }
+    if (s.startsWith('SELECT seq FROM RecoveryLog WHERE target_node')) {
+      const [target] = params;
+      return [n.log.filter((e) => e.target_node === target && e.status === 'pending').slice(0, 1)];
+    }
+    if (s.startsWith('SELECT op, last_error FROM RecoveryLog')) {
+      const [target] = params;
+      return [
+        n.log
+          .filter((e) => e.status === 'skipped_stale' && (e.target_node === target || e.source_node === target))
+          .map((e) => ({ op: e.op, last_error: e.last_error ?? null })),
+      ];
+    }
+    if (s.startsWith('SELECT status FROM RecoveryLog WHERE seq')) {
+      const [seq, id, target] = params;
+      return [n.log.filter((e) => e.seq === seq && e.order_id === id && e.target_node === target).map((e) => ({ status: e.status }))];
+    }
+    if (s.startsWith('SELECT seq, source_node, before_json')) {
       const [orderId, target] = params;
-      return [n.log.filter((e) => e.order_id === orderId && e.target_node === target && e.status === 'pending').slice(0, 1)];
+      return [n.log.filter((e) => e.order_id === orderId && e.target_node === target && e.op === 'update')];
+    }
+    if (s.startsWith('SELECT op, before_json, after_json FROM RecoveryLog WHERE order_id')) {
+      const [orderId, target, excludeSeq] = params;
+      return [
+        n.log
+          .filter(
+            (e) =>
+              e.order_id === orderId &&
+              e.target_node === target &&
+              e.status === 'pending' &&
+              (excludeSeq === undefined || e.seq !== excludeSeq)
+          )
+          .map((e) => ({ op: e.op, before_json: e.before_json, after_json: e.after_json })),
+      ];
     }
     if (s.startsWith('SELECT seq, op')) {
       const [target, limit] = params;
       return [n.log.filter((e) => e.target_node === target && e.status === 'pending').slice(0, limit)];
     }
     if (s.startsWith('UPDATE RecoveryLog SET status')) {
-      const [status, seq] = params;
+      const [status, note, seq] = params;
       const e = n.log.find((x) => x.seq === seq && x.status === 'pending');
-      if (e) { e.status = status; e.attempts += 1; }
-      return [{}];
+      if (e) { e.status = status; e.attempts += 1; e.last_error = note; }
+      return [{ affectedRows: e ? 1 : 0 }];
     }
     if (s.startsWith('UPDATE RecoveryLog SET attempts')) {
       const [msg, seq] = params;
-      const e = n.log.find((x) => x.seq === seq);
-      e.attempts += 1; e.last_error = msg;
-      return [{}];
+      const e = n.log.find((x) => x.seq === seq && x.status === 'pending');
+      if (e) { e.attempts += 1; e.last_error = msg; }
+      return [{ affectedRows: e ? 1 : 0 }];
     }
-    if (s.startsWith('SELECT target_node, status, COUNT')) return [[]];
+    if (s.startsWith('SELECT target_node, CASE WHEN status')) {
+      const counts = new Map();
+      for (const e of n.log) {
+        const status = e.status === 'skipped_stale' && e.last_error?.startsWith('PARTIAL_REPLAY:') ? 'partially_applied' : e.status;
+        const key = e.target_node + ':' + status;
+        counts.set(key, { target_node: e.target_node, status, n: (counts.get(key)?.n || 0) + 1 });
+      }
+      return [[...counts.values()]];
+    }
     if (s.startsWith('SELECT id, orderNumber')) {
       const r = n.orders.get(params[0]);
       return [r ? [r] : []];
     }
     if (s.startsWith('DELETE FROM Orders')) { n.orders.delete(params[0]); return [{}]; }
+    if (s.startsWith('UPDATE Orders SET')) {
+      const columns = [...s.matchAll(/`(\w+)` = \?/g)].map((m) => m[1]);
+      const r = n.orders.get(params[columns.length]);
+      columns.forEach((col, i) => { r[col] = params[i]; });
+      return [{ affectedRows: 1 }];
+    }
     if (s.startsWith('INSERT INTO Orders')) {
       const [id, orderNumber, userId, deliveryDate, deliveryRiderId] = params;
       n.orders.set(id, { id, orderNumber, userId, deliveryDate, deliveryRiderId });
@@ -110,7 +184,7 @@ test('classifyEntry: idempotent and stale-safe decisions', () => {
   assert.equal(classifyEntry({ op: 'update', before: v0, after: v1 }, v0), 'apply');
   assert.equal(classifyEntry({ op: 'update', before: v0, after: v1 }, v1), 'already_applied');
   assert.equal(classifyEntry({ op: 'update', before: v0, after: v1 }, v2), 'stale');
-  assert.equal(classifyEntry({ op: 'update', before: v0, after: v1 }, null), 'apply');
+  assert.equal(classifyEntry({ op: 'update', before: v0, after: v1 }, null), 'stale');
   assert.equal(classifyEntry({ op: 'delete', before: v0 }, v0), 'apply');
   assert.equal(classifyEntry({ op: 'delete', before: v0 }, null), 'already_applied');
 });
@@ -260,6 +334,65 @@ test('hasPendingFor: reads the order\'s other copy and Node 1, and throws when o
   await assert.rejects(m.hasPendingFor('nowhere', 8), TypeError);
 });
 
+test('catchUpStatus: a copy is catching up while any reachable outbox holds a pending entry for it', async () => {
+  const cluster = createFakeCluster();
+  const m = makeManager(cluster);
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: [] });
+
+  await m.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'odd', targetNode: 'central' });
+  assert.deepEqual(await m.catchUpStatus(['central', 'even']), { catchingUp: ['central'], unverified: [] });
+
+  cluster.nodes.central.orders.set(7, row(7, 1));
+  await m.replayPendingOperations({ targetNode: 'central' });
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: [] });
+});
+
+test('catchUpStatus: an unreadable or skipped outbox leaves the copy unverified, never current', async () => {
+  const cluster = createFakeCluster();
+  const m = makeManager(cluster);
+  cluster.nodes.odd.up = false;
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: ['central'] });
+
+  cluster.nodes.odd.up = true;
+  // Callers pass nodes they already found unreachable so no second timeout is paid.
+  assert.deepEqual(await m.catchUpStatus(['odd', 'even'], { skip: ['central'] }), { catchingUp: [], unverified: ['odd', 'even'] });
+
+  await m.logMissedWrite({ op: 'update', id: 8, before: row(8, 1), after: row(8, 2), sourceNode: 'central', targetNode: 'even' });
+  cluster.nodes.odd.up = false;
+  assert.deepEqual(await m.catchUpStatus(['even']), { catchingUp: ['even'], unverified: [] }, 'a found entry wins over an unreadable outbox');
+});
+
+test('catchUpStatus: unresolved recovery conflicts prevent current even when zero pending logs remain', async () => {
+  // Resolved later-change-wins partial conflict becomes current once all pending entries finish.
+  const resolvedCluster = createFakeCluster();
+  const resolvedMgr = makeManager(resolvedCluster);
+  resolvedCluster.nodes.central.orders.set(7, order7({ userId: 20, deliveryRiderId: 2 }));
+  resolvedCluster.nodes.odd.orders.set(7, order7({ deliveryRiderId: 9 }));
+  await resolvedMgr.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20, deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await resolvedMgr.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 9 }), sourceNode: 'odd', targetNode: 'central' });
+  await resolvedMgr.replayPendingOperations({ targetNode: 'odd' });
+  assert.deepEqual(await resolvedMgr.catchUpStatus(['central']), { catchingUp: ['central'], unverified: [] });
+  await resolvedMgr.replayPendingOperations({ targetNode: 'central' });
+  assert.deepEqual(await resolvedMgr.catchUpStatus(['central', 'odd']), { catchingUp: [], unverified: [] });
+
+  // Unexplained divergence on target leaves unresolvedColumns -> must stay unverified with 0 pending.
+  const unresolvedCluster = createFakeCluster();
+  const unresolvedMgr = makeManager(unresolvedCluster);
+  unresolvedCluster.nodes.odd.orders.set(7, row(7, 99));
+  await unresolvedMgr.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'central', targetNode: 'odd' });
+  const r1 = (await unresolvedMgr.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(r1.skippedStale, 1);
+  assert.deepEqual(await unresolvedMgr.catchUpStatus(['central', 'odd']), { catchingUp: [], unverified: ['central', 'odd'] });
+
+  // Conflicting skipped_stale insert -> must stay unverified with 0 pending.
+  const insertConflictCluster = createFakeCluster();
+  const insertConflictMgr = makeManager(insertConflictCluster);
+  insertConflictCluster.nodes.odd.orders.set(7, row(7, 88));
+  await insertConflictMgr.logMissedWrite({ op: 'insert', id: 7, before: null, after: row(7, 2), sourceNode: 'central', targetNode: 'odd' });
+  await insertConflictMgr.replayPendingOperations({ targetNode: 'odd' });
+  assert.deepEqual(await insertConflictMgr.catchUpStatus(['central', 'odd']), { catchingUp: [], unverified: ['central', 'odd'] });
+});
+
 test('recordIfMissed: an explicit reason forces logging and is stored as given', async () => {
   const cluster = createFakeCluster();
   const m = makeManager(cluster);
@@ -367,4 +500,379 @@ test('outbox permission or connectivity errors never trigger DDL or report an em
     await assert.rejects(m.hasPendingFor('central', 7), { code });
     assert.equal(ddlAttempts, 0);
   }
+});
+
+// Issue #15: stale copies, competing changes, delete/update conflicts and placement.
+
+const order7 = (over = {}) => ({
+  id: 7, orderNumber: 'ORD-7', userId: 10, deliveryDate: '2026-01-01', deliveryRiderId: 1, ...over,
+});
+
+async function replayBoth(m) {
+  const odd = await m.replayPendingOperations({ targetNode: 'odd' });
+  const central = await m.replayPendingOperations({ targetNode: 'central' });
+  return [...odd.results, ...central.results];
+}
+
+test('#15 stale copy: userId changed while odd was down, deliveryRiderId changed on odd after it returned; both changes survive', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ userId: 20 }));
+  c.nodes.odd.orders.set(7, order7({ deliveryRiderId: 5 }));
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 5 }), sourceNode: 'odd', targetNode: 'central' });
+
+  const results = await replayBoth(m);
+
+  const expected = order7({ userId: 20, deliveryRiderId: 5 });
+  assert.deepEqual(c.nodes.central.orders.get(7), expected);
+  assert.deepEqual(c.nodes.odd.orders.get(7), expected);
+  assert.equal(results.reduce((n, r) => n + r.skippedStale, 0), 0);
+});
+
+test('#15 competing same-field changes on both copies converge to one value', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ deliveryRiderId: 2 }));
+  c.nodes.odd.orders.set(7, order7({ deliveryRiderId: 9 }));
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 9 }), sourceNode: 'odd', targetNode: 'central' });
+
+  await replayBoth(m);
+
+  assert.deepEqual(c.nodes.central.orders.get(7), c.nodes.odd.orders.get(7));
+});
+
+test('#15 a later assignment equal to the stale value is not overwritten by the older change', async () => {
+  // Central set userId 10 -> 20 while odd was down; later, with central down, a user set userId = 10 on odd.
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ userId: 20 }));
+  c.nodes.odd.orders.set(7, order7());
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7(), assignedColumns: ['userId'], sourceNode: 'odd', targetNode: 'central' });
+
+  await replayBoth(m);
+
+  assert.deepEqual(c.nodes.central.orders.get(7), order7());
+  assert.deepEqual(c.nodes.odd.orders.get(7), order7());
+});
+
+test('#15 a delayed update never brings back a row deleted on the other copy', async () => {
+  // Odd missed central's rider change, then the order was deleted on odd while central was down.
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ deliveryRiderId: 2 }));
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'delete', id: 7, before: order7(), after: null, sourceNode: 'odd', targetNode: 'central' });
+
+  await replayBoth(m);
+
+  assert.equal(c.nodes.central.orders.has(7), false);
+  assert.equal(c.nodes.odd.orders.has(7), false);
+});
+
+test('#15 a missed write aimed at the wrong fragment is rejected, not logged', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  await assert.rejects(
+    m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20 }), sourceNode: 'central', targetNode: 'even' })
+  );
+  assert.equal(c.nodes.central.log.length, 0);
+});
+
+test('#15 replaying the same backlog twice changes nothing the second time', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ userId: 20 }));
+  c.nodes.odd.orders.set(7, order7());
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20 }), sourceNode: 'central', targetNode: 'odd' });
+
+  await replayBoth(m);
+  const again = await replayBoth(m);
+
+  assert.deepEqual(c.nodes.odd.orders.get(7), order7({ userId: 20 }));
+  assert.equal(again.reduce((n, r) => n + r.applied, 0), 0);
+});
+
+test('#15 tied timestamps resolve the same way on both copies (central wins)', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ deliveryRiderId: 2 }));
+  c.nodes.odd.orders.set(7, order7({ deliveryRiderId: 9 }));
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 9 }), sourceNode: 'odd', targetNode: 'central' });
+  c.nodes.odd.log[0].created_at = c.nodes.central.log[0].created_at;
+
+  await replayBoth(m);
+
+  assert.deepEqual(c.nodes.central.orders.get(7), order7({ deliveryRiderId: 2 }));
+  assert.deepEqual(c.nodes.odd.orders.get(7), order7({ deliveryRiderId: 2 }));
+});
+
+test('#15 the later of two same-field changes wins on both copies', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ deliveryRiderId: 2 }));
+  c.nodes.odd.orders.set(7, order7({ deliveryRiderId: 9 }));
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 9 }), sourceNode: 'odd', targetNode: 'central' });
+
+  const results = await replayBoth(m);
+
+  assert.deepEqual(c.nodes.central.orders.get(7), order7({ deliveryRiderId: 9 }));
+  assert.deepEqual(c.nodes.odd.orders.get(7), order7({ deliveryRiderId: 9 }));
+  assert.equal(results.reduce((n, r) => n + r.skippedStale, 0), 1, 'the losing change is reported, not counted as applied');
+});
+
+test('#15 logged updates keep the fields the user assigned', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  await m.recordIfMissed({
+    mutation: { op: 'update', id: 7, before: order7(), after: order7(), assignedColumns: ['userId'], sourceNode: 'odd' },
+    failover: false,
+    replication: { status: 'failed' },
+  });
+  assert.deepEqual(JSON.parse(c.nodes.odd.log[0].after_json).assignedColumns, ['userId']);
+});
+
+test('#38 concurrent stale batch cannot reapply settled entries after another app catches up', async () => {
+  const c = createFakeCluster();
+  const a = makeManager(c);
+  c.nodes.central.orders.set(7, row(7, 1));
+  c.nodes.odd.orders.set(7, row(7, 1));
+  await a.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'central', targetNode: 'odd' });
+  await a.logMissedWrite({ op: 'update', id: 7, before: row(7, 2), after: row(7, 1), sourceNode: 'central', targetNode: 'odd' });
+  let notify, resume;
+  const ready = new Promise((resolve) => { notify = resolve; });
+  const gate = new Promise((resolve) => { resume = resolve; });
+  let calls = 0;
+  const b = makeManager(c);
+  b.attachCoordinator({
+    async withGlobalLocks(names, fn) {
+      calls++;
+      if (calls === 1) { notify(); await gate; }
+      else throw Object.assign(new Error('interrupted'), { code: 'ECONNRESET' });
+      return c.coordinator.withGlobalLocks(names, fn);
+    },
+  });
+  const delayed = b.replayPendingOperations({ targetNode: 'odd' });
+  await ready;
+  let first;
+  try { first = await a.replayPendingOperations({ targetNode: 'odd' }); }
+  finally { resume(); }
+  const second = await delayed;
+  assert.equal(first.results[0].applied, 2);
+  assert.equal(second.results[0].applied, 0);
+  assert.equal(second.results[0].alreadyHandled, 1);
+  assert.equal(second.results[0].status, 'stopped_on_error');
+  assert.deepEqual(c.nodes.odd.orders.get(7), c.nodes.central.orders.get(7));
+  assert.equal(c.nodes.odd.orders.get(7).deliveryRiderId, 1);
+  assert.equal(c.nodes.central.log.filter((e) => e.status === 'pending').length, 0);
+  assert.deepEqual(c.nodes.central.log.map((e) => e.attempts), [1, 1]);
+  assert.equal((await a.replayPendingOperations({ targetNode: 'odd' })).results[0].applied, 0);
+});
+
+test('#38 mixed conflict persists partial outcome instead of claiming full application', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ userId: 20, deliveryRiderId: 2 }));
+  c.nodes.odd.orders.set(7, order7({ deliveryRiderId: 9 }));
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20, deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 9 }), sourceNode: 'odd', targetNode: 'central' });
+  const replay = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(replay.applied, 0);
+  assert.equal(replay.partiallyApplied, 1);
+  assert.equal(replay.details[0].outcome, 'partially_applied');
+  assert.deepEqual(replay.details[0].appliedColumns, ['userId']);
+  assert.deepEqual(replay.details[0].supersededColumns, ['deliveryRiderId']);
+  assert.deepEqual(replay.details[0].unresolvedColumns, []);
+  assert.equal(c.nodes.central.log[0].status, 'skipped_stale');
+  assert.match(c.nodes.central.log[0].last_error, /^PARTIAL_REPLAY:/);
+  const note = JSON.parse(c.nodes.central.log[0].last_error.slice('PARTIAL_REPLAY:'.length));
+  assert.deepEqual(note.superseded, ['deliveryRiderId']);
+  const status = await m.getStatus();
+  assert.ok(status.logs[0].counts.some((e) => e.status === 'partially_applied' && e.count === 1));
+  await m.replayPendingOperations({ targetNode: 'central' });
+  assert.deepEqual(c.nodes.odd.orders.get(7), c.nodes.central.orders.get(7));
+  assert.deepEqual(c.nodes.odd.orders.get(7), order7({ userId: 20, deliveryRiderId: 9 }));
+});
+
+test('#38 partial replay retried after target commit but before settlement stays partial', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.odd.orders.set(7, order7({ userId: 20, deliveryRiderId: 9 }));
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ userId: 20, deliveryRiderId: 2 }), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: order7(), after: order7({ deliveryRiderId: 9 }), sourceNode: 'odd', targetNode: 'central' });
+  const replay = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(replay.applied, 0);
+  assert.equal(replay.partiallyApplied, 1);
+  assert.deepEqual(replay.details[0].alreadyMatchingColumns, ['userId']);
+  assert.deepEqual(replay.details[0].supersededColumns, ['deliveryRiderId']);
+});
+
+test('#38 failed settlement stops the batch and leaves work pending for retry', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.odd.orders.set(7, row(7, 1));
+  await m.logMissedWrite({ op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'central', targetNode: 'odd' });
+  await m.logMissedWrite({ op: 'update', id: 7, before: row(7, 2), after: row(7, 3), sourceNode: 'central', targetNode: 'odd' });
+  const original = c.poolManager.acquireConnection;
+  let fail = true;
+  c.poolManager.acquireConnection = async (key) => {
+    const conn = await original(key);
+    const execute = conn.execute;
+    conn.execute = async (sql, params) => {
+      if (fail && key === 'central' && sql.startsWith('UPDATE RecoveryLog SET status')) {
+        fail = false;
+        throw Object.assign(new Error('settlement interrupted'), { code: 'ECONNRESET' });
+      }
+      return execute(sql, params);
+    };
+    return conn;
+  };
+  const failed = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(failed.status, 'stopped_on_error');
+  assert.equal(failed.applied, 0);
+  assert.equal(c.nodes.odd.orders.get(7).deliveryRiderId, 2);
+  assert.equal(c.nodes.central.log.filter((e) => e.status === 'pending').length, 2);
+  const retry = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(retry.alreadyApplied, 1);
+  assert.equal(retry.applied, 1);
+  assert.equal(c.nodes.odd.orders.get(7).deliveryRiderId, 3);
+});
+
+test('#16/#17 stagePendingInTx tracks in-flight propagation, excludes self in hasPendingFor, and handles concurrent replay settlement', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  const conn = await c.poolManager.acquireConnection('odd');
+  const staged = await m.stagePendingInTx(conn, {
+    op: 'update',
+    id: 7,
+    before: row(7, 1),
+    after: row(7, 2),
+    assignedColumns: ['deliveryRiderId'],
+    sourceNode: 'odd',
+    targetNode: 'central',
+    reason: 'in_flight',
+  });
+  assert.equal(staged.logNode, 'odd');
+  assert.equal(await m.hasPendingFor('central', 7, { exclude: staged }), false);
+  assert.equal(await m.hasPendingFor('central', 7), true);
+  assert.deepEqual((await m.catchUpStatus(['central'])).catchingUp, ['central']);
+
+  // Simulate replay reading in_flight while live write still holds global lock and deletes it before releasing.
+  const settled = await m.settleStagedPending(staged);
+  assert.equal(settled, true);
+  assert.equal(c.nodes.odd.log.length, 0);
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: [] });
+});
+
+test('#16/#17 recordIfMissed returning { logged: false } marks target unverified until reset', async () => {
+  const c = createFakeCluster();
+  c.nodes.odd.up = false;
+  c.nodes.central.up = false;
+  const m = makeManager(c);
+  const rec = await m.recordIfMissed({
+    mutation: { op: 'update', id: 7, before: row(7, 1), after: row(7, 2), sourceNode: 'odd' },
+    failover: false,
+    replication: { status: 'failed', code: 'DB_UNAVAILABLE' },
+  });
+  assert.equal(rec.logged, false);
+  assert.equal(rec.targetNode, 'central');
+  c.nodes.odd.up = true;
+  c.nodes.central.up = true;
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: [], unverified: ['central'] });
+});
+
+test('#17 replay preserves newer non-assigned values and keeps unexplained non-assigned drift unverified', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  c.nodes.central.orders.set(7, order7({ userId: 22, deliveryRiderId: 100 }));
+  c.nodes.odd.orders.set(7, order7({ userId: 22, deliveryRiderId: 999 }));
+  await m.logMissedWrite({
+    op: 'update',
+    id: 7,
+    before: order7({ userId: 10, deliveryRiderId: 100 }),
+    after: order7({ userId: 22, deliveryRiderId: 100 }),
+    assignedColumns: ['userId'],
+    sourceNode: 'central',
+    targetNode: 'odd',
+    reason: 'replication_diverged',
+  });
+  const replay = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(replay.applied, 0);
+  assert.equal(replay.alreadyApplied, 0);
+  assert.equal(replay.partiallyApplied, 1);
+  assert.deepEqual(replay.details[0].unresolvedColumns, ['deliveryRiderId']);
+  assert.equal(c.nodes.odd.orders.get(7).deliveryRiderId, 999, 'newer/drifted target column must not be overwritten');
+  assert.equal(c.nodes.central.log[0].status, 'skipped_stale');
+  assert.deepEqual(await m.catchUpStatus(['central', 'odd']), { catchingUp: [], unverified: ['central', 'odd'] });
+});
+
+test('#17 replay checks live source row under locks so normally replicated peer writes resolve cleanly to current', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  // W1 logged on central (deliveryRiderId=200), then W2 on odd assigned deliveryDate='2026-12-10' and replicated normally.
+  c.nodes.central.orders.set(7, { ...order7({ deliveryRiderId: 200 }), deliveryDate: '2026-12-10' });
+  c.nodes.odd.orders.set(7, { ...order7({ deliveryRiderId: 1 }), deliveryDate: '2026-12-10' });
+  await m.logMissedWrite({
+    op: 'update',
+    id: 7,
+    before: order7(),
+    after: order7({ deliveryRiderId: 200 }),
+    assignedColumns: ['deliveryRiderId'],
+    sourceNode: 'central',
+    targetNode: 'odd',
+  });
+
+  const replay = (await m.replayPendingOperations({ targetNode: 'odd' })).results[0];
+  assert.equal(replay.applied, 1);
+  assert.equal(replay.partiallyApplied, 0);
+  assert.equal(replay.skippedStale, 0);
+  assert.deepEqual(c.nodes.odd.orders.get(7), c.nodes.central.orders.get(7));
+  assert.deepEqual(await m.catchUpStatus(['central', 'odd']), { catchingUp: [], unverified: [] });
+});
+
+test('#17 pendingColumnsFor tracks opposite-direction catch-up columns and catchUpStatus does not block on outbox writes', async () => {
+  const c = createFakeCluster();
+  const m = makeManager(c);
+  await m.logMissedWrite({
+    op: 'update',
+    id: 7,
+    before: order7(),
+    after: order7({ deliveryRiderId: 999 }),
+    assignedColumns: ['deliveryRiderId'],
+    sourceNode: 'odd',
+    targetNode: 'central',
+  });
+  const cols = await m.pendingColumnsFor('central', 7);
+  assert.deepEqual([...cols], ['deliveryRiderId']);
+
+  // Simulated outbox failure on recordIfMissed marks unverified in-memory and never attempts INSERT writes on catchUpStatus.
+  let insertAttemptsOnCatchUp = 0;
+  const origExec = c.poolManager.execute;
+  c.nodes.odd.up = false;
+  c.nodes.central.up = false;
+  const failed = await m.recordIfMissed({
+    mutation: {
+      op: 'update',
+      id: 7,
+      before: order7(),
+      after: order7({ userId: 44 }),
+      assignedColumns: ['userId'],
+      sourceNode: 'odd',
+    },
+    failover: false,
+    replication: { status: 'failed', code: 'DB_UNAVAILABLE' },
+  });
+  assert.equal(failed.logged, false);
+  c.nodes.odd.up = true;
+  c.nodes.central.up = true;
+  c.poolManager.execute = async (key, sql, params) => {
+    if (/^\s*INSERT\s+INTO/i.test(sql)) insertAttemptsOnCatchUp += 1;
+    return origExec(key, sql, params);
+  };
+  assert.deepEqual(await m.catchUpStatus(['central']), { catchingUp: ['central'], unverified: [] });
+  assert.equal(insertAttemptsOnCatchUp, 0, 'read-path catchUpStatus must stay read-only');
 });

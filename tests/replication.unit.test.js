@@ -170,18 +170,53 @@ test('update from a stale source never rolls back a newer value on the target', 
   assert.deepEqual(out.divergedColumns, ['userId']);
 });
 
-test('update of a row the target is missing inserts the full after image', async () => {
-  const nodes = createFakeNodes({});
+test('#15 assignedColumns repairs diverged target even when source already held the value', async () => {
+  const nodes = createFakeNodes({ odd: [row(5, { deliveryRiderId: 9 })] });
   const rm = createReplicationManager({ config, poolManager: nodes.poolManager });
   const out = await rm.replicateMutation({
     op: 'update',
-    id: 6,
-    before: row(6),
-    after: row(6, { userId: 12 }),
+    id: 5,
+    before: row(5, { deliveryRiderId: 1 }),
+    after: row(5, { deliveryRiderId: 1 }),
+    assignedColumns: ['deliveryRiderId'],
     sourceNode: 'central',
   });
-  assert.equal(out.action, 'inserted');
-  assert.deepEqual(nodes.data.even.get(6), row(6, { userId: 12 }));
+  assert.equal(out.action, 'updated');
+  assert.deepEqual(out.columns, ['deliveryRiderId']);
+  assert.deepEqual(out.divergedColumns, []);
+  assert.equal(nodes.data.odd.get(5).deliveryRiderId, 1);
+});
+
+test('#15 replication rejects instead of claiming already-applied when copies remain diverged', async () => {
+  const nodes = createFakeNodes({ odd: [row(5, { deliveryRiderId: 9 })] });
+  const rm = createReplicationManager({ config, poolManager: nodes.poolManager });
+  await assert.rejects(
+    rm.replicateMutation({
+      op: 'update',
+      id: 5,
+      before: row(5, { deliveryRiderId: 1 }),
+      after: row(5, { deliveryRiderId: 1 }),
+      sourceNode: 'central',
+    }),
+    { code: 'REPLICATION_DIVERGED' }
+  );
+  assert.equal(nodes.data.odd.get(5).deliveryRiderId, 9);
+});
+
+test('update of a row the target is missing never re-inserts it (id contract, #31)', async () => {
+  const nodes = createFakeNodes({});
+  const rm = createReplicationManager({ config, poolManager: nodes.poolManager });
+  await assert.rejects(
+    rm.replicateMutation({
+      op: 'update',
+      id: 6,
+      before: row(6),
+      after: row(6, { userId: 12 }),
+      sourceNode: 'central',
+    }),
+    { code: 'REPLICATION_TARGET_MISSING' }
+  );
+  assert.equal(nodes.data.even.has(6), false);
 });
 
 test('delete: removes the target row; deleting a missing row is success', async () => {
@@ -254,6 +289,40 @@ test('read router: search falls back to merging both fragments in the requested 
   });
   assert.deepEqual(partial.missing, ['even']);
   assert.deepEqual(partial.orders.map((r) => r.id), [5, 3]);
+});
+
+test('read router: reports freshness from the recovery backlog only when a catch-up check is wired', async () => {
+  const all = [1, 2, 3, 4].map((id) => row(id));
+  const seed = { central: all, odd: all.filter((r) => r.id % 2), even: all.filter((r) => !(r.id % 2)) };
+  const query = { page: 1, limit: 10, sortBy: 'id', sortDir: 'ASC' };
+  const calls = [];
+  const catchUp = (status) => async (targets, options = {}) => {
+    calls.push({ targets, skip: options.skip || [] });
+    return status(targets);
+  };
+
+  const up = createFakeNodes(seed);
+  const current = createReadRouter({ config, poolManager: up.poolManager, catchUp: catchUp(() => ({ catchingUp: [], unverified: [] })) });
+  assert.equal((await current.listOrders(query)).freshness, 'current');
+  assert.deepEqual(calls.pop(), { targets: ['central'], skip: [] });
+
+  const lagging = createReadRouter({ config, poolManager: up.poolManager, catchUp: catchUp((t) => ({ catchingUp: t, unverified: [] })) });
+  assert.equal((await lagging.listOrders(query)).freshness, 'catching-up');
+  assert.equal((await lagging.getOrder(3)).freshness, 'catching-up');
+
+  const evenDown = createFakeNodes(seed, { down: new Set(['central', 'even']) });
+  const degraded = createReadRouter({ config, poolManager: evenDown.poolManager, catchUp: catchUp((t) => ({ catchingUp: [], unverified: t })) });
+  const partial = await degraded.listOrders(query);
+  assert.equal(partial.freshness, 'unverified');
+  assert.deepEqual(calls.pop(), { targets: ['odd'], skip: ['central', 'even'] });
+  await degraded.getOrder(3);
+  assert.deepEqual(calls.pop(), { targets: ['odd'], skip: ['central'] });
+
+  const broken = createReadRouter({ config, poolManager: up.poolManager, catchUp: async () => { throw new Error('log down'); } });
+  assert.equal((await broken.listOrders(query)).freshness, 'unverified', 'a failed check never claims the data is current');
+
+  const unwired = createReadRouter({ config, poolManager: up.poolManager });
+  assert.equal('freshness' in (await unwired.listOrders(query)), false);
 });
 
 test('read router helpers: deterministic comparator and parameterized filters', () => {

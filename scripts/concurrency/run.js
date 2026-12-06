@@ -29,6 +29,7 @@
  */
 
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
 const { parseArgs } = require('node:util');
 const { isLoopbackHost, loadConfig } = require('../../src/config');
 const { createPoolManager } = require('../../src/db');
@@ -40,6 +41,7 @@ const { measureIsolationLevelThroughput } = require('./bench');
 const { removeFixtures } = require('./fixtures');
 const { createIsolationProbe } = require('./probe');
 const { createSignalingReplicator, createStandInReplicator } = require('./replicator');
+const { createTelemetryPoolManager } = require('./telemetry');
 const { writeCaseReport } = require('./report');
 
 const LOCAL_TARGETS = Object.freeze({
@@ -62,6 +64,11 @@ function parseHarnessOptions(argv) {
       workers: { type: 'string', default: '8' },
       'hot-rows': { type: 'string', default: '20' },
       repeat: { type: 'string', default: '1' },
+      seed: { type: 'string', default: '20261206' },
+      'bench-only': { type: 'boolean', default: false },
+      'preserve-case-runs': { type: 'string', default: '' },
+      'harness-commit': { type: 'string', default: '' },
+      'app-commit': { type: 'string', default: '' },
       baseline: { type: 'boolean', default: false },
       'keep-fixtures': { type: 'boolean', default: false },
     },
@@ -83,6 +90,9 @@ function parseHarnessOptions(argv) {
   if (!Number.isInteger(hotRows) || hotRows < 1 || hotRows > 100) throw new Error('--hot-rows must be 1..100');
   const repeat = Number(values.repeat);
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 20) throw new Error('--repeat must be 1..20');
+  const seed = Number(values.seed);
+  if (!Number.isInteger(seed) || seed < 1) throw new Error('--seed must be a positive integer');
+  if (values['bench-only'] && !values.bench) throw new Error('--bench-only requires --bench');
   if (values.baseline && caseNumber !== 3) throw new Error('--baseline applies to --case 3 only');
 
   return {
@@ -91,13 +101,24 @@ function parseHarnessOptions(argv) {
     target: values.target,
     allowRemote: values['allow-remote'],
     bench: values.bench,
+    benchOnly: values['bench-only'],
+    preserveCaseRuns: values['preserve-case-runs'],
+    harnessCommit: values['harness-commit'] || '',
+    appCommit: values['app-commit'] || '',
     durationS,
     workers,
     hotRows,
     repeat,
+    seed,
     baseline: values.baseline,
     keepFixtures: values['keep-fixtures'],
   };
+}
+
+function rotateLevelsForRound(levels, round) {
+  if (!Array.isArray(levels) || levels.length <= 1) return levels ? [...levels] : [];
+  const offset = (round - 1) % levels.length;
+  return [...levels.slice(offset), ...levels.slice(0, offset)];
 }
 
 /** Refuses to mutate anything other than the intended, authorized databases. */
@@ -125,33 +146,100 @@ function assertAuthorizedTarget(config, options) {
   }
 }
 
-function countUnsettledRecoveryEntries(status) {
-  let total = 0;
+const RECOVERY_NODES = Object.freeze(['central', 'odd', 'even']);
+
+function summarizeRecoveryStatus(status, catchUp = null) {
+  let pendingOrFailed = 0;
+  let conflictEntries = 0;
+  const unreachableLogs = [];
+
   for (const log of (status && status.logs) || []) {
-    for (const c of log.counts || []) {
+    if (log && log.reachable === false) {
+      unreachableLogs.push(log.logNode || 'unknown');
+    }
+    for (const c of (log && log.counts) || []) {
+      const count = Number(c.count) || 0;
+      if (count <= 0) continue;
       if (c.status === 'pending' || c.status === 'failed') {
-        total += Number(c.count) || 0;
+        pendingOrFailed += count;
+      } else if (c.status === 'skipped_stale' || c.status === 'partially_applied') {
+        conflictEntries += count;
       }
     }
   }
-  return total;
+
+  const unverifiedNodes = catchUp && Array.isArray(catchUp.unverified) ? catchUp.unverified : [];
+  const catchingUpNodes = catchUp && Array.isArray(catchUp.catchingUp) ? catchUp.catchingUp : [];
+  const unresolvedConflicts = catchUp ? unverifiedNodes.length : conflictEntries;
+
+  return {
+    pendingOrFailed,
+    conflictEntries,
+    unresolvedConflicts,
+    unreachableLogs,
+    unverifiedNodes,
+    catchingUpNodes,
+    hasFailure:
+      pendingOrFailed > 0 ||
+      unreachableLogs.length > 0 ||
+      unresolvedConflicts > 0 ||
+      catchingUpNodes.length > 0,
+  };
 }
 
-async function describeEnvironment(poolManager, config, replicationLabel, recoveryLabel) {
+function describeRecoveryFailure(summary, prefix = 'Post-run RecoveryLog verification failed') {
+  const parts = [];
+  if (summary.pendingOrFailed > 0) {
+    parts.push(`${summary.pendingOrFailed} unsettled entries`);
+  }
+  if (summary.unreachableLogs.length > 0) {
+    parts.push(`unreachable RecoveryLog on ${summary.unreachableLogs.join(', ')}`);
+  }
+  if (summary.unresolvedConflicts > 0) {
+    const scope = summary.unverifiedNodes.length > 0 ? ` on ${summary.unverifiedNodes.join(', ')}` : '';
+    parts.push(`${summary.unresolvedConflicts} unresolved recovery conflict(s)${scope}`);
+  }
+  if (summary.catchingUpNodes.length > 0) {
+    parts.push(`nodes still catching up: ${summary.catchingUpNodes.join(', ')}`);
+  }
+  return new Error(`${prefix}: ${parts.join('; ')}.`);
+}
+
+async function describeEnvironment(
+  poolManager,
+  config,
+  replicationLabel,
+  recoveryLabel,
+  { harnessCommitOverride = '', appCommitOverride = '' } = {}
+) {
   const versions = [];
   for (const nodeKey of ['central', 'odd', 'even']) {
     const [rows] = await poolManager.execute(nodeKey, 'SELECT VERSION() AS version');
     versions.push(`${nodeKey} ${rows[0].version}`);
   }
   let gitCommit = 'unknown';
+  let gitCommitFull = 'unknown';
   try {
     gitCommit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim();
+    gitCommitFull = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
   } catch {
     // Not a git checkout (e.g. a deployed copy); leave as unknown.
   }
+  const harnessCommitFull = harnessCommitOverride || process.env.HARNESS_COMMIT || gitCommitFull;
+  const harnessCommit =
+    harnessCommitFull && harnessCommitFull !== 'unknown'
+      ? harnessCommitFull.slice(0, 7)
+      : gitCommit;
+  const deployedAppCommit =
+    appCommitOverride || process.env.DEPLOYED_APP_COMMIT || gitCommit;
+
   return {
     generatedAt: new Date().toISOString(),
-    gitCommit,
+    gitCommit: harnessCommit,
+    gitCommitFull: harnessCommitFull,
+    harnessCommit,
+    harnessCommitFull,
+    deployedAppCommit,
     servingNodeId: config.nodeId,
     mysqlVersions: versions,
     lockTimeoutS: config.transactions.lockTimeoutS,
@@ -160,33 +248,25 @@ async function describeEnvironment(poolManager, config, replicationLabel, recove
   };
 }
 
-/** Keeps the harness going when one trial throws, recording the raw error as a failed run. */
-async function runRecordingFailure(run, { level, placement, parity, trial, mode }) {
-  try {
-    return { ...(await run()), trial };
-  } catch (err) {
-    console.log(`  trial ${trial} ${placement.id}${parity ? ` ${parity}` : ''} at ${level} threw ${err.code || 'ERROR'}: ${err.message}`);
-    return {
-      ...(mode ? { mode } : {}),
-      level,
-      placement: placement.id,
-      placementLabel: placement.label,
-      fragment: parity,
-      trial,
-      failedAt: new Date().toISOString(),
-      error: { code: err.code || 'ERROR', message: err.message },
-      pass: false,
-    };
-  }
-}
-
-async function runHarness(options) {
-  const config = loadConfig();
+async function runHarness(options, deps = {}) {
+  const {
+    loadConfig: loadConfigFn = loadConfig,
+    createPoolManager: createPoolManagerFn = createPoolManager,
+    createReplicationManager: createReplicationManagerFn = createReplicationManager,
+    createRecoveryManager: createRecoveryManagerFn = createRecoveryManager,
+    runners = CASE_RUNNERS,
+    measureThroughput = measureIsolationLevelThroughput,
+    removeFixtures: removeFixturesFn = removeFixtures,
+    writeCaseReport: writeCaseReportFn = writeCaseReport,
+    runUncoordinatedWritesCase: runUncoordinatedWritesCaseFn = runUncoordinatedWritesCase,
+  } = deps;
+  const config = loadConfigFn();
   assertAuthorizedTarget(config, options);
-  const poolManager = createPoolManager(config);
+  const rawPoolManager = createPoolManagerFn(config);
+  const poolManager = createTelemetryPoolManager(rawPoolManager);
 
-  const roleC = createReplicationManager({ config, poolManager });
-  const recoveryManager = createRecoveryManager({
+  const roleC = createReplicationManagerFn({ config, poolManager });
+  const recoveryManager = createRecoveryManagerFn({
     config,
     poolManager,
     logger: { log: () => {}, error: console.error },
@@ -213,6 +293,7 @@ async function runHarness(options) {
   let sequence = 0;
   const ctx = {
     poolManager,
+    telemetry: poolManager.telemetry || null,
     coordinator,
     signals,
     probe,
@@ -226,82 +307,241 @@ async function runHarness(options) {
   const runs = [];
   const baselineRuns = [];
   const benchmarks = [];
+  const preservedBenchmarks = [];
+  let environment = null;
+  let runError = null;
   try {
     const preRecoveryStatus = await recoveryManager.getStatus();
-    const preUnsettled = countUnsettledRecoveryEntries(preRecoveryStatus);
-    if (preUnsettled > 0) {
-      console.log(`Warning: ${preUnsettled} unsettled RecoveryLog entry(ies) existed before this run.`);
+    const preCatchUp =
+      typeof recoveryManager.catchUpStatus === 'function'
+        ? await recoveryManager.catchUpStatus(RECOVERY_NODES)
+        : null;
+    const preSummary = summarizeRecoveryStatus(preRecoveryStatus, preCatchUp);
+    if (preSummary.hasFailure) {
+      console.log(`Warning: ${describeRecoveryFailure(preSummary, 'Pre-run recovery state is not clean').message}`);
     }
-    const environment = await describeEnvironment(
+    environment = await describeEnvironment(
       poolManager,
       config,
       useStandIn ? 'test stand-in (Role C replication not yet integrated)' : 'Role C replication module',
-      recoveryManager.status === 'active' ? 'Role D recovery manager (wired)' : 'provisional recovery manager'
+      recoveryManager.status === 'active' ? 'Role D recovery manager (wired)' : 'provisional recovery manager',
+      {
+        harnessCommitOverride: options.harnessCommit || '',
+        appCommitOverride: options.appCommit || '',
+      }
     );
 
     environment.runTag = ctx.runTag;
     environment.keepFixtures = options.keepFixtures;
-    const runner = CASE_RUNNERS[options.caseNumber];
-    const parities = options.caseNumber === 3 ? ['odd', 'even'] : [null];
-    for (const level of options.levels) {
-      for (const placement of PLACEMENTS[options.caseNumber]) {
-        for (let trial = 1; trial <= options.repeat; trial += 1) {
-          for (const parity of parities) {
-            runs.push(await runRecordingFailure(() => runner(ctx, level, placement, parity), { level, placement, parity, trial }));
-            if (options.baseline && !placement.ops) {
-              baselineRuns.push(
-                await runRecordingFailure(() => runUncoordinatedWritesCase(ctx, level, placement, parity), {
-                  level, placement, parity, trial, mode: 'uncoordinated',
-                })
-              );
-            }
-          }
-        }
-        console.log(
-          `case ${options.caseNumber} ${level.padEnd(16)} ${placement.id} ${placement.label}: ${options.repeat} trial(s) done`
+
+    if (options.preserveCaseRuns) {
+      const prior = JSON.parse(fs.readFileSync(options.preserveCaseRuns, 'utf8'));
+      if (prior.caseNumber !== options.caseNumber || prior.target !== options.target) {
+        throw new Error(
+          `--preserve-case-runs file ${options.preserveCaseRuns} belongs to case ${prior.caseNumber} (${prior.target}), expected case ${options.caseNumber} (${options.target})`
         );
       }
-      if (options.bench) {
-        for (let trial = 1; trial <= options.repeat; trial += 1) {
-          const bench = await measureIsolationLevelThroughput(ctx, level, {
-            workers: options.workers,
-            durationS: options.durationS,
-            rows: options.hotRows,
-          });
-          benchmarks.push({ ...bench, trial });
+      if (Array.isArray(prior.runs)) runs.push(...prior.runs);
+      if (Array.isArray(prior.baselineRuns)) baselineRuns.push(...prior.baselineRuns);
+      if (Array.isArray(prior.preservedBenchmarks)) {
+        preservedBenchmarks.push(...prior.preservedBenchmarks);
+      }
+      if (Array.isArray(prior.benchmarks) && prior.benchmarks.length > 0) {
+        preservedBenchmarks.push({
+          archivedAt: new Date().toISOString(),
+          environment: prior.environment || null,
+          benchmarkSummaries: prior.benchmarkSummaries || null,
+          selection: prior.selection || null,
+          benchmarks: prior.benchmarks,
+        });
+      }
+      console.log(
+        `Preserved ${runs.length} existing SQL run(s) and ${preservedBenchmarks.length} prior benchmark archive(s) from ${options.preserveCaseRuns}.`
+      );
+    }
+
+    if (!options.benchOnly) {
+      const runner = runners[options.caseNumber];
+      const parities = options.caseNumber === 3 ? ['odd', 'even'] : [null];
+      for (const level of options.levels) {
+        for (const placement of PLACEMENTS[options.caseNumber]) {
+          for (let trial = 1; trial <= options.repeat; trial += 1) {
+            for (const parity of parities) {
+              try {
+                const result = await runner(ctx, level, placement, parity);
+                runs.push({ ...result, trial });
+              } catch (err) {
+                const errorCode = (err && (err.code || err.message)) || 'RUNNER_ERROR';
+                const now = new Date().toISOString();
+                runs.push({
+                  case: options.caseNumber,
+                  startedAt: now,
+                  endedAt: now,
+                  level,
+                  placement: placement.id,
+                  placementLabel: placement.label,
+                  ...(parity ? { fragment: parity } : {}),
+                  trial,
+                  errorMessage: err && err.message,
+                  overlapped: false,
+                  consistent: false,
+                  converged: false,
+                  placedCorrectly: false,
+                  valid: false,
+                  error: errorCode,
+                  ...(options.caseNumber === 2 ? { readers: [] } : {}),
+                  ...(options.caseNumber === 3
+                    ? { writers: [], serialized: false, lostUpdate: false, pass: false }
+                    : {}),
+                });
+                runError = runError || err;
+              }
+              if (options.baseline && !placement.ops) {
+                try {
+                  baselineRuns.push({ ...(await runUncoordinatedWritesCaseFn(ctx, level, placement, parity)), trial });
+                } catch (err) {
+                  const errorCode = (err && (err.code || err.message)) || 'BASELINE_RUNNER_ERROR';
+                  baselineRuns.push({
+                    case: 3,
+                    mode: 'uncoordinated',
+                    level,
+                    placement: placement.id,
+                    placementLabel: placement.label,
+                    ...(parity ? { fragment: parity } : {}),
+                    trial,
+                    errorMessage: err && err.message,
+                    sameCopy: false,
+                    aborted: [errorCode],
+                    lostUpdate: false,
+                    diverged: null,
+                    writers: [],
+                    finalValues: {},
+                    error: errorCode,
+                  });
+                  runError = runError || err;
+                }
+              }
+            }
+          }
           console.log(
-            `bench  ${level.padEnd(16)} trial ${trial}: ${bench.txPerSecond} tx/s, p95 ${bench.p95Ms} ms, errors ${bench.errorTotal}`
+            `case ${options.caseNumber} ${level.padEnd(16)} ${placement.id} ${placement.label}: ${options.repeat} trial(s) done`
           );
         }
       }
     }
-
-    const report = writeCaseReport({
-      caseNumber: options.caseNumber,
-      target: options.target,
-      environment,
-      runs,
-      baselineRuns,
-      benchmarks,
-      repeat: options.repeat,
-    });
-    console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
-    if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
-    if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
+    if (options.bench) {
+      const baseSeed = Number.isInteger(options.seed) ? options.seed : 20261206;
+      for (let round = 1; round <= options.repeat; round += 1) {
+        const rotatedLevels = rotateLevelsForRound(options.levels, round);
+        for (let orderIdx = 0; orderIdx < rotatedLevels.length; orderIdx += 1) {
+          const level = rotatedLevels[orderIdx];
+          const runSeed = baseSeed + (round - 1) * 100 + orderIdx;
+          const bench = await measureThroughput(ctx, level, {
+            workers: options.workers,
+            durationS: options.durationS,
+            rows: options.hotRows,
+            seed: runSeed,
+            round,
+            executionOrder: orderIdx + 1,
+          });
+          benchmarks.push({ ...bench, trial: round });
+          console.log(
+            `bench  round ${round} (#${orderIdx + 1}) ${level.padEnd(16)}: ` +
+              `${bench.confirmedConsistentTps} confirmed tx/s (${bench.localCommitTps} local tx/s), ` +
+              `p95 ${bench.p95Ms} ms, unconfirmed ${bench.unconfirmedPropagationWrites}, errors ${bench.errorTotal}`
+          );
+        }
+      }
+    }
+    if (runError) throw runError;
+  } catch (err) {
+    runError = err;
+    throw err;
   } finally {
-    if (options.keepFixtures) {
-      console.log(`Kept fixtures for runTag ${ctx.runTag}; verify, then clean up with verify.js --cleanup.`);
-    } else {
-      const removed = await removeFixtures(poolManager, ctx.runTag);
-      console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+    let cleanupError = null;
+    let recoveryCheckError = null;
+    let closeError = null;
+    let reportError = null;
+
+    try {
+      if (options.keepFixtures) {
+        console.log(`Kept fixtures for runTag ${ctx.runTag}; verify, then clean up with verify.js --cleanup.`);
+      } else {
+        const removed = await removeFixturesFn(poolManager, ctx.runTag);
+        console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+      }
+    } catch (err) {
+      cleanupError = err;
+      console.error(`Failed to clean up fixtures for runTag ${ctx.runTag}:`, err);
     }
-    const postRecoveryStatus = await recoveryManager.getStatus().catch(() => null);
-    if (postRecoveryStatus) {
-      const postUnsettled = countUnsettledRecoveryEntries(postRecoveryStatus);
-      console.log(`Post-run unsettled RecoveryLog entries: ${postUnsettled}`);
+
+    try {
+      const postRecoveryStatus = await recoveryManager.getStatus();
+      const postCatchUp =
+        typeof recoveryManager.catchUpStatus === 'function'
+          ? await recoveryManager.catchUpStatus(RECOVERY_NODES)
+          : null;
+      const postSummary = summarizeRecoveryStatus(postRecoveryStatus, postCatchUp);
+      console.log(
+        `Post-run RecoveryLog check: ${postSummary.pendingOrFailed} unsettled, ` +
+          `${postSummary.unresolvedConflicts} unresolved conflict(s), ` +
+          `${postSummary.unreachableLogs.length} unreachable log(s).`
+      );
+      if (postSummary.hasFailure) {
+        recoveryCheckError = describeRecoveryFailure(postSummary);
+      }
+    } catch (err) {
+      recoveryCheckError = err;
+      console.error('Failed to check post-run RecoveryLog status:', err);
+    } finally {
+      try {
+        recoveryManager.stop();
+      } catch (err) {
+        closeError = closeError || err;
+        console.error('Failed to stop recovery manager:', err);
+      } finally {
+        try {
+          await poolManager.close();
+        } catch (err) {
+          closeError = closeError || err;
+          console.error('Failed to close DB pools:', err);
+        }
+      }
     }
-    recoveryManager.stop();
-    await poolManager.close();
+
+    if (
+      !cleanupError &&
+      !closeError &&
+      (!recoveryCheckError || runError) &&
+      environment &&
+      (runs.length > 0 || baselineRuns.length > 0 || benchmarks.length > 0)
+    ) {
+      try {
+        const report = writeCaseReportFn({
+          caseNumber: options.caseNumber,
+          target: options.target,
+          environment,
+          runs,
+          baselineRuns,
+          benchmarks,
+          preservedBenchmarks,
+          repeat: options.repeat,
+        });
+        console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
+        if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);
+        if (report.selection) console.log(`Selected isolation level: ${report.selection.selected}`);
+      } catch (err) {
+        reportError = err;
+        console.error('Failed to write case report:', err);
+      }
+    }
+
+    if (!runError) {
+      if (cleanupError) throw cleanupError;
+      if (recoveryCheckError) throw recoveryCheckError;
+      if (closeError) throw closeError;
+      if (reportError) throw reportError;
+    }
   }
 }
 
@@ -321,6 +561,8 @@ if (require.main === module) {
 
 module.exports = {
   parseHarnessOptions,
+  rotateLevelsForRound,
   assertAuthorizedTarget,
+  summarizeRecoveryStatus,
   runHarness,
 };

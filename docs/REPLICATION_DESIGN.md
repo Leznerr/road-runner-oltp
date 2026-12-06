@@ -1,6 +1,6 @@
 # Road Runner — Replication & Transparent Access Design (Role C)
 
-> **Status:** Implemented, unit-tested, integration-tested against the local Docker nodes, and run locally for Case 3 (5 trials per cell). **The graded runs on CCS Cloud are still pending** (§10).
+> **Status:** Implemented, unit-tested (`180/180`), integration-tested (`25/25`) against the local Docker nodes, and locally validated at `main` @ `5347fec` (Cases 1–3 with Role C active replication & Role D recovery, plus Issue #17 outage/freshness/divergence checks). **Cloud deployment (`#19`) and graded runs on CCS Cloud (`#20–#24`) remain pending** (§10).
 > **Owner:** Role C (Data Sync + Access).
 > **Reviewers:** Role A (Servers + Basic App), Role B (Transactions + Concurrency), Role D (Failure + Recovery).
 > **Feeds:** Report §3 (shared with B), together with [CONCURRENCY_DESIGN.md](CONCURRENCY_DESIGN.md).
@@ -86,7 +86,8 @@ All rules run in one local transaction on the target. Except for delete, they st
 |---|---|---|---|
 | delete | row present | `DELETE` by id | `deleted` |
 | delete | row missing | nothing | `already-applied` |
-| insert / update | row missing | `INSERT` the full `after` image | `inserted` |
+| insert | row missing | `INSERT` the full `after` image | `inserted` |
+| update | row missing | nothing; the row was deleted, and ids are never reused (#31), so it must not come back | throws `REPLICATION_TARGET_MISSING` (reported `failed`) |
 | insert | row present | set every column that differs from `after` | `updated`, or `already-applied` if none differ |
 | update | row present | set only the columns **this write changed** that still differ on the target | `updated`, or `already-applied` if none differ |
 
@@ -139,6 +140,7 @@ function replicateMutation({op, id, before, after, sourceNode, committedAt}):
 
             row := SELECT … WHERE id = ? FOR UPDATE
             if row is null:
+                if op = update: throw REPLICATION_TARGET_MISSING   -- never resurrect a deleted order
                 INSERT after                         -- T missed the insert: repair with the full image
                 return inserted
 
@@ -176,7 +178,27 @@ function replicateMutation({op, id, before, after, sourceNode, committedAt}):
 | Other copy unreachable, or lock-wait timeout on it | Source commit stands; copies differ until D replays the change | `replication: { status: 'failed', code }` |
 | Invalid mutation or wrong fragment | Nothing written on the target | `failed`, code `REPLICATION_INVALID` / `REPLICATION_WRONG_FRAGMENT` |
 
+| Update of a row the other copy no longer has | Nothing written; the order is not brought back | `failed`, code `REPLICATION_TARGET_MISSING` |
+
 Replication never reports `applied` for a change it did not apply. This is **not** atomic commitment (no 2PC): for the time between a source commit and a failed propagation, the copies differ. §5.3 states exactly what readers can see.
+
+### 3.8 Catch-up rules shared with recovery (Issue #15)
+
+Live replication runs under the global lock, so the two copies cannot both change an order while they can reach each other. They can when Node 1 is down: a fragment keeps accepting writes in degraded mode while it may still owe Node 1 earlier changes. Recovery replay (Role D) then reconciles both directions with these rules, agreed between #15 and #16:
+
+| Situation after an outage | Rule | Result on both copies |
+|---|---|---|
+| Each copy changed **different** fields | Replay applies only the fields a change assigned (`assignedColumns`, falling back to the fields that differ between `before` and `after`) | Both changes kept |
+| Both copies changed the **same** field | The later change wins, by the outbox `created_at` time. On a tie, the Node 1 change wins. | Same value; the losing entry is marked `skipped_stale` and reported, never counted as applied |
+| A user set a field to the value the stale copy already had | `assignedColumns` records the assignment even though `before` = `after`, so it still competes as a change | The later assignment kept |
+| An update reaches a copy that no longer has the row | Nothing is written: an update never re-inserts a row (ids are never reused, #31) | Row stays deleted |
+| A missed write names a copy that does not hold the order | `logMissedWrite` rejects it | Nothing logged |
+
+A field is applied when the target still holds the entry's `before` value, or a value written by an older change from the other copy. Otherwise the target holds a value replay cannot place in time, and it is kept. Replay reads the other direction's logged updates for the order (in any status) inside the global lock, so both directions reach the same decision whichever is replayed first. If that outbox cannot be read, replay stops for the target and retries on the next run, so it never decides without the evidence.
+
+`assignedColumns` is stored inside the existing `after_json` value, so no schema change is needed on the DML-only cloud peers.
+
+Concurrent replay treats a fetched batch as candidates, not permission to apply: each record's exact status is rechecked under the shared per-order locks, and settlement occurs before release. A settled candidate is reported `already_handled`, not applied again. A mixed conflict returns `partially_applied` with applied, already-matching, superseded and unresolved columns; the existing `skipped_stale` enum stores a `PARTIAL_REPLAY:` note in `last_error`, and recovery status exposes a separate `partially_applied` count. A partial result is not a full apply. Note the distinction between **source-side transactional outbox staging** (an `in_flight` `RecoveryLog` row is inserted inside the local source `Orders` transaction so a staging failure rolls back the `Orders` write and avoids unlogged committed gaps) and **target-side replay settlement** (remote target apply and source-outbox settlement occur in separate operations — failed settlement stops the batch and leaves the `pending` entry safely idempotently retryable). Unexplained non-assigned `divergedColumns` reported by live `replicateMutation` are treated as `REPLICATION_DIVERGED` failures unless explained by pending recovery targeting `sourceNode`, keeping the `RecoveryLog` divergence record durable across restarts and instances so freshness reports `unverified` instead of `current`. These rules do not establish general two-phase atomic commit or general exactly-once recovery after arbitrary failures.
 
 ---
 
@@ -250,6 +272,8 @@ createReadRouter({ config, poolManager }) → {
 - **Why the merge is exact.** The fragments are disjoint and their union is Node 1. Each fragment runs the same `ORDER BY` (with `id` as tiebreak) and `LIMIT offset + limit`; the merged list is sorted the same way and sliced. The result equals Node 1's page (verified for every sort column, §6.6).
 - **Only connectivity failures trigger a fallback** (`isUnreachable`: connection errors, timeouts, pool closed or exhausted). Any other error is returned as is, so a bug is never hidden by quietly switching copies.
 - Which copy answered is reported in `X-Read-Source`; the JSON body does not change with the copy.
+- **Freshness.** After each read the router asks recovery whether the copy that answered still has pending missed writes or unresolved recovery conflicts, and reports `X-Read-Freshness`: `current` (every outbox was checked, none is pending, and no unresolved recovery conflict remains), `catching-up` (at least one pending entry targets that copy), or `unverified` (an outbox could not be read — including Node 1's while it is down — or a recovery conflict with unresolved fields / conflicting insert / unannotated `skipped_stale` remains). A failed check or unresolved conflict is never reported as `current`.
+- **Console warnings.** The order list and order detail show a warning instead of the normal success line when `X-Read-Missing` is set ("Incomplete results", naming the missing odd/even orders), when the copy is `catching-up`, when the answer came from the fragments, or when freshness is `unverified`. A partial list is never labelled "Showing all orders".
 
 ### 5.2 Isolation level for reads
 
@@ -263,6 +287,9 @@ Each read is a short transaction at `TX_ISOLATION_LEVEL` via `withTransactionOnM
 | During a write, before it returns | Depends on the isolation level and the copy read (measured in Case 2). At `READ COMMITTED` and above, no uncommitted value is visible. The other copy shows the old value until propagation commits. |
 | A write returned `failed` | Node 1 reads (the default) are current whenever the write committed on Node 1. A fragment-committed write that failed to reach Node 1 is visible only on that fragment until recovery replays it. |
 | Node 1 down | Reads come from the fragments. They may lag for any write that failed over to Node 1 earlier and has not yet been caught up. |
+| Node 1 back up, replay not finished | Node 1 answers reads but may miss fragment-committed writes. `X-Read-Freshness: catching-up` and the console warns until recovery applies them. |
+
+Supported limits: freshness is checked per copy, not per row, so one pending entry marks the whole result as `catching-up`. The check runs after the read, so a write logged between the two can be missed for that one response. During a Node 1 outage the fragments' backlog lives on Node 1, so fragment reads are always `unverified`.
 
 We claim one-copy serializability only while propagation succeeds, which is the case in all the measured runs (§6).
 
@@ -381,12 +408,12 @@ The Replication page replaces the "not implemented" placeholder:
 
 ---
 
-## 8. Open questions for the team
+## 8. Integration decisions (resolved)
 
-1. **D:** Should failed propagations be persisted by D's missed-write log, using the `{ op, id, before, after, sourceNode }` payload, and replayed through `replicateMutation`? The apply rules are designed for that.
-2. **D:** How should a fragment catch up on `divergedColumns` after it rejoins: a full-row copy from Node 1, or a replay of the missed writes?
-3. **A:** The read routes now return bare rows and report the answering copy in headers. Does that fit the reports you are building, or do you need the source in the body?
-4. **B:** Please review the `action` pass-through added to `src/transactions/index.js` (§4.2).
+1. **D (Outbox & replay):** Implemented via MySQL `RecoveryLog` transactional outbox staging (`in_flight` inserted atomically inside the source transaction, settled post-commit or retained for ordered idempotent replay through `replicateMutation`), closed under `#16` and hardened in PR `#44` (`5347fec`).
+2. **D (`divergedColumns`):** Unexplained non-assigned `divergedColumns` from `replicateMutation` trigger `REPLICATION_DIVERGED` handling and durable `RecoveryLog` divergence retention (`skipped_stale` conflict rules), preventing stale replays from overwriting newer target data while reporting `X-Read-Freshness: unverified` until resolved (`#17` / PR `#44`).
+3. **A (Read metadata):** Read routes return bare rows and expose `X-Read-Source`, `X-Read-Missing`, and `X-Read-Freshness` headers consumed by `public/js/orders.mjs` for incomplete/stale UI warnings (`#17`).
+4. **B (`action` pass-through):** `src/transactions/index.js` passes `action` (`inserted` / `updated` / `deleted` / `already-applied`) and `divergedColumns` through from Role C.
 
 ---
 
@@ -410,7 +437,8 @@ Files that stay unchanged: `sql/01_schema.sql`, `datasets/*`, and the recovery i
 - **No atomic commitment.** A source commit followed by a failed propagation leaves the copies different until recovery (D) replays the change. 2PC would avoid that window, but a down participant would then block writes, and the project favours availability.
 - **The replication log is in memory.** The Replication page shows the last 200 propagations of one app instance, and the log resets on restart. Durable missed-write tracking is Role D's responsibility.
 - **Node 1 is a single point of coordination.** Without it there is no global lock, so writes return `503` (CONCURRENCY_DESIGN §8 Q2). Reads keep working from the fragments.
-- **The column delta cannot merge two changes to the same column.** If a stale copy and Node 1 both changed the same column, the later write under the lock wins. That is the correct serial order, but the earlier value is not kept anywhere.
+- **Same-field conflicts keep one value.** If both copies changed the same field during an outage, the later change wins (§3.8) and the earlier value is only kept in the outbox entry marked `skipped_stale`.
+- **"Later" comes from each node's clock.** Outbox `created_at` is set by the node that logged the change. If the VMs' clocks disagree by more than the gap between two conflicting changes, the earlier change could win; both copies still end up equal.
 - **Fallback sorting of `orderNumber`** uses a JavaScript collator that approximates MySQL's `utf8mb4_0900_ai_ci`. It matched Node 1 on the seeded data, but exotic Unicode could order differently.
 
 ---

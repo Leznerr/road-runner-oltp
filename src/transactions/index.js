@@ -565,7 +565,7 @@ function createTransactionCoordinator({
     const session = sessionFor(nodeKey, sessions);
     const body = async (conn) => {
       await conn.query('SET SESSION innodb_lock_wait_timeout = ?', [lockTimeoutS]);
-      return work(conn);
+      return work(conn, nodeKey);
     };
     for (let attempt = 1; ; attempt += 1) {
       try {
@@ -684,6 +684,34 @@ function createTransactionCoordinator({
         outcome && VALID_NODE_IDS.includes(outcome.targetNode) ? outcome.targetNode : undefined;
       const action =
         outcome && REPLICATION_ACTIONS.has(outcome.action) ? outcome.action : undefined;
+      const columns = Array.isArray(outcome && outcome.columns)
+        ? Object.freeze(outcome.columns.filter((c) => typeof c === 'string'))
+        : undefined;
+      let divergedColumns = Array.isArray(outcome && outcome.divergedColumns)
+        ? outcome.divergedColumns.filter((c) => typeof c === 'string')
+        : [];
+      if (
+        divergedColumns.length > 0 &&
+        recoveryManager &&
+        typeof recoveryManager.pendingColumnsFor === 'function'
+      ) {
+        try {
+          const explained = await recoveryManager.pendingColumnsFor(mutation.sourceNode, mutation.id);
+          divergedColumns = divergedColumns.filter((c) => !explained.has(c));
+        } catch {
+          // If the outbox cannot be queried, preserve divergedColumns as unexplained.
+        }
+      }
+      if (divergedColumns.length > 0) {
+        return Object.freeze({
+          status: 'failed',
+          code: 'REPLICATION_DIVERGED',
+          ...(targetNode ? { targetNode } : {}),
+          ...(action ? { action } : {}),
+          ...(columns && columns.length > 0 ? { columns } : {}),
+          divergedColumns: Object.freeze(divergedColumns),
+        });
+      }
       return Object.freeze({
         status: 'applied',
         ...(targetNode ? { targetNode } : {}),
@@ -696,6 +724,50 @@ function createTransactionCoordinator({
           : 'REPLICATION_FAILED';
       return Object.freeze({ status: 'failed', code });
     }
+  }
+
+  function canStageInTx() {
+    return (
+      Boolean(recoveryManager && typeof recoveryManager.stagePendingInTx === 'function') &&
+      Boolean(
+        replicationManager &&
+          typeof replicationManager.replicateMutation === 'function' &&
+          replicationManager.status !== 'provisional'
+      )
+    );
+  }
+
+  async function ensureStagingTable(route, sessions) {
+    if (!canStageInTx() || typeof recoveryManager.ensureTable !== 'function') return;
+    try {
+      await recoveryManager.ensureTable(route.writeNode);
+    } catch (err) {
+      // Allow runOnWriteNode to fail over cleanly if a fragment went down right after routing.
+      if (route.writeNode === LOCK_NODE || !sessions.lockSession || !isUnreachableBeforeBegin(err)) {
+        throw err;
+      }
+    }
+    if (route.writeNode !== LOCK_NODE && sessions.lockSession) {
+      await recoveryManager.ensureTable(LOCK_NODE);
+    }
+  }
+
+  function peerCopy(sourceNode, orderId) {
+    return sourceNode === LOCK_NODE ? getRecordPlacement(orderId).fragmentNode : LOCK_NODE;
+  }
+
+  async function stageInTx(conn, { op, id, before, after, assignedColumns }, writeNode) {
+    if (!canStageInTx()) return null;
+    return recoveryManager.stagePendingInTx(conn, {
+      op,
+      id,
+      before,
+      after,
+      ...(assignedColumns ? { assignedColumns } : {}),
+      sourceNode: writeNode,
+      targetNode: peerCopy(writeNode, id),
+      reason: 'in_flight',
+    });
   }
 
   /**
@@ -721,23 +793,30 @@ function createTransactionCoordinator({
    * stale and leave the copies diverged, so the new write is logged behind them.
    * If the log cannot be read, assume there is a backlog (the safe choice).
    */
-  async function mustQueueBehind(targetNode, orderId) {
+  async function mustQueueBehind(targetNode, orderId, staged = null) {
     if (!recoveryManager || typeof recoveryManager.hasPendingFor !== 'function') {
       return false;
     }
     try {
-      return Boolean(await recoveryManager.hasPendingFor(targetNode, orderId));
+      const opts = staged ? { exclude: staged } : undefined;
+      return Boolean(await recoveryManager.hasPendingFor(targetNode, orderId, opts));
     } catch {
       return true;
     }
   }
 
-  /** Propagates a committed write to its other copy, or logs it for replay. */
+  /** Propagates a committed write to its other copy, or retains/logs it for replay. */
   async function propagate(mutation, tx, coordination) {
-    const targetNode =
-      mutation.sourceNode === LOCK_NODE ? getRecordPlacement(mutation.id).fragmentNode : LOCK_NODE;
-    if (await mustQueueBehind(targetNode, mutation.id)) {
+    const targetNode = peerCopy(mutation.sourceNode, mutation.id);
+    const staged = tx.value && tx.value.staged ? tx.value.staged : null;
+    if (await mustQueueBehind(targetNode, mutation.id, staged)) {
       const replication = Object.freeze({ status: 'pending', code: 'QUEUED_BEHIND_PENDING' });
+      if (staged) {
+        if (typeof recoveryManager.updateStagedReason === 'function') {
+          await recoveryManager.updateStagedReason(staged, 'queued_behind_pending');
+        }
+        return { replication, recovery: staged };
+      }
       const recovery = await recordMissedWrite(mutation, tx, replication, 'queued_behind_pending');
       return { replication, recovery };
     }
@@ -746,7 +825,36 @@ function createTransactionCoordinator({
       coordination.mode === 'degraded' && replication.status === 'failed'
         ? 'central_unreachable_degraded'
         : undefined;
-    const recovery = await recordMissedWrite(mutation, tx, replication, reason);
+    if (staged) {
+      const missed = Boolean(tx.failover || replication.status === 'failed' || reason);
+      if (!missed) {
+        const settled =
+          typeof recoveryManager.settleStagedPending === 'function'
+            ? await recoveryManager.settleStagedPending(staged)
+            : false;
+        return {
+          replication,
+          recovery: settled ? null : Object.freeze({ ...staged, settled: false }),
+        };
+      }
+      if (typeof recoveryManager.updateStagedReason === 'function') {
+        const finalReason =
+          reason ||
+          (replication.code === 'REPLICATION_DIVERGED'
+            ? 'replication_diverged'
+            : tx.failover
+              ? 'fragment_unreachable_failover'
+              : 'replication_failed');
+        await recoveryManager.updateStagedReason(staged, finalReason);
+      }
+      return { replication, recovery: staged };
+    }
+    const recovery = await recordMissedWrite(
+      mutation,
+      tx,
+      replication,
+      reason || (replication.code === 'REPLICATION_DIVERGED' ? 'replication_diverged' : undefined)
+    );
     return { replication, recovery };
   }
 
@@ -774,7 +882,8 @@ function createTransactionCoordinator({
     return withGlobalLocks(lockNamesFor('create', null, fields), async ({ lockWaitMs, lockSession, fragmentSession, coordination }) => {
       const sessions = { lockSession, fragmentSession };
       const route = await routeWrite(writeNode, null, sessions);
-      const tx = await runOnWriteNode(route, isolationLevel, async (conn) => {
+      await ensureStagingTable(route, sessions);
+      const tx = await runOnWriteNode(route, isolationLevel, async (conn, actualWriteNode) => {
         const [dupRows] = await conn.execute(
           'SELECT id FROM Orders WHERE orderNumber = ? LIMIT 1',
           [fields.orderNumber]
@@ -792,8 +901,9 @@ function createTransactionCoordinator({
           [id, fields.orderNumber, fields.userId, fields.deliveryDate, fields.deliveryRiderId]
         );
         const after = await selectOrder(conn, id);
-        await runHook(opts, 'afterWrite', { op: 'create', id, writeNode: route.writeNode, after });
-        return { after };
+        const staged = await stageInTx(conn, { op: MUTATION_OP.create, id, before: null, after }, actualWriteNode);
+        await runHook(opts, 'afterWrite', { op: 'create', id, writeNode: actualWriteNode, after });
+        return { after, ...(staged ? { staged } : {}) };
       }, sessions);
 
       if (tx.value.conflict) {
@@ -851,7 +961,8 @@ function createTransactionCoordinator({
     return withGlobalLocks(lockNamesFor('update', id, patch), async ({ lockWaitMs, lockSession, fragmentSession, coordination }) => {
       const sessions = { lockSession, fragmentSession };
       const route = await routeWrite(writeNode, placement, sessions, { centralOnly: columns.includes('orderNumber') });
-      const tx = await runOnWriteNode(route, isolationLevel, async (conn) => {
+      await ensureStagingTable(route, sessions);
+      const tx = await runOnWriteNode(route, isolationLevel, async (conn, actualWriteNode) => {
         const before = await selectOrder(conn, id, { forUpdate: true });
         if (!before) {
           return { notFound: true };
@@ -871,8 +982,13 @@ function createTransactionCoordinator({
           id,
         ]);
         const after = await selectOrder(conn, id);
-        await runHook(opts, 'afterWrite', { op: 'update', id, writeNode: route.writeNode, before, after });
-        return { before, after };
+        const staged = await stageInTx(
+          conn,
+          { op: MUTATION_OP.update, id, before, after, assignedColumns: columns },
+          actualWriteNode
+        );
+        await runHook(opts, 'afterWrite', { op: 'update', id, writeNode: actualWriteNode, before, after });
+        return { before, after, ...(staged ? { staged } : {}) };
       }, sessions);
 
       if (tx.value.notFound) {
@@ -891,6 +1007,7 @@ function createTransactionCoordinator({
         id,
         before,
         after,
+        assignedColumns: columns,
         sourceNode: tx.writeNode,
         committedAt: new Date().toISOString(),
       };
@@ -916,14 +1033,16 @@ function createTransactionCoordinator({
     return withGlobalLocks(lockNamesFor('delete', id), async ({ lockWaitMs, lockSession, fragmentSession, coordination }) => {
       const sessions = { lockSession, fragmentSession };
       const route = await routeWrite(writeNode, placement, sessions);
-      const tx = await runOnWriteNode(route, isolationLevel, async (conn) => {
+      await ensureStagingTable(route, sessions);
+      const tx = await runOnWriteNode(route, isolationLevel, async (conn, actualWriteNode) => {
         const before = await selectOrder(conn, id, { forUpdate: true });
         if (!before) {
           return { notFound: true };
         }
         await conn.execute('DELETE FROM Orders WHERE id = ?', [id]);
-        await runHook(opts, 'afterWrite', { op: 'delete', id, writeNode: route.writeNode, before });
-        return { before };
+        const staged = await stageInTx(conn, { op: MUTATION_OP.delete, id, before, after: null }, actualWriteNode);
+        await runHook(opts, 'afterWrite', { op: 'delete', id, writeNode: actualWriteNode, before });
+        return { before, ...(staged ? { staged } : {}) };
       }, sessions);
 
       if (tx.value.notFound) {

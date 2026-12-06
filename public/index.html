@@ -292,8 +292,37 @@
         </section>
 
         <section data-view="recovery" data-section="Distributed system" data-title="Recovery" aria-labelledby="recovery-heading" hidden>
-          <header class="page-heading"><div><h1 id="recovery-heading" tabindex="-1">Recovery</h1><p>Restoration of order operations after a failure.</p></div></header>
-          <div class="panel state" data-tone="unavailable"><strong>Crash recovery is not implemented</strong><p>Recovery activity will be available when the recovery service is integrated.</p></div>
+          <header class="page-heading">
+            <div><h1 id="recovery-heading" tabindex="-1">Recovery</h1><p>Missed-write outboxes and replay controls across nodes.</p></div>
+            <div class="button-group">
+              <button id="refresh-recovery" class="button" type="button"><svg class="icon" aria-hidden="true"><use href="/assets/interface.svg#refresh"></use></svg> Refresh</button>
+            </div>
+          </header>
+          <section class="panel report-form" aria-labelledby="recovery-controls-heading">
+            <header class="panel-header"><h2 id="recovery-controls-heading">Replay pending operations</h2></header>
+            <div class="report-controls">
+              <label class="field" for="recovery-target">Target node
+                <select id="recovery-target" name="target">
+                  <option value="">All nodes</option>
+                  <option value="central">Node 1 (central)</option>
+                  <option value="odd">Node 2 (odd)</option>
+                  <option value="even">Node 3 (even)</option>
+                </select>
+              </label>
+              <button id="run-recovery-replay" class="button primary-button" type="button">Replay Missed Writes</button>
+            </div>
+            <div id="recovery-replay-status" class="state" role="status" aria-atomic="true"><strong>No replay triggered</strong><p>Automatic background replay runs on active nodes; trigger a manual pass here when needed.</p></div>
+          </section>
+          <section class="panel results-panel" aria-labelledby="recovery-outbox-heading">
+            <header class="panel-header"><h2 id="recovery-outbox-heading">Outbox status by node</h2></header>
+            <div class="table-scroll" role="region" aria-label="Recovery outbox status by node">
+              <table>
+                <thead><tr><th scope="col">Outbox node</th><th scope="col">Reachability</th><th scope="col">Target node</th><th scope="col">Status</th><th scope="col" class="numeric">Count</th></tr></thead>
+                <tbody id="recovery-rows"></tbody>
+              </table>
+            </div>
+            <div id="recovery-status" class="state" role="status" aria-atomic="true"><strong>Recovery status not loaded</strong><p>Choose Refresh to check missed-write outboxes.</p></div>
+          </section>
         </section>
 
         <section data-view="not-found" data-title="Page not found" aria-labelledby="not-found-heading" hidden>

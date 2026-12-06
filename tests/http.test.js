@@ -192,8 +192,64 @@ test('console client sends only approved query keys and preserves transaction ou
   assert.throws(() => readOrderList([{ id: 1 }]), { code: 'UNEXPECTED_RESPONSE' });
 });
 
+test('console warns when order results are incomplete or possibly out of date', async () => {
+  const { readNotice } = await import('../public/js/orders.mjs');
+  const headers = (entries) => new Headers(entries);
+
+  assert.equal(readNotice(headers({ 'X-Read-Source': 'central', 'X-Read-Freshness': 'current' })), null);
+  assert.equal(readNotice(headers({ 'X-Read-Source': 'central' })), null, 'no check reported for a Node 1 read');
+
+  const missing = readNotice(headers({ 'X-Read-Source': 'fragments', 'X-Read-Missing': 'even', 'X-Read-Freshness': 'unverified' }));
+  assert.equal(missing.tone, 'warning');
+  assert.match(missing.title, /incomplete/i);
+  assert.match(missing.description, /even-numbered orders are missing/i);
+
+  const catchingUp = readNotice(headers({ 'X-Read-Source': 'central', 'X-Read-Freshness': 'catching-up' }));
+  assert.equal(catchingUp.tone, 'warning');
+  assert.match(catchingUp.title, /out of date/i);
+  assert.match(catchingUp.description, /recovery/i);
+
+  const fragments = readNotice(headers({ 'X-Read-Source': 'fragments' }));
+  assert.match(fragments.title, /out of date/i);
+  assert.match(fragments.description, /Node 1/);
+  assert.match(readNotice(headers({ 'X-Read-Source': 'odd', 'X-Read-Freshness': 'current' })).description, /Node 1/);
+  const unverified = readNotice(headers({ 'X-Read-Source': 'central', 'X-Read-Freshness': 'unverified' }));
+  assert.match(unverified.title, /could not confirm/i);
+  assert.match(unverified.description, /unresolved conflicts/i);
+
+  assert.equal(readNotice(headers({ 'X-Read-Source': 'fragments', 'X-Read-Missing': '<script>' })).description.includes('<script>'), false);
+});
+
+test('order reads expose the answering copy, missing fragments and freshness in headers', async () => {
+  const result = { orders: [], order: { id: 3 }, source: 'fragments', missing: ['even'], freshness: 'unverified' };
+  const runtime = await startServer({
+    config: makeTestConfig({ NODE_ID: 'odd' }),
+    poolManager: createTrackingPoolManager(),
+    port: 0,
+    services: {
+      orderService: {
+        async listOrders() { return result; },
+        async getOrderById() { return { ...result, source: 'odd', missing: undefined, freshness: 'catching-up' }; },
+        async createOrder() {}, async updateOrder() {}, async deleteOrder() {},
+      },
+    },
+  });
+  try {
+    const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
+    const list = await fetch(`${baseUrl}/api/orders`);
+    assert.equal(list.headers.get('x-read-source'), 'fragments');
+    assert.equal(list.headers.get('x-read-missing'), 'even');
+    assert.equal(list.headers.get('x-read-freshness'), 'unverified');
+    const one = await fetch(`${baseUrl}/api/orders/3`);
+    assert.equal(one.headers.get('x-read-freshness'), 'catching-up');
+    assert.equal(one.headers.get('x-read-missing'), null);
+  } finally {
+    await runtime.shutdown();
+  }
+});
+
 test('console order editor builds safe write payloads, validates inputs, and checks write results', async () => {
-  const { writeIssue, writePayload, readWriteResult } = await import('../public/js/orders.mjs');
+  const { writeIssue, writePayload, readWriteResult, replicationText, writeOutcomeText } = await import('../public/js/orders.mjs');
   const { explainFailure, RequestFailure } = await import('../public/js/api.mjs');
   const form = (values) => new URLSearchParams(values);
 
@@ -233,6 +289,18 @@ test('console order editor builds safe write payloads, validates inputs, and che
     status: 'failed',
     code: 'ECONNREFUSED',
   });
+  const diverged = readWriteResult({
+    order,
+    meta,
+    replication: { status: 'failed', code: 'REPLICATION_DIVERGED', divergedColumns: ['deliveryRiderId'] },
+  });
+  assert.deepEqual(diverged.replication, {
+    status: 'failed',
+    code: 'REPLICATION_DIVERGED',
+    divergedColumns: ['deliveryRiderId'],
+  });
+  assert.match(replicationText(diverged.replication), /diverged in deliveryRiderId/i);
+  assert.match(writeOutcomeText(diverged.meta, diverged.replication), /remains diverged in deliveryRiderId/i);
   for (const bad of [
     { order, meta: { ...meta, writeNode: 'mars' }, replication: { status: 'pending' } },
     { order, meta: { ...meta, attempts: 0 }, replication: { status: 'pending' } },
@@ -1220,5 +1288,54 @@ test('HTTP server signal handler lifecycle: captures pre-readiness signals and e
     await new Promise((r) => setImmediate(r));
     assert.deepEqual(exitCodes, [1]);
     assert.match(errors[0], /Shutdown error: Shutdown timed out/);
+  }
+});
+
+test('#16 recovery UI and endpoints: HTML replaces placeholder, summarizes replay outcomes, and exposes /api/recovery routes', async () => {
+  const { summarizeResults } = await import('../public/js/recovery.mjs');
+  assert.equal(summarizeResults([{ targetNode: 'odd', status: 'completed', applied: 2, remaining: 0 }]).tone, 'success');
+  assert.equal(summarizeResults([{ targetNode: 'odd', status: 'completed', partiallyApplied: 1, skippedStale: 0, remaining: 0 }]).tone, 'warning');
+  assert.equal(summarizeResults([{ targetNode: 'odd', status: 'stopped_on_error', applied: 0, failed: 1, remaining: 2 }]).tone, 'warning');
+
+  let replayArg;
+  const runtime = await startServer({
+    config: makeTestConfig({ NODE_ID: 'odd' }),
+    poolManager: createTrackingPoolManager(),
+    port: 0,
+    services: {
+      recoveryManager: {
+        async getStatus() {
+          return {
+            servedBy: 'odd',
+            logs: [
+              { logNode: 'central', reachable: true, counts: [{ targetNode: 'odd', status: 'pending', count: 1 }] },
+              { logNode: 'odd', reachable: true, counts: [] },
+              { logNode: 'even', reachable: true, counts: [] },
+            ],
+          };
+        },
+        async replayPendingOperations(opts) {
+          replayArg = opts;
+          return { startedBy: 'odd', results: [{ targetNode: 'odd', status: 'completed', applied: 1, alreadyApplied: 0, alreadyHandled: 0, partiallyApplied: 0, skippedStale: 0, failed: 0, remaining: 0, unreachableLogs: [] }] };
+        },
+      },
+    },
+  });
+  try {
+    const baseUrl = `http://${runtime.address.address}:${runtime.address.port}`;
+    const html = await (await fetch(`${baseUrl}/`)).text();
+    assert.equal(html.includes('Crash recovery is not implemented'), false);
+    assert.match(html, /id="run-recovery-replay"/);
+    assert.match(html, /id="recovery-rows"/);
+
+    const statusPayload = await (await fetch(`${baseUrl}/api/recovery/status`)).json();
+    assert.equal(statusPayload.servedBy, 'odd');
+    assert.equal(statusPayload.logs[0].counts[0].count, 1);
+
+    const replayPayload = await (await fetch(`${baseUrl}/api/recovery/replay?target=odd`, { method: 'POST' })).json();
+    assert.deepEqual(replayArg, { targetNode: 'odd' });
+    assert.equal(replayPayload.results[0].applied, 1);
+  } finally {
+    await runtime.shutdown();
   }
 });

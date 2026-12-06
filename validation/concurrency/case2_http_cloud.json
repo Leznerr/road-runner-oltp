@@ -1,0 +1,1840 @@
+{
+  "caseNumber": 2,
+  "mode": "deployed_app_http",
+  "target": "cloud",
+  "commit": "e7f0c03",
+  "generatedAt": "2026-12-06T06:29:55.849Z",
+  "repeat": 3,
+  "timeoutMs": 10000,
+  "evidenceBoundary": "Exercises concurrent HTTP PATCH/DELETE + GET requests through three separate live Express app instances (verified via /health application.nodeId) in both write/replication directions (central -> fragment and fragment -> central) for odd and even orders. SQL-level uncommitted hold and 4-isolation-level matrix checks are measured separately by scripts/concurrency/run.js (--case 2).",
+  "health": {
+    "central": {
+      "url": "http://127.0.0.1:3001",
+      "status": "healthy",
+      "nodeId": "central"
+    },
+    "odd": {
+      "url": "http://127.0.0.1:3002",
+      "status": "healthy",
+      "nodeId": "odd"
+    },
+    "even": {
+      "url": "http://127.0.0.1:3003",
+      "status": "healthy",
+      "nodeId": "even"
+    }
+  },
+  "summary": {
+    "totalRuns": 24,
+    "updateRuns": 12,
+    "deleteRuns": 12,
+    "writerDirectionsVerified": 24,
+    "readersValidRuns": 24,
+    "postConvergedRuns": 24,
+    "overlappedRuns": 24,
+    "passedRuns": 24,
+    "remainingTrackedFixtures": 0
+  },
+  "runs": [
+    {
+      "trial": 1,
+      "op": "update",
+      "parity": "odd",
+      "direction": "central -> odd",
+      "label": "update odd via central (central -> odd) + concurrent GETs",
+      "orderId": 20597,
+      "overlapped": true,
+      "overlapWindowMs": 17.79,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "odd",
+        "expectedTargetNode": "odd",
+        "oldValue": 100,
+        "newValue": 601,
+        "startRelMs": 339.43,
+        "endRelMs": 483.02,
+        "durationMs": 143.59
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 339.87,
+          "endRelMs": 358.04,
+          "durationMs": 18.17
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 340.25,
+          "endRelMs": 416.07,
+          "durationMs": 75.82
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "op": "update",
+      "parity": "odd",
+      "direction": "central -> odd",
+      "label": "update odd via central (central -> odd) + concurrent GETs",
+      "orderId": 20599,
+      "overlapped": true,
+      "overlapWindowMs": 43.78,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "odd",
+        "expectedTargetNode": "odd",
+        "oldValue": 100,
+        "newValue": 602,
+        "startRelMs": 851.34,
+        "endRelMs": 969.65,
+        "durationMs": 118.31
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 851.58,
+          "endRelMs": 895.5,
+          "durationMs": 43.92
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 851.72,
+          "endRelMs": 957.63,
+          "durationMs": 105.92
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "op": "update",
+      "parity": "odd",
+      "direction": "central -> odd",
+      "label": "update odd via central (central -> odd) + concurrent GETs",
+      "orderId": 20601,
+      "overlapped": true,
+      "overlapWindowMs": 17.95,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "odd",
+        "expectedTargetNode": "odd",
+        "oldValue": 100,
+        "newValue": 603,
+        "startRelMs": 1387.19,
+        "endRelMs": 1482.37,
+        "durationMs": 95.18
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 1387.45,
+          "endRelMs": 1405.52,
+          "durationMs": 18.07
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 1387.57,
+          "endRelMs": 1468.13,
+          "durationMs": 80.55
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "op": "update",
+      "parity": "odd",
+      "direction": "odd -> central",
+      "label": "update odd via odd (odd -> central) + concurrent GETs",
+      "orderId": 20603,
+      "overlapped": true,
+      "overlapWindowMs": 27.26,
+      "writerOk": true,
+      "writer": {
+        "appNode": "odd",
+        "status": 200,
+        "writeNode": "odd",
+        "expectedWriteNode": "odd",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": 601,
+        "startRelMs": 1926.85,
+        "endRelMs": 1973.73,
+        "durationMs": 46.88
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "new",
+          "deliveryRiderId": 601,
+          "startRelMs": 1927.11,
+          "endRelMs": 2046.73,
+          "durationMs": 119.62
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 1927.25,
+          "endRelMs": 1954.51,
+          "durationMs": 27.25
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "op": "update",
+      "parity": "odd",
+      "direction": "odd -> central",
+      "label": "update odd via odd (odd -> central) + concurrent GETs",
+      "orderId": 20605,
+      "overlapped": true,
+      "overlapWindowMs": 17.73,
+      "writerOk": true,
+      "writer": {
+        "appNode": "odd",
+        "status": 200,
+        "writeNode": "odd",
+        "expectedWriteNode": "odd",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": 602,
+        "startRelMs": 2529.57,
+        "endRelMs": 2560.69,
+        "durationMs": 31.12
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "new",
+          "deliveryRiderId": 602,
+          "startRelMs": 2529.8,
+          "endRelMs": 2668.85,
+          "durationMs": 139.06
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 2529.97,
+          "endRelMs": 2547.7,
+          "durationMs": 17.73
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "op": "update",
+      "parity": "odd",
+      "direction": "odd -> central",
+      "label": "update odd via odd (odd -> central) + concurrent GETs",
+      "orderId": 20607,
+      "overlapped": true,
+      "overlapWindowMs": 15.21,
+      "writerOk": true,
+      "writer": {
+        "appNode": "odd",
+        "status": 200,
+        "writeNode": "odd",
+        "expectedWriteNode": "odd",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": 603,
+        "startRelMs": 3172.76,
+        "endRelMs": 3203.3,
+        "durationMs": 30.55
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "new",
+          "deliveryRiderId": 603,
+          "startRelMs": 3173.01,
+          "endRelMs": 3306.91,
+          "durationMs": 133.9
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 3173.22,
+          "endRelMs": 3188.43,
+          "durationMs": 15.2
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "op": "delete",
+      "parity": "odd",
+      "direction": "central -> odd",
+      "label": "delete odd via central (central -> odd) + concurrent GETs",
+      "orderId": 20609,
+      "overlapped": true,
+      "overlapWindowMs": 20.5,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "odd",
+        "expectedTargetNode": "odd",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 3917.5,
+        "endRelMs": 3983.81,
+        "durationMs": 66.3
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 3917.86,
+          "endRelMs": 3938.62,
+          "durationMs": 20.76
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 3918.12,
+          "endRelMs": 3984.86,
+          "durationMs": 66.74
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "op": "delete",
+      "parity": "odd",
+      "direction": "central -> odd",
+      "label": "delete odd via central (central -> odd) + concurrent GETs",
+      "orderId": 20611,
+      "overlapped": true,
+      "overlapWindowMs": 20.55,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "odd",
+        "expectedTargetNode": "odd",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 4420.05,
+        "endRelMs": 4521.53,
+        "durationMs": 101.49
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 4420.25,
+          "endRelMs": 4440.9,
+          "durationMs": 20.65
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 4420.35,
+          "endRelMs": 4521.99,
+          "durationMs": 101.64
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "op": "delete",
+      "parity": "odd",
+      "direction": "central -> odd",
+      "label": "delete odd via central (central -> odd) + concurrent GETs",
+      "orderId": 20613,
+      "overlapped": true,
+      "overlapWindowMs": 22.39,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "odd",
+        "expectedTargetNode": "odd",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 4902.06,
+        "endRelMs": 4994.5,
+        "durationMs": 92.44
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 4902.64,
+          "endRelMs": 4925.28,
+          "durationMs": 22.64
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 4902.89,
+          "endRelMs": 4995.22,
+          "durationMs": 92.32
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "op": "delete",
+      "parity": "odd",
+      "direction": "odd -> central",
+      "label": "delete odd via odd (odd -> central) + concurrent GETs",
+      "orderId": 20615,
+      "overlapped": true,
+      "overlapWindowMs": 18.58,
+      "writerOk": true,
+      "writer": {
+        "appNode": "odd",
+        "status": 200,
+        "writeNode": "odd",
+        "expectedWriteNode": "odd",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 5417.9,
+        "endRelMs": 5450.18,
+        "durationMs": 32.28
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "observedState": "absent",
+          "deliveryRiderId": null,
+          "startRelMs": 5418.2,
+          "endRelMs": 5551.65,
+          "durationMs": 133.45
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 5418.38,
+          "endRelMs": 5436.96,
+          "durationMs": 18.58
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "op": "delete",
+      "parity": "odd",
+      "direction": "odd -> central",
+      "label": "delete odd via odd (odd -> central) + concurrent GETs",
+      "orderId": 20617,
+      "overlapped": true,
+      "overlapWindowMs": 20.03,
+      "writerOk": true,
+      "writer": {
+        "appNode": "odd",
+        "status": 200,
+        "writeNode": "odd",
+        "expectedWriteNode": "odd",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 6046.35,
+        "endRelMs": 6078.78,
+        "durationMs": 32.43
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "observedState": "absent",
+          "deliveryRiderId": null,
+          "startRelMs": 6046.81,
+          "endRelMs": 6175.67,
+          "durationMs": 128.86
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 6047.04,
+          "endRelMs": 6067.07,
+          "durationMs": 20.03
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "op": "delete",
+      "parity": "odd",
+      "direction": "odd -> central",
+      "label": "delete odd via odd (odd -> central) + concurrent GETs",
+      "orderId": 20619,
+      "overlapped": true,
+      "overlapWindowMs": 16.04,
+      "writerOk": true,
+      "writer": {
+        "appNode": "odd",
+        "status": 200,
+        "writeNode": "odd",
+        "expectedWriteNode": "odd",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 6658.58,
+        "endRelMs": 6685.87,
+        "durationMs": 27.3
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "observedState": "absent",
+          "deliveryRiderId": null,
+          "startRelMs": 6658.95,
+          "endRelMs": 6751.19,
+          "durationMs": 92.24
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 6659.09,
+          "endRelMs": 6675.13,
+          "durationMs": 16.03
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "op": "update",
+      "parity": "even",
+      "direction": "central -> even",
+      "label": "update even via central (central -> even) + concurrent GETs",
+      "orderId": 20620,
+      "overlapped": true,
+      "overlapWindowMs": 18.47,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "even",
+        "expectedTargetNode": "even",
+        "oldValue": 100,
+        "newValue": 601,
+        "startRelMs": 7126.92,
+        "endRelMs": 7266.16,
+        "durationMs": 139.24
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 7127.14,
+          "endRelMs": 7145.78,
+          "durationMs": 18.64
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 7127.31,
+          "endRelMs": 7197.68,
+          "durationMs": 70.37
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "op": "update",
+      "parity": "even",
+      "direction": "central -> even",
+      "label": "update even via central (central -> even) + concurrent GETs",
+      "orderId": 20622,
+      "overlapped": true,
+      "overlapWindowMs": 19.53,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "even",
+        "expectedTargetNode": "even",
+        "oldValue": 100,
+        "newValue": 602,
+        "startRelMs": 7702.72,
+        "endRelMs": 7765.09,
+        "durationMs": 62.37
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 7702.98,
+          "endRelMs": 7722.67,
+          "durationMs": 19.69
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 7703.14,
+          "endRelMs": 7764.48,
+          "durationMs": 61.35
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "op": "update",
+      "parity": "even",
+      "direction": "central -> even",
+      "label": "update even via central (central -> even) + concurrent GETs",
+      "orderId": 20624,
+      "overlapped": true,
+      "overlapWindowMs": 16.25,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "even",
+        "expectedTargetNode": "even",
+        "oldValue": 100,
+        "newValue": 603,
+        "startRelMs": 8188.72,
+        "endRelMs": 8262.51,
+        "durationMs": 73.79
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 8189,
+          "endRelMs": 8205.49,
+          "durationMs": 16.49
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 8189.24,
+          "endRelMs": 8261.93,
+          "durationMs": 72.68
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "op": "update",
+      "parity": "even",
+      "direction": "even -> central",
+      "label": "update even via even (even -> central) + concurrent GETs",
+      "orderId": 20626,
+      "overlapped": true,
+      "overlapWindowMs": 19.15,
+      "writerOk": true,
+      "writer": {
+        "appNode": "even",
+        "status": 200,
+        "writeNode": "even",
+        "expectedWriteNode": "even",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": 601,
+        "startRelMs": 8766.68,
+        "endRelMs": 8810.68,
+        "durationMs": 44
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "new",
+          "deliveryRiderId": 601,
+          "startRelMs": 8766.9,
+          "endRelMs": 8889.89,
+          "durationMs": 122.99
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 8767.05,
+          "endRelMs": 8786.2,
+          "durationMs": 19.15
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 601
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "op": "update",
+      "parity": "even",
+      "direction": "even -> central",
+      "label": "update even via even (even -> central) + concurrent GETs",
+      "orderId": 20628,
+      "overlapped": true,
+      "overlapWindowMs": 16.88,
+      "writerOk": true,
+      "writer": {
+        "appNode": "even",
+        "status": 200,
+        "writeNode": "even",
+        "expectedWriteNode": "even",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": 602,
+        "startRelMs": 9321.88,
+        "endRelMs": 9349.9,
+        "durationMs": 28.02
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "new",
+          "deliveryRiderId": 602,
+          "startRelMs": 9322.21,
+          "endRelMs": 9454.8,
+          "durationMs": 132.6
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 9322.34,
+          "endRelMs": 9339.22,
+          "durationMs": 16.87
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 602
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "op": "update",
+      "parity": "even",
+      "direction": "even -> central",
+      "label": "update even via even (even -> central) + concurrent GETs",
+      "orderId": 20630,
+      "overlapped": true,
+      "overlapWindowMs": 16.01,
+      "writerOk": true,
+      "writer": {
+        "appNode": "even",
+        "status": 200,
+        "writeNode": "even",
+        "expectedWriteNode": "even",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": 603,
+        "startRelMs": 9923.37,
+        "endRelMs": 9952.5,
+        "durationMs": 29.13
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "new",
+          "deliveryRiderId": 603,
+          "startRelMs": 9923.59,
+          "endRelMs": 10056.61,
+          "durationMs": 133.02
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 9923.71,
+          "endRelMs": 9939.72,
+          "durationMs": 16.01
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        },
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "deliveryRiderId": 603
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "op": "delete",
+      "parity": "even",
+      "direction": "central -> even",
+      "label": "delete even via central (central -> even) + concurrent GETs",
+      "orderId": 20632,
+      "overlapped": true,
+      "overlapWindowMs": 17.53,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "even",
+        "expectedTargetNode": "even",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 10541.36,
+        "endRelMs": 10618.57,
+        "durationMs": 77.2
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 10541.71,
+          "endRelMs": 10559.45,
+          "durationMs": 17.74
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 10541.92,
+          "endRelMs": 10619.17,
+          "durationMs": 77.25
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "op": "delete",
+      "parity": "even",
+      "direction": "central -> even",
+      "label": "delete even via central (central -> even) + concurrent GETs",
+      "orderId": 20634,
+      "overlapped": true,
+      "overlapWindowMs": 15.11,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "even",
+        "expectedTargetNode": "even",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 11037.77,
+        "endRelMs": 11124.74,
+        "durationMs": 86.97
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 11037.97,
+          "endRelMs": 11053.17,
+          "durationMs": 15.2
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 11038.06,
+          "endRelMs": 11125.18,
+          "durationMs": 87.12
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "op": "delete",
+      "parity": "even",
+      "direction": "central -> even",
+      "label": "delete even via central (central -> even) + concurrent GETs",
+      "orderId": 20636,
+      "overlapped": true,
+      "overlapWindowMs": 17.04,
+      "writerOk": true,
+      "writer": {
+        "appNode": "central",
+        "status": 200,
+        "writeNode": "central",
+        "expectedWriteNode": "central",
+        "replicationStatus": "applied",
+        "replicatedTo": "even",
+        "expectedTargetNode": "even",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 11539.95,
+        "endRelMs": 11625.45,
+        "durationMs": 85.49
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "even",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 11540.36,
+          "endRelMs": 11557.84,
+          "durationMs": 17.48
+        },
+        {
+          "appNode": "central",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 11540.8,
+          "endRelMs": 11626.03,
+          "durationMs": 85.23
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 1,
+      "op": "delete",
+      "parity": "even",
+      "direction": "even -> central",
+      "label": "delete even via even (even -> central) + concurrent GETs",
+      "orderId": 20638,
+      "overlapped": true,
+      "overlapWindowMs": 17.87,
+      "writerOk": true,
+      "writer": {
+        "appNode": "even",
+        "status": 200,
+        "writeNode": "even",
+        "expectedWriteNode": "even",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 12053.05,
+        "endRelMs": 12079.37,
+        "durationMs": 26.33
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "observedState": "absent",
+          "deliveryRiderId": null,
+          "startRelMs": 12053.37,
+          "endRelMs": 12145.78,
+          "durationMs": 92.41
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 12053.78,
+          "endRelMs": 12071.65,
+          "durationMs": 17.88
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 2,
+      "op": "delete",
+      "parity": "even",
+      "direction": "even -> central",
+      "label": "delete even via even (even -> central) + concurrent GETs",
+      "orderId": 20640,
+      "overlapped": true,
+      "overlapWindowMs": 20.35,
+      "writerOk": true,
+      "writer": {
+        "appNode": "even",
+        "status": 200,
+        "writeNode": "even",
+        "expectedWriteNode": "even",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 12635.61,
+        "endRelMs": 12667.21,
+        "durationMs": 31.61
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "observedState": "absent",
+          "deliveryRiderId": null,
+          "startRelMs": 12635.91,
+          "endRelMs": 12764.55,
+          "durationMs": 128.65
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 12636.08,
+          "endRelMs": 12656.43,
+          "durationMs": 20.35
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    },
+    {
+      "trial": 3,
+      "op": "delete",
+      "parity": "even",
+      "direction": "even -> central",
+      "label": "delete even via even (even -> central) + concurrent GETs",
+      "orderId": 20642,
+      "overlapped": true,
+      "overlapWindowMs": 17.67,
+      "writerOk": true,
+      "writer": {
+        "appNode": "even",
+        "status": 200,
+        "writeNode": "even",
+        "expectedWriteNode": "even",
+        "replicationStatus": "applied",
+        "replicatedTo": "central",
+        "expectedTargetNode": "central",
+        "oldValue": 100,
+        "newValue": null,
+        "startRelMs": 13223.3,
+        "endRelMs": 13250.63,
+        "durationMs": 27.33
+      },
+      "readersValid": true,
+      "readers": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "observedState": "absent",
+          "deliveryRiderId": null,
+          "startRelMs": 13223.67,
+          "endRelMs": 13353.3,
+          "durationMs": 129.63
+        },
+        {
+          "appNode": "odd",
+          "status": 200,
+          "sourceHeader": "central",
+          "freshnessHeader": "current",
+          "observedState": "old",
+          "deliveryRiderId": 100,
+          "startRelMs": 13223.86,
+          "endRelMs": 13241.53,
+          "durationMs": 17.67
+        }
+      ],
+      "postConverged": true,
+      "postReads": [
+        {
+          "appNode": "central",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "odd",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        },
+        {
+          "appNode": "even",
+          "status": 404,
+          "sourceHeader": null,
+          "freshnessHeader": null,
+          "deliveryRiderId": null
+        }
+      ],
+      "pass": true
+    }
+  ]
+}

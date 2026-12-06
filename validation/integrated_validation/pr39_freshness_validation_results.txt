@@ -1,0 +1,155 @@
+# PR #39 Synchronized + Conflict-Aware Freshness Validation Output
+
+=== E2E Live 3-Container MySQL 8.0.46 + Express HTTP (`verify_pr39_pr38_e2e_mysql.mjs`) ===
+{
+  "healthyCurrent": {
+    "listFreshness": "current",
+    "oneFreshness": "current"
+  },
+  "centralDownFragments": {
+    "source": "fragments",
+    "freshness": "unverified",
+    "missing": null,
+    "noticeTitle": "Results may be out of date"
+  },
+  "centralAndEvenDown": {
+    "source": "fragments",
+    "missing": "even",
+    "freshness": "unverified",
+    "noticeTitle": "Incomplete results: part of the data is unreachable"
+  },
+  "recoveredBeforeReplay": {
+    "source": "central",
+    "freshness": "catching-up",
+    "laggingCentralRider": 1,
+    "noticeTitle": "Results may be out of date"
+  },
+  "partialConflictAndReplay": {
+    "replayOdd": {
+      "targetNode": "odd",
+      "status": "completed",
+      "applied": 0,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 1,
+      "skippedStale": 0,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "central",
+          "seq": 1,
+          "op": "update",
+          "id": 1,
+          "outcome": "partially_applied",
+          "appliedColumns": ["userId"],
+          "supersededColumns": ["deliveryRiderId"],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "freshnessBeforeCentralReplay": "catching-up",
+    "replayCentral": {
+      "targetNode": "central",
+      "status": "completed",
+      "applied": 1,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 0,
+      "skippedStale": 0,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "odd",
+          "seq": 1,
+          "op": "update",
+          "id": 1,
+          "outcome": "applied",
+          "appliedColumns": ["deliveryRiderId"],
+          "supersededColumns": [],
+          "unresolvedColumns": [],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "freshnessAfterFullReplay": "current",
+    "convergedOrder1": {
+      "id": 1,
+      "orderNumber": "PR39-E2E-1",
+      "userId": 99,
+      "deliveryDate": "2026-12-01",
+      "deliveryRiderId": 77
+    },
+    "recoveryStatusLogs": [
+      { "logNode": "central", "reachable": true, "counts": [{ "targetNode": "odd", "status": "partially_applied", "count": 1 }] },
+      { "logNode": "odd", "reachable": true, "counts": [{ "targetNode": "central", "status": "applied", "count": 1 }] },
+      { "logNode": "even", "reachable": true, "counts": [] }
+    ]
+  },
+  "unresolvedConflictFreshness": {
+    "targetSideReplay": {
+      "targetNode": "central",
+      "status": "completed",
+      "applied": 0,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 0,
+      "skippedStale": 1,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "even",
+          "seq": 1,
+          "op": "update",
+          "id": 2,
+          "outcome": "stale",
+          "appliedColumns": [],
+          "supersededColumns": [],
+          "unresolvedColumns": ["deliveryRiderId"],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "listFreshness": "unverified",
+    "oneFreshness": "unverified",
+    "sourceSideReplay": {
+      "targetNode": "odd",
+      "status": "completed",
+      "applied": 0,
+      "alreadyApplied": 0,
+      "alreadyHandled": 0,
+      "partiallyApplied": 0,
+      "skippedStale": 1,
+      "failed": 0,
+      "remaining": 0,
+      "unreachableLogs": [],
+      "details": [
+        {
+          "logNode": "central",
+          "seq": 2,
+          "op": "update",
+          "id": 1,
+          "outcome": "stale",
+          "appliedColumns": [],
+          "supersededColumns": [],
+          "unresolvedColumns": ["deliveryRiderId"],
+          "alreadyMatchingColumns": []
+        }
+      ]
+    },
+    "sourceSideListFreshness": "unverified",
+    "noticeTitle": "Could not confirm results are up to date",
+    "noticeDescription": "A recovery log could not be read or still has unresolved conflicts, so some changes may differ from Node 1 (central)."
+  },
+  "oddDownUnverified": {
+    "source": "central",
+    "freshness": "unverified",
+    "noticeTitle": "Could not confirm results are up to date"
+  }
+}
