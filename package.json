@@ -30,6 +30,7 @@
     "test:concurrency:postcheck": "node scripts/concurrency/postcheck.js",
     "test:concurrency:rescore": "node scripts/concurrency/rescore.js",
     "test:concurrency:summary": "node scripts/concurrency/summary.js",
+    "report:tables": "node scripts/concurrency/report-tables.js",
     "migrate:central": "node scripts/migrate-central.js",
     "migrate:recovery": "node scripts/migrate-recovery.js",
     "test:recovery:central": "node scripts/recovery/central-outage.js",

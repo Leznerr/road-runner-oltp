@@ -63,21 +63,35 @@ flowchart TD
 
 ```mermaid
 sequenceDiagram
-    autonumber
     participant T1 as T1 Writer
-    participant LM as Node 1 Lock Manager
-    participant W as Write Copy
-    participant C as Other Copy
-    participant T2 as T2 Reader or Second Writer
+    participant L as Lock on Node 1
+    participant X as Order X
+    participant T2 as T2 Reader or Writer
 
-    T1->>LM: Acquire lock on order X, Node 1 then fragment
-    T1->>W: BEGIN, read X FOR UPDATE, UPDATE X
-    Note over T1,W: Scripted 300 ms pause before COMMIT
-    T2->>W: Case 2: first read of X during the pause
-    T2->>LM: Case 3: request lock on order X and wait
-    T1->>W: COMMIT
-    T1->>C: Replicate the changed columns
-    T1->>LM: Release lock
-    LM-->>T2: Case 3: lock granted, second write proceeds
-    T2->>W: Case 2: second read of X after commit and replication
+    T1->>L: Lock X
+    T1->>X: Write X, then pause 300 ms
+    T2->>X: Case 2: read X
+    T2->>L: Case 3: lock X, waits
+    T1->>X: COMMIT, replicate to other copy
+    T1->>L: Unlock X
+    L-->>T2: Case 3: lock granted
+    T2->>X: Case 2: read X again
+```
+
+## Figure 4. Missed-write logging and replay during a node failure
+
+```mermaid
+sequenceDiagram
+    participant A as Application
+    participant S as Surviving Copy
+    participant T as Failed Copy
+
+    Note over T: Node stopped
+    A->>S: Lock X, write X, COMMIT
+    A-xT: Propagate fails
+    A->>S: Log change in RecoveryLog
+    Note over T: Node restarts
+    A->>S: Read pending entries in order
+    A->>T: Lock X, apply change
+    A->>S: Mark entry applied
 ```
