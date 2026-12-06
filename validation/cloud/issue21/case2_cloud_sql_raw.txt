@@ -1,0 +1,49 @@
+case 2 READ UNCOMMITTED P1 update on central, read on fragment: 5 trial(s) done
+case 2 READ UNCOMMITTED P2 update on fragment, read on central: 5 trial(s) done
+case 2 READ UNCOMMITTED P3 update on central, read on central + fragment: 5 trial(s) done
+case 2 READ UNCOMMITTED P1-DEL delete on central, read on fragment: 5 trial(s) done
+case 2 READ UNCOMMITTED P2-DEL delete on fragment, read on central: 5 trial(s) done
+case 2 READ UNCOMMITTED P3-DEL delete on central, read on central + fragment: 5 trial(s) done
+case 2 READ COMMITTED   P1 update on central, read on fragment: 5 trial(s) done
+case 2 READ COMMITTED   P2 update on fragment, read on central: 5 trial(s) done
+case 2 READ COMMITTED   P3 update on central, read on central + fragment: 5 trial(s) done
+case 2 READ COMMITTED   P1-DEL delete on central, read on fragment: 5 trial(s) done
+case 2 READ COMMITTED   P2-DEL delete on fragment, read on central: 5 trial(s) done
+case 2 READ COMMITTED   P3-DEL delete on central, read on central + fragment: 5 trial(s) done
+case 2 REPEATABLE READ  P1 update on central, read on fragment: 5 trial(s) done
+case 2 REPEATABLE READ  P2 update on fragment, read on central: 5 trial(s) done
+case 2 REPEATABLE READ  P3 update on central, read on central + fragment: 5 trial(s) done
+case 2 REPEATABLE READ  P1-DEL delete on central, read on fragment: 5 trial(s) done
+case 2 REPEATABLE READ  P2-DEL delete on fragment, read on central: 5 trial(s) done
+case 2 REPEATABLE READ  P3-DEL delete on central, read on central + fragment: 5 trial(s) done
+case 2 SERIALIZABLE     P1 update on central, read on fragment: 5 trial(s) done
+case 2 SERIALIZABLE     P2 update on fragment, read on central: 5 trial(s) done
+case 2 SERIALIZABLE     P3 update on central, read on central + fragment: 5 trial(s) done
+case 2 SERIALIZABLE     P1-DEL delete on central, read on fragment: 5 trial(s) done
+case 2 SERIALIZABLE     P2-DEL delete on fragment, read on central: 5 trial(s) done
+case 2 SERIALIZABLE     P3-DEL delete on central, read on central + fragment: 5 trial(s) done
+bench  round 1 (#1) READ UNCOMMITTED: 823.7 confirmed tx/s (823.7 local tx/s), p95 38.86 ms, unconfirmed 0, errors 0
+bench  round 1 (#2) READ COMMITTED  : 796.6 confirmed tx/s (796.6 local tx/s), p95 39.76 ms, unconfirmed 0, errors 0
+bench  round 1 (#3) REPEATABLE READ : 795.5 confirmed tx/s (795.5 local tx/s), p95 37.98 ms, unconfirmed 0, errors 0
+bench  round 1 (#4) SERIALIZABLE    : 792.8 confirmed tx/s (792.8 local tx/s), p95 37.06 ms, unconfirmed 0, errors 0
+bench  round 2 (#1) READ COMMITTED  : 788.9 confirmed tx/s (788.9 local tx/s), p95 36.94 ms, unconfirmed 0, errors 0
+bench  round 2 (#2) REPEATABLE READ : 766.8 confirmed tx/s (766.8 local tx/s), p95 37.5 ms, unconfirmed 0, errors 0
+bench  round 2 (#3) SERIALIZABLE    : 760.2 confirmed tx/s (760.2 local tx/s), p95 37.48 ms, unconfirmed 0, errors 0
+bench  round 2 (#4) READ UNCOMMITTED: 765.4 confirmed tx/s (765.4 local tx/s), p95 37.43 ms, unconfirmed 0, errors 0
+bench  round 3 (#1) REPEATABLE READ : 736.6 confirmed tx/s (736.6 local tx/s), p95 38.47 ms, unconfirmed 0, errors 0
+bench  round 3 (#2) SERIALIZABLE    : 707.4 confirmed tx/s (707.4 local tx/s), p95 39.02 ms, unconfirmed 0, errors 0
+bench  round 3 (#3) READ UNCOMMITTED: 727.6 confirmed tx/s (727.6 local tx/s), p95 38.02 ms, unconfirmed 0, errors 0
+bench  round 3 (#4) READ COMMITTED  : 731 confirmed tx/s (731 local tx/s), p95 37.75 ms, unconfirmed 0, errors 0
+bench  round 4 (#1) SERIALIZABLE    : 721.5 confirmed tx/s (721.5 local tx/s), p95 37.59 ms, unconfirmed 0, errors 0
+bench  round 4 (#2) READ UNCOMMITTED: 706.9 confirmed tx/s (706.9 local tx/s), p95 38.88 ms, unconfirmed 0, errors 0
+bench  round 4 (#3) READ COMMITTED  : 699.8 confirmed tx/s (699.8 local tx/s), p95 39.12 ms, unconfirmed 0, errors 0
+bench  round 4 (#4) REPEATABLE READ : 685 confirmed tx/s (685 local tx/s), p95 39.99 ms, unconfirmed 0, errors 0
+bench  round 5 (#1) READ UNCOMMITTED: 660.2 confirmed tx/s (660.2 local tx/s), p95 41.82 ms, unconfirmed 0, errors 0
+bench  round 5 (#2) READ COMMITTED  : 676.9 confirmed tx/s (676.9 local tx/s), p95 40.21 ms, unconfirmed 0, errors 0
+bench  round 5 (#3) REPEATABLE READ : 674.9 confirmed tx/s (674.9 local tx/s), p95 39.88 ms, unconfirmed 0, errors 0
+bench  round 5 (#4) SERIALIZABLE    : 661 confirmed tx/s (661 local tx/s), p95 41.03 ms, unconfirmed 0, errors 0
+Cleaned up 920 fixture rows for runTag mxbgas07-tas.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+
+120 runs written to /tmp/rr-c2-runner/validation/concurrency/case2_cloud.md
+Selected isolation level: READ COMMITTED

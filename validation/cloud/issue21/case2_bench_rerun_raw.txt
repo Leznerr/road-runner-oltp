@@ -1,0 +1,26 @@
+Preserved 120 existing SQL run(s) and 1 prior benchmark archive(s) from /tmp/rr-c2-runner/prior_case2_cloud.json.
+bench  round 1 (#1) READ UNCOMMITTED: 782.7 confirmed tx/s (782.7 local tx/s), p95 40.29 ms, unconfirmed 0, errors 0
+bench  round 1 (#2) READ COMMITTED  : 779.7 confirmed tx/s (779.7 local tx/s), p95 40.63 ms, unconfirmed 0, errors 0
+bench  round 1 (#3) REPEATABLE READ : 790.7 confirmed tx/s (790.7 local tx/s), p95 38.84 ms, unconfirmed 0, errors 0
+bench  round 1 (#4) SERIALIZABLE    : 784.5 confirmed tx/s (784.5 local tx/s), p95 36.88 ms, unconfirmed 0, errors 0
+bench  round 2 (#1) READ COMMITTED  : 779.4 confirmed tx/s (779.4 local tx/s), p95 37.27 ms, unconfirmed 0, errors 0
+bench  round 2 (#2) REPEATABLE READ : 760.6 confirmed tx/s (760.6 local tx/s), p95 37.08 ms, unconfirmed 0, errors 0
+bench  round 2 (#3) SERIALIZABLE    : 741.6 confirmed tx/s (741.6 local tx/s), p95 37.47 ms, unconfirmed 0, errors 0
+bench  round 2 (#4) READ UNCOMMITTED: 746.1 confirmed tx/s (746.1 local tx/s), p95 36.99 ms, unconfirmed 0, errors 0
+bench  round 3 (#1) REPEATABLE READ : 746.9 confirmed tx/s (746.9 local tx/s), p95 38.22 ms, unconfirmed 0, errors 0
+bench  round 3 (#2) SERIALIZABLE    : 730.1 confirmed tx/s (730.1 local tx/s), p95 37.12 ms, unconfirmed 0, errors 0
+bench  round 3 (#3) READ UNCOMMITTED: 706.8 confirmed tx/s (706.8 local tx/s), p95 38.35 ms, unconfirmed 0, errors 0
+bench  round 3 (#4) READ COMMITTED  : 713.4 confirmed tx/s (713.4 local tx/s), p95 38.62 ms, unconfirmed 0, errors 0
+bench  round 4 (#1) SERIALIZABLE    : 693.9 confirmed tx/s (693.9 local tx/s), p95 39.25 ms, unconfirmed 0, errors 0
+bench  round 4 (#2) READ UNCOMMITTED: 685.8 confirmed tx/s (685.8 local tx/s), p95 38.89 ms, unconfirmed 0, errors 0
+bench  round 4 (#3) READ COMMITTED  : 695 confirmed tx/s (695 local tx/s), p95 38.77 ms, unconfirmed 0, errors 0
+bench  round 4 (#4) REPEATABLE READ : 683.8 confirmed tx/s (683.8 local tx/s), p95 39.32 ms, unconfirmed 0, errors 0
+bench  round 5 (#1) READ UNCOMMITTED: 650.9 confirmed tx/s (650.9 local tx/s), p95 40.47 ms, unconfirmed 0, errors 0
+bench  round 5 (#2) READ COMMITTED  : 674.6 confirmed tx/s (674.6 local tx/s), p95 39.65 ms, unconfirmed 0, errors 0
+bench  round 5 (#3) REPEATABLE READ : 656.7 confirmed tx/s (656.7 local tx/s), p95 40.83 ms, unconfirmed 0, errors 0
+bench  round 5 (#4) SERIALIZABLE    : 648.4 confirmed tx/s (648.4 local tx/s), p95 42.3 ms, unconfirmed 0, errors 0
+Cleaned up 800 fixture rows for runTag mxbh85qy-tk5.
+Post-run RecoveryLog check: 0 unsettled, 0 unresolved conflict(s), 0 unreachable log(s).
+
+120 runs written to /tmp/rr-c2-runner/validation/concurrency/case2_cloud.md
+Selected isolation level: READ COMMITTED

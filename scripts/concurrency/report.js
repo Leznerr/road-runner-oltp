@@ -4,7 +4,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const OUTPUT_DIR = path.resolve(__dirname, '../../validation/concurrency');
-const INCONSISTENT_ERROR_CODES = new Set(['UNCERTAIN_COMMIT', 'ROLLBACK_FAILED', 'REPLICATION_FAILED']);
+const INCONSISTENT_ERROR_CODES = new Set([
+  'UNCERTAIN_COMMIT',
+  'ROLLBACK_FAILED',
+  'REPLICATION_FAILED',
+  'STALE_READ',
+  'UNCOMMITTED_OR_ABORTED_READ',
+  'INVALID_READ_VALUE',
+  'INVALID_READ_ROW',
+  'STALE_AFTER_FAILED_REPLICATION',
+]);
 const LEVEL_STRENGTH = Object.freeze(['READ UNCOMMITTED', 'READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE']);
 const CASE_TITLES = Object.freeze({
   1: 'Case 1 — concurrent reads of the same order',
@@ -66,6 +75,12 @@ function isValidCase1Run(run) {
   );
 }
 
+function isValidCase2Run(run) {
+  if (!run || run.error || run.converged === false) return false;
+  if (run.valid === false || run.placedCorrectly === false) return false;
+  return Array.isArray(run.readers) && run.readers.length > 0;
+}
+
 /** One aggregated row per level × placement (× reader node for Case 2). */
 function aggregateCaseRuns(caseNumber, runs) {
   if (caseNumber === 1) {
@@ -102,7 +117,7 @@ function aggregateCaseRuns(caseNumber, runs) {
     return {
       header: [
         'Level', 'Run', 'Reader copy', 'Trials', 'Dirty read', 'Non-repeatable read', 'Sees committed value',
-        'Blocked', 'Blocked (ms)', 'Replication held back (ms)', 'Copies match',
+        'Blocked', 'Blocked (ms)', 'Replication held back (ms)', 'Copies match', 'Older replica', 'Valid',
       ],
       rows: sortedGroups(groups).map(([, g]) => [
         g[0].run.level,
@@ -114,8 +129,10 @@ function aggregateCaseRuns(caseNumber, runs) {
         formatRate(g.map((x) => x.sawCommittedValue)),
         formatRate(g.map((x) => x.blocked)),
         formatMeanSd(g.filter((x) => x.blocked).map((x) => x.blockedMs)),
-        formatMeanSd(g.map((x) => x.run.replicationBlockedMs), 0),
+        formatMeanSd(g.map((x) => x.run.replicationBlockedMs).filter((v) => typeof v === 'number'), 0),
         formatRate(g.map((x) => x.run.converged)),
+        formatRate(g.map((x) => Boolean(x.sawOlderCommittedReplica))),
+        formatRate(g.map((x) => isValidCase2Run(x.run))),
       ]),
     };
   }
@@ -274,10 +291,17 @@ function aggregateBenchmarks(benchmarks) {
   return [...groups.entries()]
     .sort(([a], [b]) => levelOrder(a) - levelOrder(b))
     .map(([level, g]) => {
-      const tps = g.map((b) => b.txPerSecond);
+      const confirmedTps = g.map((b) =>
+        typeof b.confirmedConsistentTps === 'number' ? b.confirmedConsistentTps : b.txPerSecond
+      );
+      const localTps = g.map((b) =>
+        typeof b.localCommitTps === 'number' ? b.localCommitTps : b.txPerSecond
+      );
       const errors = {};
       for (const b of g) {
-        for (const [code, count] of Object.entries(b.errors)) errors[code] = (errors[code] || 0) + count;
+        for (const [code, count] of Object.entries(b.errors || {})) {
+          errors[code] = (errors[code] || 0) + count;
+        }
       }
       return {
         level,
@@ -285,14 +309,62 @@ function aggregateBenchmarks(benchmarks) {
         workers: g[0].workers,
         durationS: g[0].durationS,
         rows: g[0].rows,
-        txPerSecondMean: mean(tps),
-        txPerSecondSd: standardDeviation(tps),
-        tx: tps,
+        txPerSecondMean: mean(confirmedTps),
+        txPerSecondSd: standardDeviation(confirmedTps),
+        tx: confirmedTps,
+        confirmedConsistentTpsMean: mean(confirmedTps),
+        confirmedConsistentTpsSd: standardDeviation(confirmedTps),
+        confirmedTps,
+        localCommitTpsMean: mean(localTps),
+        localCommitTpsSd: standardDeviation(localTps),
+        localCommitTps: localTps,
+        p50Ms: g.map((b) => (typeof b.p50Ms === 'number' ? b.p50Ms : b.p95Ms)),
         p95Ms: g.map((b) => b.p95Ms),
+        maxMs: g.map((b) => (typeof b.maxMs === 'number' ? b.maxMs : b.p95Ms)),
         writeP95Ms: g.map((b) => b.writeP95Ms),
+        lockWaitP95Ms: g.map((b) => (b.lockWaitMs && typeof b.lockWaitMs.p95Ms === 'number' ? b.lockWaitMs.p95Ms : 0)),
+        attemptedOps: g.reduce((a, b) => a + (b.attemptedOps || 0), 0),
+        successfulReads: g.reduce((a, b) => a + (b.successfulReads ?? b.reads ?? 0), 0),
+        failedReads: g.reduce((a, b) => a + (b.failedReads || 0), 0),
+        localCommittedWrites: g.reduce((a, b) => a + (b.localCommittedWrites ?? b.writes ?? 0), 0),
+        confirmedReplicatedWrites: g.reduce((a, b) => a + (b.confirmedReplicatedWrites ?? b.writes ?? 0), 0),
+        unconfirmedPropagationWrites: g.reduce((a, b) => a + (b.unconfirmedPropagationWrites || 0), 0),
+        failedWrites: g.reduce((a, b) => a + (b.failedWrites || 0), 0),
+        failedTransactions: g.reduce((a, b) => a + (b.failedTransactions || 0), 0),
+        blockingCount: g.reduce((a, b) => a + (b.blockingCount || 0), 0),
+        lockTimeouts: g.reduce((a, b) => a + (b.lockTimeouts || 0), 0),
         retries: g.reduce((a, b) => a + b.retries, 0),
         errors,
         divergentRows: g.reduce((a, b) => a + b.divergentRows, 0),
+        missingRows: g.reduce((a, b) => a + (b.missingRows || 0), 0),
+        misplacedRows: g.reduce((a, b) => a + (b.misplacedRows || 0), 0),
+        valueMismatchRows: g.reduce((a, b) => a + (b.valueMismatchRows || 0), 0),
+        ambiguousObservations: {
+          uncommittedOrPreCommitReads: g.reduce(
+            (a, b) => a + ((b.ambiguousObservations && b.ambiguousObservations.uncommittedOrPreCommitReads) || 0),
+            0
+          ),
+          staleReads: g.reduce(
+            (a, b) => a + ((b.ambiguousObservations && b.ambiguousObservations.staleReads) || 0),
+            0
+          ),
+          replicaLagReads: g.reduce(
+            (a, b) => a + ((b.ambiguousObservations && b.ambiguousObservations.replicaLagReads) || 0),
+            0
+          ),
+          staleBehindFailedReplicationReads: g.reduce(
+            (a, b) => a + ((b.ambiguousObservations && b.ambiguousObservations.staleBehindFailedReplicationReads) || 0),
+            0
+          ),
+          failedOrAbortedWriteReads: g.reduce(
+            (a, b) => a + ((b.ambiguousObservations && b.ambiguousObservations.failedOrAbortedWriteReads) || 0),
+            0
+          ),
+          unknownValueReads: g.reduce(
+            (a, b) => a + ((b.ambiguousObservations && b.ambiguousObservations.unknownValueReads) || 0),
+            0
+          ),
+        },
       };
     });
 }
@@ -326,6 +398,12 @@ function selectIsolationLevel(runs, benchmarkSummaries) {
     if (levelRuns.some((r) => r.lostUpdate)) reasons.push('lost update observed');
     if (levelRuns.some((r) => r.converged === false)) reasons.push('copies diverged in a case run');
     if (bench.divergentRows > 0) reasons.push(`${bench.divergentRows} divergent rows after benchmark`);
+    if ((bench.missingRows || 0) > 0) reasons.push(`${bench.missingRows} missing rows after benchmark`);
+    if ((bench.misplacedRows || 0) > 0) reasons.push(`${bench.misplacedRows} misplaced rows after benchmark`);
+    if ((bench.valueMismatchRows || 0) > 0) reasons.push(`${bench.valueMismatchRows} value mismatch rows after benchmark`);
+    if ((bench.unconfirmedPropagationWrites || 0) > 0) {
+      reasons.push(`${bench.unconfirmedPropagationWrites} write(s) lacked confirmed replication`);
+    }
     const badErrors = Object.keys(bench.errors).filter((code) => INCONSISTENT_ERROR_CODES.has(code));
     if (badErrors.length) reasons.push(`benchmark errors: ${badErrors.join(', ')}`);
     return {
@@ -367,16 +445,16 @@ function selectionSentence(selection) {
     .map((v) => `${v.level} ${Math.round(v.blockingMs)} ms`)
     .join(', ');
   return (
-    `**Selected level:** ${selection.selected}. ${selection.tied.join(', ')} are statistically tied on throughput ` +
-    `(within one combined standard deviation of ${selection.best}), so the one that blocks readers and replication ` +
-    `the least is chosen. Mean blocking per run: ${blocking}.`
+    `**Selected level:** ${selection.selected}. ${selection.tied.join(', ')} fall within one combined standard deviation ` +
+    `of the highest mean throughput (${selection.best}), so the heuristic prefers the level that blocks readers and ` +
+    `replication the least. Mean blocking per run: ${blocking}.`
   );
 }
 
 function isFailedRun(caseNumber, run) {
   if (!run) return true;
   if (caseNumber === 1) return !isValidCase1Run(run);
-  if (caseNumber === 2) return Boolean(run.error || run.converged === false || !run.readers || run.readers.length === 0);
+  if (caseNumber === 2) return !isValidCase2Run(run);
   return Boolean(run.pass === false || run.error);
 }
 
@@ -400,14 +478,20 @@ function loadPreservedFailures(jsonPath, caseNumber) {
 }
 
 function buildCaseMarkdown({
-  caseNumber, target, environment, runs, baselineRuns, benchmarkSummaries, selection, repeat, preservedFailures = [],
+  caseNumber, target, environment, runs, baselineRuns, benchmarkSummaries, selection, repeat, preservedFailures = [], preservedBenchmarks = [],
 }) {
   const { header, rows } = aggregateCaseRuns(caseNumber, runs);
+  const harnessCommit = environment.harnessCommit || environment.gitCommit || 'unknown';
+  const deployedAppCommit = environment.deployedAppCommit || environment.gitCommit || 'unknown';
+  const commitDesc =
+    harnessCommit === deployedAppCommit
+      ? `from commit \`${harnessCommit}\``
+      : `using harness commit \`${harnessCommit}\` against deployed app commit \`${deployedAppCommit}\``;
   const parts = [
     `# ${CASE_TITLES[caseNumber]} (${target})`,
     '',
-    `Generated ${environment.generatedAt} from commit \`${environment.gitCommit}\` on MySQL ${environment.mysqlVersions.join(', ')}.`,
-    `Replication during this run: **${environment.replication}**. Lock timeout ${environment.lockTimeoutS} s. ` +
+    `Generated ${environment.generatedAt} ${commitDesc} on MySQL ${environment.mysqlVersions.join(', ')}.`,
+    `Replication during this run: **${environment.replication}** (post-commit synchronous propagation attempted before returning the normal response; not atomic across both databases). Lock timeout ${environment.lockTimeoutS} s. ` +
       `Each placement × level was run **${repeat}** time(s); rates show how many trials showed the effect, timings are mean ± sd.`,
     '',
     '## Runs (with the transaction coordinator)',
@@ -439,34 +523,63 @@ function buildCaseMarkdown({
       '',
       '## Throughput by isolation level',
       '',
-      `${b0.workers} workers × ${b0.durationS} s over ${b0.rows} orders; 70% reads, 30% writes; ${b0.trials} trial(s) per level.`,
+      `${b0.workers} workers × ${b0.durationS} s over ${b0.rows} orders; 70% reads, 30% writes; ${b0.trials} trial(s) per level. ` +
+        'Confirmed-consistent tx/s counts only reads whose observed values come from committed non-superseded ledger entries plus writes with confirmed propagation (`applied`); uncommitted/pre-commit, stale, or unconfirmed observations are excluded and classified separately.',
       '',
       markdownTable(
-        ['Level', 'tx/s (mean ± sd)', 'p95 (ms)', 'Write p95 (ms)', 'Retries', 'Errors', 'Divergent rows', 'Blocking per run (ms)', 'Consistent'],
+        [
+          'Level',
+          'Confirmed tx/s (mean ± sd)',
+          'Local commit tx/s (mean ± sd)',
+          'p50 / p95 (ms)',
+          'Write p95 (ms)',
+          'Ambiguous reads (pre-commit / stale / lag)',
+          'Lock timeouts / retries',
+          'Errors',
+          'Integrity issues (div/miss/mispl/val)',
+          'Blocking per run (ms)',
+          'Consistent',
+        ],
         benchmarkSummaries.map((b) => {
           const verdict = selection.verdicts.find((v) => v.level === b.level);
+          const amb = b.ambiguousObservations || {};
+          const integrityIssues =
+            (b.divergentRows || 0) +
+            (b.missingRows || 0) +
+            (b.misplacedRows || 0) +
+            (b.valueMismatchRows || 0);
           return [
             b.level,
-            formatMeanSd(b.tx),
-            formatMeanSd(b.p95Ms, 2),
+            formatMeanSd(b.confirmedTps || b.tx),
+            formatMeanSd(b.localCommitTps || b.tx),
+            `${formatMeanSd(b.p50Ms || b.p95Ms, 2)} / ${formatMeanSd(b.p95Ms, 2)}`,
             formatMeanSd(b.writeP95Ms, 2),
-            b.retries,
+            `${amb.uncommittedOrPreCommitReads || 0} / ${amb.staleReads || 0} / ${amb.replicaLagReads || 0}`,
+            `${b.lockTimeouts || 0} / ${b.retries}`,
             Object.entries(b.errors).map(([k, v]) => `${k}: ${v}`).join(', ') || 'none',
-            b.divergentRows,
+            `${integrityIssues} (${b.divergentRows || 0}/${b.missingRows || 0}/${b.misplacedRows || 0}/${b.valueMismatchRows || 0})`,
             Math.round(verdict.blockingMs),
             verdict.consistent ? 'yes' : `no (${verdict.reasons.join('; ')})`,
           ];
         })
       ),
       '',
-      selectionSentence(selection)
+      selectionSentence(selection),
+      '',
+      '> **Preliminary single-case heuristic only:** Final system-wide isolation-level selection depends on Cases 1, 2, and 3 combined and is deferred to Issue #24.'
     );
+    if (preservedBenchmarks.length > 0) {
+      parts.push(
+        '',
+        `> **Preserved prior benchmarks:** ${preservedBenchmarks.length} prior benchmark batch(es) remain archived in \`case${caseNumber}_${target}.json\` (\`preservedBenchmarks\`).`
+      );
+    }
   }
   return parts.join('\n') + '\n';
 }
 
 function writeCaseReport({
-  caseNumber, target, environment, runs, baselineRuns = [], benchmarks = [], repeat = 1, outDir = OUTPUT_DIR,
+  caseNumber, target, environment, runs, baselineRuns = [], benchmarks = [], preservedBenchmarks = [], repeat = 1, outDir = OUTPUT_DIR,
 }) {
   fs.mkdirSync(outDir, { recursive: true });
   const base = path.join(outDir, `case${caseNumber}_${target}`);
@@ -488,6 +601,7 @@ function writeCaseReport({
         benchmarkSummaries,
         selection,
         ...(preservedFailures.length ? { preservedFailures } : {}),
+        ...(preservedBenchmarks.length ? { preservedBenchmarks } : {}),
       },
       null,
       2
@@ -505,6 +619,7 @@ function writeCaseReport({
       selection,
       repeat,
       preservedFailures,
+      preservedBenchmarks,
     })
   );
   let recordsPath = null;
@@ -540,6 +655,7 @@ module.exports = {
   formatRate,
   aggregateCaseRuns,
   isValidCase1Run,
+  isValidCase2Run,
   aggregateBaselineRuns,
   aggregateBenchmarks,
   buildCase3TestRecords,

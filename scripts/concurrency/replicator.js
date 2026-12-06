@@ -53,6 +53,14 @@ function createSignalingReplicator(inner) {
     events.emit('committed', mutation);
     try {
       const outcome = await inner.replicateMutation(mutation);
+      if (outcome && Array.isArray(outcome.divergedColumns) && outcome.divergedColumns.length > 0) {
+        const err = Object.assign(
+          new Error(`Replication diverged on ${outcome.divergedColumns.join(', ')}`),
+          { code: 'REPLICATION_DIVERGED', outcome }
+        );
+        events.emit('replicationFailed', mutation, err);
+        return outcome;
+      }
       events.emit('replicated', mutation, outcome);
       return outcome;
     } catch (err) {
@@ -61,16 +69,40 @@ function createSignalingReplicator(inner) {
     }
   }
 
-  function waitFor(eventName, id) {
-    return new Promise((resolve) => {
+  function waitFor(eventName, id, { timeoutMs = null } = {}) {
+    let cleanup = () => {};
+    let settled = false;
+    const promise = new Promise((resolve, reject) => {
+      let timer = null;
       const listener = (mutation, ...rest) => {
-        if (mutation.id === id) {
-          events.off(eventName, listener);
+        if (mutation && mutation.id === id && !settled) {
+          settled = true;
+          cleanup();
           resolve({ mutation, rest, at: performance.now() });
         }
       };
+      cleanup = () => {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        events.off(eventName, listener);
+      };
       events.on(eventName, listener);
+      if (typeof timeoutMs === 'number' && timeoutMs > 0) {
+        timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            cleanup();
+            reject(Object.assign(new Error(`Timed out waiting for ${eventName} on order ${id}`), {
+              code: 'SIGNAL_WAIT_TIMEOUT',
+            }));
+          }
+        }, timeoutMs);
+      }
     });
+    promise.cancel = cleanup;
+    return promise;
   }
 
   return Object.freeze({
@@ -78,6 +110,11 @@ function createSignalingReplicator(inner) {
     innerStatus: inner.status,
     replicateMutation,
     waitFor,
+    on: (eventName, listener) => events.on(eventName, listener),
+    off: (eventName, listener) => events.off(eventName, listener),
+    once: (eventName, listener) => events.once(eventName, listener),
+    removeListener: (eventName, listener) => events.removeListener(eventName, listener),
+    listenerCount: (eventName) => events.listenerCount(eventName),
   });
 }
 
