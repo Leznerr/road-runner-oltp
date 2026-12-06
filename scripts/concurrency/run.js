@@ -20,9 +20,12 @@
  *                              (default 1). Reports show rates (k/n) and mean ± sd.
  *   --baseline                 Case 3 only: also run the same writers WITHOUT the coordinator
  *                              (plain local transactions) as a control group.
+ *   --keep-fixtures            Leave this run's fixtures in place so verify.js can re-check
+ *                              them independently (verify.js --cleanup removes them).
  *
- * Every run uses fixture orders prefixed `MCO2-TEST-` above the current max id;
- * they are removed from all three nodes when the harness exits.
+ * Case 3 runs every placement on an odd and an even order. Every run uses fixture
+ * orders prefixed `MCO2-TEST-` above the current max id; they are removed from all
+ * three nodes when the harness exits unless --keep-fixtures is given.
  */
 
 const { execFileSync } = require('node:child_process');
@@ -36,6 +39,7 @@ const { createTransactionCoordinator } = require('../../src/transactions');
 const { LEVELS, PLACEMENTS, CASE_RUNNERS, runUncoordinatedWritesCase } = require('./cases');
 const { measureIsolationLevelThroughput } = require('./bench');
 const { removeFixtures } = require('./fixtures');
+const { createIsolationProbe } = require('./probe');
 const { createSignalingReplicator, createStandInReplicator } = require('./replicator');
 const { createTelemetryPoolManager } = require('./telemetry');
 const { writeCaseReport } = require('./report');
@@ -66,6 +70,8 @@ function parseHarnessOptions(argv) {
       'harness-commit': { type: 'string', default: '' },
       'app-commit': { type: 'string', default: '' },
       baseline: { type: 'boolean', default: false },
+      'keep-fixtures': { type: 'boolean', default: false },
+      'output-name': { type: 'string', default: '' },
     },
     strict: true,
   });
@@ -89,6 +95,9 @@ function parseHarnessOptions(argv) {
   if (!Number.isInteger(seed) || seed < 1) throw new Error('--seed must be a positive integer');
   if (values['bench-only'] && !values.bench) throw new Error('--bench-only requires --bench');
   if (values.baseline && caseNumber !== 3) throw new Error('--baseline applies to --case 3 only');
+  if (values['output-name'] && !/^[a-z0-9_]{1,60}$/.test(values['output-name'])) {
+    throw new Error('--output-name must be 1..60 of a-z, 0-9 and _');
+  }
 
   return {
     caseNumber,
@@ -106,6 +115,8 @@ function parseHarnessOptions(argv) {
     repeat,
     seed,
     baseline: values.baseline,
+    keepFixtures: values['keep-fixtures'],
+    outputName: values['output-name'] || null,
   };
 }
 
@@ -270,9 +281,10 @@ async function runHarness(options, deps = {}) {
     ? createStandInReplicator({ poolManager, lockTimeoutS: config.transactions.lockTimeoutS })
     : roleC;
   const signals = createSignalingReplicator(inner);
+  const probe = createIsolationProbe(poolManager);
   const coordinator = createTransactionCoordinator({
     config,
-    poolManager,
+    poolManager: probe.poolManager,
     replicationManager: signals,
     recoveryManager,
   });
@@ -289,6 +301,7 @@ async function runHarness(options, deps = {}) {
     telemetry: poolManager.telemetry || null,
     coordinator,
     signals,
+    probe,
     runTag: `${Date.now().toString(36)}-${process.pid.toString(36)}`,
     next: () => {
       sequence += 1;
@@ -323,6 +336,9 @@ async function runHarness(options, deps = {}) {
       }
     );
 
+    environment.runTag = ctx.runTag;
+    environment.keepFixtures = options.keepFixtures;
+
     if (options.preserveCaseRuns) {
       const prior = JSON.parse(fs.readFileSync(options.preserveCaseRuns, 'utf8'));
       if (prior.caseNumber !== options.caseNumber || prior.target !== options.target) {
@@ -351,57 +367,64 @@ async function runHarness(options, deps = {}) {
 
     if (!options.benchOnly) {
       const runner = runners[options.caseNumber];
+      const parities = options.caseNumber === 3 ? ['odd', 'even'] : [null];
       for (const level of options.levels) {
         for (const placement of PLACEMENTS[options.caseNumber]) {
           for (let trial = 1; trial <= options.repeat; trial += 1) {
-            try {
-              const result = await runner(ctx, level, placement);
-              runs.push({ ...result, trial });
-            } catch (err) {
-              const errorCode = (err && (err.code || err.message)) || 'RUNNER_ERROR';
-              const now = new Date().toISOString();
-              runs.push({
-                case: options.caseNumber,
-                startedAt: now,
-                endedAt: now,
-                level,
-                placement: placement.id,
-                placementLabel: placement.label,
-                trial,
-                overlapped: false,
-                consistent: false,
-                converged: false,
-                placedCorrectly: false,
-                valid: false,
-                error: errorCode,
-                ...(options.caseNumber === 2 ? { readers: [] } : {}),
-                ...(options.caseNumber === 3
-                  ? { writers: [], serialized: false, lostUpdate: false, pass: false }
-                  : {}),
-              });
-              runError = runError || err;
-            }
-            if (options.baseline && !placement.ops) {
+            for (const parity of parities) {
               try {
-                baselineRuns.push({ ...(await runUncoordinatedWritesCaseFn(ctx, level, placement)), trial });
+                const result = await runner(ctx, level, placement, parity);
+                runs.push({ ...result, trial });
               } catch (err) {
-                const errorCode = (err && (err.code || err.message)) || 'BASELINE_RUNNER_ERROR';
-                baselineRuns.push({
-                  case: 3,
-                  mode: 'uncoordinated',
+                const errorCode = (err && (err.code || err.message)) || 'RUNNER_ERROR';
+                const now = new Date().toISOString();
+                runs.push({
+                  case: options.caseNumber,
+                  startedAt: now,
+                  endedAt: now,
                   level,
                   placement: placement.id,
                   placementLabel: placement.label,
+                  ...(parity ? { fragment: parity } : {}),
                   trial,
-                  sameCopy: false,
-                  aborted: [errorCode],
-                  lostUpdate: false,
-                  diverged: null,
-                  writers: [],
-                  finalValues: {},
+                  errorMessage: err && err.message,
+                  overlapped: false,
+                  consistent: false,
+                  converged: false,
+                  placedCorrectly: false,
+                  valid: false,
                   error: errorCode,
+                  ...(options.caseNumber === 2 ? { readers: [] } : {}),
+                  ...(options.caseNumber === 3
+                    ? { writers: [], serialized: false, lostUpdate: false, pass: false }
+                    : {}),
                 });
                 runError = runError || err;
+              }
+              if (options.baseline && !placement.ops) {
+                try {
+                  baselineRuns.push({ ...(await runUncoordinatedWritesCaseFn(ctx, level, placement, parity)), trial });
+                } catch (err) {
+                  const errorCode = (err && (err.code || err.message)) || 'BASELINE_RUNNER_ERROR';
+                  baselineRuns.push({
+                    case: 3,
+                    mode: 'uncoordinated',
+                    level,
+                    placement: placement.id,
+                    placementLabel: placement.label,
+                    ...(parity ? { fragment: parity } : {}),
+                    trial,
+                    errorMessage: err && err.message,
+                    sameCopy: false,
+                    aborted: [errorCode],
+                    lostUpdate: false,
+                    diverged: null,
+                    writers: [],
+                    finalValues: {},
+                    error: errorCode,
+                  });
+                  runError = runError || err;
+                }
               }
             }
           }
@@ -446,8 +469,12 @@ async function runHarness(options, deps = {}) {
     let reportError = null;
 
     try {
-      const removed = await removeFixturesFn(poolManager, ctx.runTag);
-      console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+      if (options.keepFixtures) {
+        console.log(`Kept fixtures for runTag ${ctx.runTag}; verify, then clean up with verify.js --cleanup.`);
+      } else {
+        const removed = await removeFixturesFn(poolManager, ctx.runTag);
+        console.log(`Cleaned up ${removed} fixture rows for runTag ${ctx.runTag}.`);
+      }
     } catch (err) {
       cleanupError = err;
       console.error(`Failed to clean up fixtures for runTag ${ctx.runTag}:`, err);
@@ -504,6 +531,7 @@ async function runHarness(options, deps = {}) {
           benchmarks,
           preservedBenchmarks,
           repeat: options.repeat,
+          basename: options.outputName,
         });
         console.log(`\n${runs.length} runs written to ${report.markdownPath}`);
         if (report.recordsPath) console.log(`Test records written to ${report.recordsPath} (and .csv)`);

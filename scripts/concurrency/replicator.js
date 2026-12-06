@@ -105,11 +105,24 @@ function createSignalingReplicator(inner) {
     return promise;
   }
 
+  /** Collects every committed mutation of order `id`, in commit order, until `stop()`. */
+  function collectCommits(id) {
+    const commits = [];
+    const listener = (mutation) => {
+      if (mutation.id === id) {
+        commits.push({ op: mutation.op, sourceNode: mutation.sourceNode, committedAt: mutation.committedAt });
+      }
+    };
+    events.on('committed', listener);
+    return { commits, stop: () => events.off('committed', listener) };
+  }
+
   return Object.freeze({
     status: 'active',
     innerStatus: inner.status,
     replicateMutation,
     waitFor,
+    collectCommits,
     on: (eventName, listener) => events.on(eventName, listener),
     off: (eventName, listener) => events.off(eventName, listener),
     once: (eventName, listener) => events.once(eventName, listener),

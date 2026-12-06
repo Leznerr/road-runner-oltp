@@ -58,10 +58,14 @@ function levelOrder(level) {
 
 function sortedGroups(groups) {
   return [...groups.entries()].sort(([a], [b]) => {
-    const [la, pa] = a.split('|');
-    const [lb, pb] = b.split('|');
-    return levelOrder(la) - levelOrder(lb) || pa.localeCompare(pb);
+    const [la, ...ra] = a.split('|');
+    const [lb, ...rb] = b.split('|');
+    return levelOrder(la) - levelOrder(lb) || ra.join('|').localeCompare(rb.join('|'));
   });
+}
+
+function isCase3Coordinated(r) {
+  return r.mode !== 'uncoordinated' && !r.error;
 }
 
 function isValidCase1Run(run) {
@@ -137,8 +141,16 @@ function aggregateCaseRuns(caseNumber, runs) {
     };
   }
 
-  const coordinated = runs.filter((r) => r.mode !== 'uncoordinated');
-  const groups = groupBy(coordinated, (r) => `${r.level}|${r.placement}`);
+  return case3Table(runs.filter((r) => r.mode !== 'uncoordinated' && r.crossNode !== false));
+}
+
+/** Writers served by the same node: a control, kept out of the cross-node counts. */
+function aggregateSameNodeRuns(runs) {
+  return case3Table(runs.filter((r) => r.mode !== 'uncoordinated' && r.crossNode === false));
+}
+
+function case3Table(coordinated) {
+  const groups = groupBy(coordinated, (r) => `${r.level}|${r.placement}|${r.fragment || ''}`);
   return {
     header: [
       'Level', 'Run', 'Writers (op: served by → wrote ⇒ replicated to)', 'Trials', 'Serialized', 'Lost update',
@@ -161,6 +173,49 @@ function aggregateCaseRuns(caseNumber, runs) {
           g.map((r) => (Array.isArray(r.writers) && r.writers[1] ? r.writers[1].lockWaitMs : null)).filter((v) => typeof v === 'number')
         ),
         formatRate(g.map((r) => r.pass !== false)),
+      ];
+    }),
+  };
+}
+
+const OP_PAIRS = Object.freeze(['update/update', 'update/delete', 'delete/update']);
+const REPLICATION_SEMANTICS =
+  'post-commit synchronous propagation, attempted before the normal response returns; not atomic across both databases';
+
+function replicationDirections(run) {
+  return run.writers
+    .filter((w) => w.outcome === 'committed' && w.writeNode && w.replicatedTo)
+    .map((w) => (w.writeNode === 'central' ? 'central→fragment' : 'fragment→central'));
+}
+
+/** Per level: passing cross-node trials and which fragments, op pairs and directions they covered. */
+function case3Coverage(runs, minimum = 3) {
+  const levels = [...new Set(runs.filter((r) => r.mode !== 'uncoordinated').map((r) => r.level))].sort(
+    (a, b) => levelOrder(a) - levelOrder(b)
+  );
+  return {
+    header: [
+      'Level', 'Cross-node trials passed', 'Both committed on different nodes', 'Expected rejection',
+      'Odd', 'Even', ...OP_PAIRS, 'Directions', 'Errored trials', `≥${minimum} cross-node commits`,
+    ],
+    rows: levels.map((level) => {
+      const levelRuns = runs.filter((r) => r.level === level && r.mode !== 'uncoordinated');
+      const cross = levelRuns.filter((r) => !r.error && r.crossNode !== false);
+      const passed = cross.filter((r) => r.pass);
+      const count = (pred) => passed.filter(pred).length;
+      const directions = [...new Set(passed.flatMap(replicationDirections))].sort();
+      const crossCommits = count((r) => r.crossNodeCommit === true);
+      return [
+        level,
+        `${passed.length}/${cross.length}`,
+        crossCommits,
+        count((r) => r.kind === 'expected-rejection'),
+        count((r) => r.fragment === 'odd'),
+        count((r) => r.fragment === 'even'),
+        ...OP_PAIRS.map((pair) => count((r) => (r.ops || ['update', 'update']).join('/') === pair)),
+        directions.join(', ') || '—',
+        levelRuns.filter((r) => r.error).length,
+        crossCommits >= minimum ? 'yes' : 'no',
       ];
     }),
   };
@@ -193,11 +248,46 @@ function describeOutcome(w) {
 }
 
 /** Case 3 runs in the prescribed software-testing record format, one record per trial. */
+const CHECK_LABELS = Object.freeze({
+  serialized: 'not serialized',
+  noLostUpdate: 'lost update',
+  copiesCorrect: 'final copies differ from the expected row',
+  copiesEqual: 'copies differ from each other',
+  placedCorrectly: 'row found on the wrong fragment',
+  outcomesAsExpected: 'unexpected commit/rollback outcome',
+  replicationApplied: 'propagation failed',
+  isolationConfirmed: 'isolation level not confirmed',
+  overlapped: 'transactions did not overlap',
+  commitOrderCorrect: 'global commit order wrong',
+  initialCopiesEqual: 'copies differed before the trial',
+});
+const KIND_LABELS = Object.freeze({
+  'both-committed': 'both writes committed',
+  'expected-rejection': 'one write committed, the other was rejected as expected (NOT_FOUND)',
+});
+
+/** Failure reasons for runs recorded before judgeCase3Trial itemized its checks. */
+function legacyFailures(r) {
+  const failed = [];
+  if (!r.serialized) failed.push('not serialized');
+  if (r.lostUpdate) failed.push('lost update');
+  if (!r.converged) failed.push('final copies wrong');
+  if (r.outcomesAsExpected === false) failed.push('unexpected commit/rollback outcome');
+  if (r.replicationApplied === false) failed.push('propagation failed');
+  if (r.placedCorrectly === false) failed.push('row found on the wrong fragment');
+  if (r.isolationConfirmed === false) failed.push('isolation level not confirmed');
+  return failed;
+}
+
+function formatOrderRow(row) {
+  return `{${row.orderNumber}, user ${row.userId}, ${row.deliveryDate}, rider ${row.deliveryRiderId}}`;
+}
+
 function buildCase3TestRecords(runs, environment) {
   return runs
     .filter(
       (r) =>
-        r.mode !== 'uncoordinated' &&
+        isCase3Coordinated(r) &&
         Array.isArray(r.writers) &&
         r.writers.length >= 2 &&
         r.initial &&
@@ -211,30 +301,45 @@ function buildCase3TestRecords(runs, environment) {
       const input = r.writers
         .map((w, i) => `W${i + 1} ${w.op}${w.value === null ? '' : ` deliveryRiderId=${w.value}`} via ${w.servedBy}`)
         .join('; ');
-      const finals = Object.entries(r.finalCopies)
-        .map(([node, v]) => `${node}=${v === null ? 'absent' : v}`)
+      const finals = Object.entries(r.finalRows || r.finalCopies)
+        .map(([node, v]) => `${node}=${v === null ? 'absent' : typeof v === 'object' ? formatOrderRow(v) : v}`)
         .join(', ');
-      const failed = [];
-      if (!r.serialized) failed.push('not serialized');
-      if (r.lostUpdate) failed.push('lost update');
-      if (!r.converged) failed.push('final copies wrong');
-      if (r.outcomesAsExpected === false) failed.push('unexpected commit/rollback outcome');
-      if (r.replicationApplied === false) failed.push('propagation failed');
+      const failed = r.failedChecks ? r.failedChecks.map((k) => CHECK_LABELS[k] || k) : legacyFailures(r);
+      const isolation = r.writers
+        .map((w, i) => (w.confirmedIsolation ? `W${i + 1} ran at ${w.confirmedIsolation}` : null))
+        .filter(Boolean)
+        .join(', ');
+      const times = r.writers
+        .map((w, i) => (w.startedAt ? `W${i + 1} ${w.startedAt} → ${w.endedAt}` : null))
+        .filter(Boolean)
+        .join(', ');
       return [
-        `C3-${LEVEL_CODES[r.level] || r.level}-${r.placement}-T${r.trial}`,
+        `C3-${LEVEL_CODES[r.level] || r.level}-${r.placement}${r.fragment ? `-${r.fragment}` : ''}-T${r.trial}`,
         `Case 3 (write/write) / ${r.level}`,
         r.trial,
-        `Order ${r.orderId} (${Object.keys(r.initial.copies).join(' + ')}), initial deliveryRiderId ` +
-          Object.entries(r.initial.copies).map(([node, v]) => `${node}=${v}`).join(', '),
+        `Order ${r.orderId} (${Object.keys(r.initial.copies).join(' + ')}), initial ` +
+          (r.initial.row
+            ? `${formatOrderRow(r.initial.row)} on every copy${r.initial.copiesEqual === false ? ' (copies differed)' : ''}`
+            : `deliveryRiderId ${Object.entries(r.initial.copies).map(([node, v]) => `${node}=${v}`).join(', ')}`),
         `${r.placementLabel}. W1 pauses 300 ms after its write; W2 starts inside that pause.`,
         input,
         r.expected.text,
         `${describeOutcome(w1)}; ${describeOutcome(w2)}; commit order ${r.commitOrder.join(' → ')}; final ${finals}`,
         r.pass ? 'Pass' : 'Fail',
         [
-          failed.length ? failed.join(', ') : 'serialized, no lost change, copies correct',
+          failed.length
+            ? `failed: ${failed.join(', ')}`
+            : r.failedChecks
+              ? `all ${Object.keys(CHECK_LABELS).length} checks passed`
+              : 'serialized, no lost change, copies correct',
+          KIND_LABELS[r.kind] || null,
+          r.finalRows ? 'five fields compared' : 'deliveryRiderId compared (five fields not recorded)',
+          r.crossNode === false ? 'same-node control (not counted as cross-node)' : null,
           w2.lockWaitMs === null ? null : `W2 lock wait ${w2.lockWaitMs} ms`,
-          `commit ${environment.gitCommit}`,
+          isolation || null,
+          times || null,
+          `harness ${environment.gitCommit}`,
+          environment.deployedAppCommit ? `app ${environment.deployedAppCommit}` : null,
           environment.replication,
         ].filter(Boolean).join('; '),
       ];
@@ -247,7 +352,7 @@ function csvCell(value) {
 }
 
 function aggregateBaselineRuns(baselineRuns) {
-  const groups = groupBy(baselineRuns, (r) => `${r.level}|${r.placement}`);
+  const groups = groupBy(baselineRuns, (r) => `${r.level}|${r.placement}|${r.fragment || ''}`);
   return {
     header: ['Level', 'Run', 'Writers', 'Trials', 'Lost update', 'Aborted (code)', 'Copies diverged', 'Final values (expected +11)'],
     rows: sortedGroups(groups).map(([, g]) => {
@@ -397,6 +502,8 @@ function selectIsolationLevel(runs, benchmarkSummaries) {
     if (levelRuns.some((r) => (r.readers || []).some((x) => x.dirtyRead))) reasons.push('dirty read observed');
     if (levelRuns.some((r) => r.lostUpdate)) reasons.push('lost update observed');
     if (levelRuns.some((r) => r.converged === false)) reasons.push('copies diverged in a case run');
+    const errored = levelRuns.filter((r) => r.error).length;
+    if (errored) reasons.push(`${errored} case trial(s) errored`);
     if (bench.divergentRows > 0) reasons.push(`${bench.divergentRows} divergent rows after benchmark`);
     if ((bench.missingRows || 0) > 0) reasons.push(`${bench.missingRows} missing rows after benchmark`);
     if ((bench.misplacedRows || 0) > 0) reasons.push(`${bench.misplacedRows} misplaced rows after benchmark`);
@@ -503,6 +610,56 @@ function buildCaseMarkdown({
     parts.push('', `> **Preserved prior failures:** ${archivedFailedCount} failed trial(s) from previous run(s) remain archived in \`case${caseNumber}_${target}.json\` (\`preservedFailures\`).`);
   }
 
+  if (caseNumber === 3) {
+    const sameNode = aggregateSameNodeRuns(runs);
+    const coverage = case3Coverage(runs);
+    parts.push(
+      '',
+      '## Cross-node coverage per level',
+      '',
+      'Counts only passing trials whose two writers were served by different nodes. A trial passes only when every ' +
+        'check holds: the two transactions overlapped in time, they serialized and no change was lost, the global commit ' +
+        'order matches the order the writers finished, the copies were equal before the trial and every copy ends equal ' +
+        'to the expected serial row (or the row is gone from all of them), the row is absent from the other fragment, ' +
+        'each committed write propagated, the commit/rollback outcomes match the serial expectation, and MySQL accepted ' +
+        'the requested isolation level for each write. "Both committed on different nodes" counts trials where the two ' +
+        'writes really committed on two databases; "Expected rejection" counts delete/update trials where the update ' +
+        `was correctly rejected with NOT_FOUND. The ≥3 column uses only the first. Replication: ${REPLICATION_SEMANTICS}.`,
+      '',
+      markdownTable(coverage.header, coverage.rows)
+    );
+    if (sameNode.rows.length) {
+      parts.push(
+        '',
+        '## Same-node control (with the coordinator, both writers served by one node)',
+        '',
+        markdownTable(sameNode.header, sameNode.rows)
+      );
+    }
+  }
+
+  const failures = [...runs, ...baselineRuns].filter((r) => r.error);
+  if (failures.length) {
+    parts.push(
+      '',
+      '## Raw failures (trials that threw; rerun these levels as retests)',
+      '',
+      markdownTable(
+        ['Level', 'Run', 'Fragment', 'Trial', 'Mode', 'At', 'Code', 'Message'],
+        failures.map((r) => [
+          r.level,
+          r.placement,
+          r.fragment || '—',
+          r.trial,
+          r.mode || 'coordinated',
+          r.failedAt || r.startedAt || '—',
+          typeof r.error === 'string' ? r.error : r.error.code,
+          r.errorMessage || (r.error && r.error.message) || '—',
+        ])
+      )
+    );
+  }
+
   if (baselineRuns.length) {
     const baseline = aggregateBaselineRuns(baselineRuns);
     parts.push(
@@ -580,9 +737,10 @@ function buildCaseMarkdown({
 
 function writeCaseReport({
   caseNumber, target, environment, runs, baselineRuns = [], benchmarks = [], preservedBenchmarks = [], repeat = 1, outDir = OUTPUT_DIR,
+  basename = null,
 }) {
   fs.mkdirSync(outDir, { recursive: true });
-  const base = path.join(outDir, `case${caseNumber}_${target}`);
+  const base = path.join(outDir, basename || `case${caseNumber}_${target}`);
   const preservedFailures = loadPreservedFailures(`${base}.json`, caseNumber);
   const benchmarkSummaries = aggregateBenchmarks(benchmarks);
   const selection = benchmarkSummaries.length ? selectIsolationLevel(runs, benchmarkSummaries) : null;
@@ -631,8 +789,11 @@ function writeCaseReport({
       [
         `# ${CASE_TITLES[3]}: test records (${target})`,
         '',
-        `Generated ${environment.generatedAt} from commit \`${environment.gitCommit}\`. Replication: **${environment.replication}**.`,
-        `${records.filter((r) => r[8] === 'Pass').length}/${records.length} passed.`,
+        `Generated ${environment.generatedAt} from harness commit \`${environment.gitCommit}\`` +
+          `${environment.deployedAppCommit ? ` against deployed app commit \`${environment.deployedAppCommit}\`` : ''}. ` +
+          `Replication: **${environment.replication}** (${REPLICATION_SEMANTICS}).`,
+        `${records.filter((r) => r[8] === 'Pass').length}/${records.length} passed. ` +
+          `runTag \`${environment.runTag || 'unknown'}\`${environment.keepFixtures ? ' (fixtures kept for verify.js)' : ''}.`,
         '',
         markdownTable(TEST_RECORD_HEADER, records),
         '',
@@ -654,12 +815,17 @@ module.exports = {
   formatMeanSd,
   formatRate,
   aggregateCaseRuns,
+  aggregateSameNodeRuns,
+  case3Coverage,
   isValidCase1Run,
   isValidCase2Run,
   aggregateBaselineRuns,
   aggregateBenchmarks,
   buildCase3TestRecords,
+  formatOrderRow,
+  REPLICATION_SEMANTICS,
   TEST_RECORD_HEADER,
+  LEVEL_CODES,
   selectIsolationLevel,
   markdownTable,
   selectionSentence,

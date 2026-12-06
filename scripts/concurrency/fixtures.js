@@ -22,6 +22,25 @@ async function createFixture(coordinator, tag) {
   return result.order;
 }
 
+function parityOf(id) {
+  return Number(id) % 2 === 1 ? 'odd' : 'even';
+}
+
+/**
+ * Returns a fresh fixture on the requested fragment ('odd' or 'even'; null = any).
+ * IDs are allocated globally, so a fixture of the other parity is kept in
+ * `spares` for the next request instead of being wasted.
+ */
+async function takeFixture(coordinator, spares, parity, nextTag) {
+  if (parity && spares[parity] && spares[parity].length > 0) return spares[parity].shift();
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const order = await createFixture(coordinator, nextTag());
+    if (!parity || parityOf(order.id) === parity) return order;
+    (spares[parityOf(order.id)] ||= []).push(order);
+  }
+  throw new Error(`Could not allocate a ${parity} fixture after 4 attempts`);
+}
+
 /**
  * Removes harness fixtures created by `runTag` from all three nodes (or all
  * `MCO2-TEST-%` fixtures when `runTag` is omitted). Scoping by `runTag` avoids
@@ -62,6 +81,8 @@ function copiesConverged(copies) {
 module.exports = {
   FIXTURE_PREFIX,
   createFixture,
+  takeFixture,
+  parityOf,
   removeFixtures,
   readCopies,
   copiesConverged,
