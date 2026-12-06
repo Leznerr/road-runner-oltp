@@ -225,6 +225,7 @@ async function runFragmentOutageScenario(runNo, options, config) {
   const ids = [];
   let fragStopped = false;
   let restorationOk = true;
+  let reconciliationCompleted = false;
   let cleanupResult = null;
 
   try {
@@ -390,6 +391,7 @@ async function runFragmentOutageScenario(runNo, options, config) {
       `${pendingAfter.length} pending; ${targetLogs.map((e) => e.status).join(',')}`,
       pendingAfter.length === 0 && targetLogs.length >= 4 && targetLogs.every((e) => e.status === 'applied')
     );
+    reconciliationCompleted = true;
   } catch (err) {
     check('run completed without an unexpected error', 'no error', `${err.code || err.name}: ${err.message}`, false);
   } finally {
@@ -402,7 +404,7 @@ async function runFragmentOutageScenario(runNo, options, config) {
         log(`!! could not restart ${frag}: ${err.message}`);
       }
     }
-    const reconciled = checks.length > 0 && checks.every((c) => c.pass);
+    const reconciled = reconciliationCompleted && checks.length > 0 && checks.every((c) => c.pass);
     try {
       cleanupResult = await cleanup(admin, ids, {
         runTag: tag,

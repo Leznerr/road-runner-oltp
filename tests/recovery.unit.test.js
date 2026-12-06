@@ -955,6 +955,11 @@ test('recovery cleanup hardening: refuses unresolved/failed/unrestored/unreachab
         orders[nodeKey] = orders[nodeKey].filter((o) => !(idSet.has(o.id) && o.orderNumber.startsWith(prefix)));
         return [{ affectedRows: 1 }];
       }
+      if (/^SELECT id, orderNumber FROM Orders WHERE id IN/i.test(sql.trim())) {
+        const m = sql.match(/id IN \(([^)]+)\)/);
+        const idSet = new Set(m[1].split(',').map(Number));
+        return [orders[nodeKey].filter((o) => idSet.has(o.id))];
+      }
       if (/^SELECT COUNT\(\*\) AS n FROM Orders/i.test(sql.trim())) {
         const m = sql.match(/id IN \(([^)]+)\)/);
         const idSet = new Set(m[1].split(',').map(Number));
@@ -1056,7 +1061,7 @@ test('recovery cleanup hardening: refuses unresolved/failed/unrestored/unreachab
 
     // 5. SQL error during DELETE forces ok=false (cannot PASS) and preserves failure evidence
     const errPool = makeMockPool({
-      initialLogs: { odd: [{ seq: 40, op: 'update', order_id: 5005, source_node: 'odd', target_node: 'central', status: 'applied' }] },
+      initialLogs: { odd: [{ seq: 40, op: 'update', order_id: 5005, after_json: JSON.stringify({ orderNumber: 'MCO2-I23-RUN5-0' }), source_node: 'odd', target_node: 'central', status: 'applied' }] },
       throwDeleteOn: 'central',
     });
     const errRes = await cleanupVerifiedRun({
@@ -1071,12 +1076,53 @@ test('recovery cleanup hardening: refuses unresolved/failed/unrestored/unreachab
     assert.match(errRes.reason, /cleanup execution error/);
     assert.equal(fs.existsSync(errRes.preservedPath), true);
 
+    // 5b. Ownership mismatch on RecoveryLog or surviving Orders blocks deletion
+    const foreignLogPool = makeMockPool({
+      initialLogs: {
+        odd: [{ seq: 45, op: 'update', order_id: 5006, after_json: JSON.stringify({ orderNumber: 'CANONICAL-FOREIGN-1' }), source_node: 'odd', target_node: 'central', status: 'applied' }],
+      },
+      initialOrders: {
+        central: [{ id: 5006, orderNumber: 'MCO2-I23-RUN6-0' }],
+      },
+    });
+    const foreignLogRes = await cleanupVerifiedRun({
+      poolManager: foreignLogPool,
+      ids: [5006],
+      runTag: 'MCO2-I23-RUN6-',
+      reconciled: true,
+      restorationOk: true,
+      preserveDir: tmpDir,
+    });
+    assert.equal(foreignLogRes.ok, false);
+    assert.match(foreignLogRes.reason, /ownership mismatch/);
+    assert.equal(foreignLogPool.logs.odd.length, 1, 'foreign RecoveryLog entry must not be deleted');
+
+    const foreignOrderPool = makeMockPool({
+      initialLogs: {
+        odd: [{ seq: 46, op: 'update', order_id: 5007, after_json: JSON.stringify({ orderNumber: 'MCO2-I23-RUN7-0' }), source_node: 'odd', target_node: 'central', status: 'applied' }],
+      },
+      initialOrders: {
+        central: [{ id: 5007, orderNumber: 'haJZMwssvX' }],
+      },
+    });
+    const foreignOrderRes = await cleanupVerifiedRun({
+      poolManager: foreignOrderPool,
+      ids: [5007],
+      runTag: 'MCO2-I23-RUN7-',
+      reconciled: true,
+      restorationOk: true,
+      preserveDir: tmpDir,
+    });
+    assert.equal(foreignOrderRes.ok, false);
+    assert.match(foreignOrderRes.reason, /ownership mismatch/);
+    assert.equal(foreignOrderPool.orders.central.length, 1);
+
     // 6. Settled + reconciled + restored run deletes ONLY this run's ids + runTag and leaves other runs untouched
     const cleanPool = makeMockPool({
       initialLogs: {
         odd: [
-          { seq: 50, op: 'update', order_id: 6001, source_node: 'odd', target_node: 'central', status: 'applied' },
-          { seq: 51, op: 'update', order_id: 9999, source_node: 'odd', target_node: 'central', status: 'pending' },
+          { seq: 50, op: 'update', order_id: 6001, after_json: JSON.stringify({ orderNumber: 'MCO2-I23-R9-0' }), source_node: 'odd', target_node: 'central', status: 'applied' },
+          { seq: 51, op: 'update', order_id: 9999, after_json: JSON.stringify({ orderNumber: 'MCO2-I23-OTHER-0' }), source_node: 'odd', target_node: 'central', status: 'pending' },
         ],
       },
       initialOrders: {
@@ -1128,6 +1174,115 @@ test('supplemental audit verifies 14 cloud case records and 32 missed writes and
     const bad = auditCloudRecoveryRecords({ recordsPath: tamperedPath });
     assert.equal(bad.allChecksPass, false);
     assert.ok(bad.failures.some((f) => /five-field or placement mismatch/.test(f)));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('cloud-recovery exception after earlier passing check cannot authorize cleanup and preserves failed-run diagnostics before propagation', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { runFr1Fr2Run, finalizeCloudRunCleanup } = require('../scripts/recovery/cloud-recovery');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-cloud-exc-'));
+  try {
+    // 1. Direct finalizeCloudRunCleanup rejects when reconciliationCompleted !== true even if all checks so far passed
+    const helperCalls = [];
+    const incompleteClean = finalizeCloudRunCleanup({
+      opts: {},
+      runId: 'FR12-INCOMPLETE',
+      tag: 'MCO2-I23-FR12-R9-',
+      ids: [9001],
+      checks: [{ name: 'pre-outage baseline', expected: 'ok', actual: 'ok', pass: true }],
+      reconciliationCompleted: false,
+      unexpectedError: null,
+      restorationOk: true,
+      extra: {},
+      trace: ['started'],
+      check: () => {},
+      log: () => {},
+      preserveDir: tmpDir,
+      remoteHelperFn: (_opts, payload) => {
+        helperCalls.push(payload);
+        return { ok: false, cleaned: false, preserved: true, reason: 'reconciliation checks did not pass' };
+      },
+    });
+    assert.equal(helperCalls[0].reconciled, false, 'incomplete experiment must pass reconciled=false');
+    assert.equal(incompleteClean.ok, false);
+    assert.equal(incompleteClean.cleaned, false);
+    assert.ok(fs.existsSync(path.resolve(__dirname, '..', incompleteClean.preservedPath)));
+
+    // 2. Full runFr1Fr2Run: baseline check PASSES, then outage/HTTP step throws unexpectedly
+    const cleanupPayloads = [];
+    let createdSeq = 9100;
+    const fakeRow = (id, tagPrefix) => ({
+      id,
+      orderNumber: `${tagPrefix}0`,
+      userId: 100,
+      deliveryDate: '2026-12-10',
+      deliveryRiderId: 10,
+    });
+    const mysqlCalls = [];
+
+    await assert.rejects(
+      () =>
+        runFr1Fr2Run(1, {
+          deps: {
+            preserveDir: tmpDir,
+            createParityOrderViaApp: async (tagPrefix, wantFrag, ids) => {
+              createdSeq += 1;
+              const id = wantFrag === 'odd' ? (createdSeq % 2 === 1 ? createdSeq : (createdSeq += 1)) : (createdSeq % 2 === 0 ? createdSeq : (createdSeq += 1));
+              ids.push(id);
+              return { status: 201, body: { order: fakeRow(id, tagPrefix), placement: { fragmentNode: wantFrag } } };
+            },
+            remoteHelper: (_opts, payload) => {
+              if (payload.cmd === 'snapshot') {
+                const rows = { central: {}, odd: {}, even: {} };
+                for (const id of payload.ids) {
+                  const row = fakeRow(id, 'MCO2-I23-');
+                  rows.central[id] = row;
+                  rows[id % 2 === 1 ? 'odd' : 'even'][id] = row;
+                }
+                return { rows, logs: [] };
+              }
+              if (payload.cmd === 'cleanup_verified') {
+                cleanupPayloads.push(payload);
+                return { ok: false, cleaned: false, preserved: true, reason: 'reconciliation checks did not pass' };
+              }
+              throw new Error(`Unexpected remote cmd: ${payload.cmd}`);
+            },
+            mysqlControl: (_opts, nodeKey, action) => {
+              mysqlCalls.push(`${nodeKey}:${action}`);
+              return action === 'stop' ? 'inactive' : 'active';
+            },
+            httpJson: async () => {
+              throw new Error('SIMULATED_NETWORK_MID_RUN_FAILURE');
+            },
+          },
+        }),
+      (err) => {
+        assert.match(err.message, /SIMULATED_NETWORK_MID_RUN_FAILURE/);
+        assert.ok(err.failedRecord, 'failedRecord diagnostics attached before propagation');
+        assert.equal(err.failedRecord.passed, false);
+        assert.equal(err.failedRecord.checks[0].pass, true, 'earlier baseline check had passed');
+        assert.ok(
+          err.failedRecord.checks.some((c) => !c.pass && /SIMULATED_NETWORK_MID_RUN_FAILURE/.test(c.actual)),
+          'unexpected error recorded as FAIL'
+        );
+        assert.ok(err.failedRecord.extra.preservedSnapshot, 'diagnostic snapshot path recorded before propagation');
+        assert.equal(
+          fs.existsSync(path.resolve(__dirname, '..', err.failedRecord.extra.preservedSnapshot)),
+          true,
+          'failed diagnostic file persisted on disk'
+        );
+        return true;
+      }
+    );
+
+    assert.equal(cleanupPayloads.length, 1);
+    assert.equal(cleanupPayloads[0].reconciled, false, 'cleanup must never be authorized when mid-run exception aborts');
+    assert.deepEqual(mysqlCalls, ['central:stop', 'central:start'], 'emergency MySQL restart still ran in finally');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

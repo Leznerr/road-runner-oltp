@@ -24,17 +24,29 @@ function assertRunTag(runTag) {
   }
 }
 
+function parseOrderNumberFromJson(raw) {
+  if (!raw) return null;
+  try {
+    const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return obj && typeof obj.orderNumber === 'string' ? obj.orderNumber : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Reads RecoveryLog entries for `ids` across all nodes without deleting anything.
- * Fails closed when any node cannot be inspected or any entry is not settled as 'applied'.
+ * Reads RecoveryLog and surviving Orders rows for `ids` across all nodes
+ * without deleting anything. Fails closed when any node is unreachable, any
+ * entry is not 'applied', or any Orders/RecoveryLog record is not owned by `runTag`.
  */
-async function inspectRunSettlement(poolManager, ids) {
+async function inspectRunSettlement(poolManager, ids, { runTag = null } = {}) {
   const safeIds = normalizeIds(ids);
   const entries = [];
   const unreachableNodes = [];
+  const ownershipMismatches = [];
 
   if (safeIds.length === 0) {
-    return { allSettled: true, entries, unresolved: [], unreachableNodes };
+    return { allSettled: true, entries, unresolved: [], unreachableNodes, ownershipMismatches };
   }
 
   const idList = safeIds.join(',');
@@ -42,17 +54,29 @@ async function inspectRunSettlement(poolManager, ids) {
     try {
       const [rows] = await poolManager.query(
         nodeKey,
-        `SELECT seq, op, order_id, source_node, target_node, reason, status, attempts, last_error
+        `SELECT seq, op, order_id, before_json, after_json, source_node, target_node, reason, status, attempts, last_error
            FROM RecoveryLog
           WHERE order_id IN (${idList})
           ORDER BY seq`
       );
       for (const r of rows) {
+        const orderNumber =
+          parseOrderNumberFromJson(r.after_json) || parseOrderNumberFromJson(r.before_json);
+        if (runTag && (!orderNumber || !orderNumber.startsWith(runTag))) {
+          ownershipMismatches.push({
+            table: 'RecoveryLog',
+            nodeKey,
+            seq: Number(r.seq),
+            orderId: Number(r.order_id),
+            orderNumber: orderNumber || null,
+          });
+        }
         entries.push({
           logNode: nodeKey,
           seq: Number(r.seq),
           op: r.op,
           id: Number(r.order_id),
+          orderNumber,
           sourceNode: r.source_node,
           targetNode: r.target_node,
           reason: r.reason || null,
@@ -61,6 +85,22 @@ async function inspectRunSettlement(poolManager, ids) {
           lastError: r.last_error || null,
         });
       }
+      if (runTag) {
+        const [orderRows] = await poolManager.query(
+          nodeKey,
+          `SELECT id, orderNumber FROM Orders WHERE id IN (${idList})`
+        );
+        for (const o of orderRows) {
+          if (typeof o.orderNumber !== 'string' || !o.orderNumber.startsWith(runTag)) {
+            ownershipMismatches.push({
+              table: 'Orders',
+              nodeKey,
+              orderId: Number(o.id),
+              orderNumber: o.orderNumber || null,
+            });
+          }
+        }
+      }
     } catch (err) {
       if (err.code === 'ER_NO_SUCH_TABLE') continue;
       unreachableNodes.push({ nodeKey, code: err.code || err.name, message: err.message });
@@ -68,8 +108,11 @@ async function inspectRunSettlement(poolManager, ids) {
   }
 
   const unresolved = entries.filter((e) => e.status !== 'applied');
-  const allSettled = unreachableNodes.length === 0 && unresolved.length === 0;
-  return { allSettled, entries, unresolved, unreachableNodes };
+  const allSettled =
+    unreachableNodes.length === 0 &&
+    unresolved.length === 0 &&
+    ownershipMismatches.length === 0;
+  return { allSettled, entries, unresolved, unreachableNodes, ownershipMismatches };
 }
 
 function defaultPreserveEvidence(outDir, runTag, diagnostic) {
@@ -98,7 +141,7 @@ async function cleanupVerifiedRun({
   const safeIds = normalizeIds(ids);
   assertRunTag(runTag);
 
-  const settlement = await inspectRunSettlement(poolManager, safeIds);
+  const settlement = await inspectRunSettlement(poolManager, safeIds, { runTag });
   const reasons = [];
   if (restorationOk !== true) reasons.push('service restoration failed');
   if (reconciled !== true) reasons.push('reconciliation checks did not pass');
@@ -107,6 +150,9 @@ async function cleanupVerifiedRun({
   }
   if (settlement.unresolved.length > 0) {
     reasons.push(`${settlement.unresolved.length} unresolved RecoveryLog entry(s) left intact`);
+  }
+  if (settlement.ownershipMismatches.length > 0) {
+    reasons.push(`${settlement.ownershipMismatches.length} fixture ownership mismatch(es) for runTag ${runTag}`);
   }
 
   const preserve = (diagnostic) => {

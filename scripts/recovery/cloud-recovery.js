@@ -131,12 +131,32 @@ async function readLogs(pm, nodes, ids) {
       const idList = safeIds.join(',');
       const settlementEntries = [];
       const unreachableNodes = [];
+      const ownershipMismatches = [];
+      const parseOrderNo = (raw) => {
+        if (!raw) return null;
+        try {
+          const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          return obj && typeof obj.orderNumber === 'string' ? obj.orderNumber : null;
+        } catch {
+          return null;
+        }
+      };
       if (safeIds.length > 0) {
         for (const n of ['central', 'odd', 'even']) {
           try {
-            const [rows] = await pm.query(n, \`SELECT seq, op, order_id, source_node, target_node, reason, status, attempts, last_error FROM RecoveryLog WHERE order_id IN (\${idList}) ORDER BY seq\`);
+            const [rows] = await pm.query(n, \`SELECT seq, op, order_id, before_json, after_json, source_node, target_node, reason, status, attempts, last_error FROM RecoveryLog WHERE order_id IN (\${idList}) ORDER BY seq\`);
             for (const r of rows) {
-              settlementEntries.push({ logNode: n, seq: Number(r.seq), op: r.op, id: Number(r.order_id), sourceNode: r.source_node, targetNode: r.target_node, reason: r.reason || null, status: r.status, attempts: Number(r.attempts || 0), lastError: r.last_error || null });
+              const orderNumber = parseOrderNo(r.after_json) || parseOrderNo(r.before_json);
+              if (!orderNumber || !orderNumber.startsWith(runTag)) {
+                ownershipMismatches.push({ table: 'RecoveryLog', nodeKey: n, seq: Number(r.seq), orderId: Number(r.order_id), orderNumber: orderNumber || null });
+              }
+              settlementEntries.push({ logNode: n, seq: Number(r.seq), op: r.op, id: Number(r.order_id), orderNumber, sourceNode: r.source_node, targetNode: r.target_node, reason: r.reason || null, status: r.status, attempts: Number(r.attempts || 0), lastError: r.last_error || null });
+            }
+            const [ordRows] = await pm.query(n, \`SELECT id, orderNumber FROM Orders WHERE id IN (\${idList})\`);
+            for (const o of ordRows) {
+              if (typeof o.orderNumber !== 'string' || !o.orderNumber.startsWith(runTag)) {
+                ownershipMismatches.push({ table: 'Orders', nodeKey: n, orderId: Number(o.id), orderNumber: o.orderNumber || null });
+              }
             }
           } catch (err) {
             unreachableNodes.push({ nodeKey: n, code: err.code || err.name, message: err.message });
@@ -149,8 +169,9 @@ async function readLogs(pm, nodes, ids) {
       if (payload.reconciled !== true) reasons.push('reconciliation checks did not pass');
       if (unreachableNodes.length > 0) reasons.push('unreachable nodes: ' + unreachableNodes.map((u) => u.nodeKey).join(', '));
       if (unresolved.length > 0) reasons.push(unresolved.length + ' unresolved RecoveryLog entry(s) preserved');
+      if (ownershipMismatches.length > 0) reasons.push(ownershipMismatches.length + ' fixture ownership mismatch(es) for ' + runTag);
       if (reasons.length > 0) {
-        console.log(JSON.stringify({ ok: false, cleaned: false, preserved: true, reason: reasons.join('; '), settlement: { entries: settlementEntries, unresolved, unreachableNodes } }));
+        console.log(JSON.stringify({ ok: false, cleaned: false, preserved: true, reason: reasons.join('; '), settlement: { entries: settlementEntries, unresolved, unreachableNodes, ownershipMismatches } }));
       } else {
         const likePrefix = runTag + '%';
         for (const n of ['central', 'odd', 'even']) {
@@ -383,18 +404,38 @@ function gitCommit() {
   }
 }
 
-function preserveFailedRunSnapshot(runId, payload) {
-  fs.mkdirSync(ISSUE23_DIR, { recursive: true });
-  const file = path.join(ISSUE23_DIR, `failed_run_${runId}_${Date.now()}.json`);
+function preserveFailedRunSnapshot(runId, payload, outDir = ISSUE23_DIR) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const file = path.join(outDir, `failed_run_${runId}_${Date.now()}.json`);
   fs.writeFileSync(file, JSON.stringify(payload, null, 2) + '\n');
   return path.relative(REPO_ROOT, file);
 }
 
-function finalizeCloudRunCleanup({ opts, runId, tag, ids, checks, restorationOk, extra, trace, check, log }) {
-  const reconciled = checks.length > 0 && checks.every((c) => c.pass);
+function finalizeCloudRunCleanup({
+  opts,
+  runId,
+  tag,
+  ids,
+  checks,
+  reconciliationCompleted,
+  unexpectedError,
+  restorationOk,
+  extra,
+  trace,
+  check,
+  log,
+  remoteHelperFn = remoteHelper,
+  preserveDir = ISSUE23_DIR,
+}) {
+  const reconciled =
+    reconciliationCompleted === true &&
+    !unexpectedError &&
+    checks.length > 0 &&
+    checks.every((c) => c.pass);
+
   let cleanRes;
   try {
-    cleanRes = remoteHelper(opts, {
+    cleanRes = remoteHelperFn(opts, {
       cmd: 'cleanup_verified',
       ids,
       runTag: tag,
@@ -406,31 +447,50 @@ function finalizeCloudRunCleanup({ opts, runId, tag, ids, checks, restorationOk,
   }
   extra.cleanup = cleanRes;
   if (!cleanRes.ok) {
-    const savedAt = preserveFailedRunSnapshot(runId, {
-      preservedAt: stamp(),
+    const savedAt = preserveFailedRunSnapshot(
       runId,
-      runTag: tag,
-      ids,
-      restorationOk,
-      reconciled,
-      cleanRes,
-      checks,
-      trace,
-      extra,
-    });
+      {
+        preservedAt: stamp(),
+        runId,
+        runTag: tag,
+        ids,
+        restorationOk,
+        reconciliationCompleted,
+        reconciled,
+        unexpectedError: unexpectedError
+          ? { name: unexpectedError.name, code: unexpectedError.code || null, message: unexpectedError.message }
+          : null,
+        cleanRes,
+        checks,
+        trace,
+        extra,
+      },
+      preserveDir
+    );
+    extra.preservedSnapshot = savedAt;
     check(
       'post-run restoration and scoped fixture cleanup verified',
       'reconciled, settled logs, and scoped fixtures removed',
       `${cleanRes.reason || 'cleanup did not run'} (snapshot: ${savedAt})`,
       false
     );
-    return cleanRes;
+    return { ...cleanRes, preservedPath: savedAt };
   }
   log(`Cleanup completed (deletedIds=[${ids.join(', ')}], nextId=${cleanRes.nextId})`);
   return cleanRes;
 }
 
 async function runFr1Fr2Run(runNo, opts) {
+  const deps = opts.deps || {};
+  const _createParity = deps.createParityOrderViaApp || createParityOrderViaApp;
+  const _remoteHelper = deps.remoteHelper || remoteHelper;
+  const _mysqlControl = deps.mysqlControl || mysqlControl;
+  const _mysqlStartAndReadBefore = deps.mysqlStartAndReadBefore || mysqlStartAndReadBefore;
+  const _httpJson = deps.httpJson || httpJson;
+  const _spawnLock = deps.spawnRemoteLockHold || spawnRemoteLockHold;
+  const _sleep = deps.sleep || sleep;
+  const preserveDir = deps.preserveDir || ISSUE23_DIR;
+
   const tag = `${FIXTURE_PREFIX}FR12-R${runNo}-${Date.now().toString(36)}-`;
   const ids = [];
   const checks = [];
@@ -446,20 +506,22 @@ async function runFr1Fr2Run(runNo, opts) {
   };
   let centralDown = false;
   let restorationOk = true;
+  let reconciliationCompleted = false;
+  let unexpectedError = null;
   let cleanRes = null;
   const startedAt = stamp();
   let extra = {};
 
   try {
     log(`=== FR-1 / FR-2 Cloud Run ${runNo} started ===`);
-    const oddCre = await createParityOrderViaApp(`${tag}O`, 'odd', ids, 0);
-    const evenCre = await createParityOrderViaApp(`${tag}E`, 'even', ids, 10);
-    const delCre = await createParityOrderViaApp(`${tag}D`, 'odd', ids, 20);
+    const oddCre = await _createParity(`${tag}O`, 'odd', ids, 0);
+    const evenCre = await _createParity(`${tag}E`, 'even', ids, 10);
+    const delCre = await _createParity(`${tag}D`, 'odd', ids, 20);
     const oddId = oddCre.body.order.id;
     const evenId = evenCre.body.order.id;
     const delId = delCre.body.order.id;
 
-    const beforeOutage = remoteHelper(opts, { cmd: 'snapshot', nodes: ['central', 'odd', 'even'], ids: [oddId, evenId, delId] });
+    const beforeOutage = _remoteHelper(opts, { cmd: 'snapshot', nodes: ['central', 'odd', 'even'], ids: [oddId, evenId, delId] });
     check(
       'pre-outage 5-field baseline equal across central and both fragments',
       'oddId=odd, evenId=even, delId=odd identical on central & home fragment',
@@ -470,11 +532,11 @@ async function runFr1Fr2Run(runNo, opts) {
 
     // Stop central MySQL on server0.
     centralDown = true;
-    const stopStatus = mysqlControl(opts, 'central', 'stop');
+    const stopStatus = _mysqlControl(opts, 'central', 'stop');
     log(`central mysql stopped -> systemd=${stopStatus}`);
 
     // Confirm central DB unreachable while odd/even apps stay up.
-    const statusDuring = await httpJson(`${DEFAULT_APPS.odd}/api/recovery/status`);
+    const statusDuring = await _httpJson(`${DEFAULT_APPS.odd}/api/recovery/status`);
     const centralLogReach = statusDuring.body && statusDuring.body.logs.find((l) => l.logNode === 'central');
     check(
       'real outage injected: central unreachable while fragments stay operational',
@@ -484,7 +546,7 @@ async function runFr1Fr2Run(runNo, opts) {
     );
 
     // Overlapping concurrent updates on oddId (serialized on odd lock) + update on evenId via even app + delete via odd app.
-    const overlap = remoteHelper(opts, {
+    const overlap = _remoteHelper(opts, {
       cmd: 'overlap_update',
       nodeA: 'odd',
       nodeB: 'odd',
@@ -493,11 +555,11 @@ async function runFr1Fr2Run(runNo, opts) {
       patchB: { userId: 502 },
       holdMs: 400,
     });
-    const evenHttpPatch = await httpJson(`${DEFAULT_APPS.even}/api/orders/${evenId}`, {
+    const evenHttpPatch = await _httpJson(`${DEFAULT_APPS.even}/api/orders/${evenId}`, {
       method: 'PATCH',
       body: { deliveryRiderId: 601 },
     });
-    const oddHttpDel = await httpJson(`${DEFAULT_APPS.odd}/api/orders/${delId}`, {
+    const oddHttpDel = await _httpJson(`${DEFAULT_APPS.odd}/api/orders/${delId}`, {
       method: 'DELETE',
     });
 
@@ -520,11 +582,11 @@ async function runFr1Fr2Run(runNo, opts) {
     );
 
     // Creates & orderNumber changes refused with 503 CENTRAL_UNAVAILABLE.
-    const createDuring = await httpJson(`${DEFAULT_APPS.odd}/api/orders`, {
+    const createDuring = await _httpJson(`${DEFAULT_APPS.odd}/api/orders`, {
       method: 'POST',
       body: { orderNumber: `${tag}CRE-FAIL`, userId: 1, deliveryDate: '2026-12-10', deliveryRiderId: 1 },
     });
-    const renameDuring = await httpJson(`${DEFAULT_APPS.even}/api/orders/${evenId}`, {
+    const renameDuring = await _httpJson(`${DEFAULT_APPS.even}/api/orders/${evenId}`, {
       method: 'PATCH',
       body: { orderNumber: `${tag}REN-FAIL` },
     });
@@ -539,7 +601,7 @@ async function runFr1Fr2Run(runNo, opts) {
     );
 
     // Transaction rollback/abort check during central outage (zero Orders or RecoveryLog trace).
-    const rollbackRes = remoteHelper(opts, {
+    const rollbackRes = _remoteHelper(opts, {
       cmd: 'rollback_test',
       nodeId: 'even',
       id: evenId,
@@ -555,9 +617,9 @@ async function runFr1Fr2Run(runNo, opts) {
     );
 
     // Continued useful web-app reads + unverified freshness warnings during outage.
-    const readOddApp = await httpJson(`${DEFAULT_APPS.odd}/api/orders/${oddId}`);
-    const readEvenApp = await httpJson(`${DEFAULT_APPS.even}/api/orders/${evenId}`);
-    const searchCentralApp = await httpJson(`${DEFAULT_APPS.central}/api/orders?orderNumber=${encodeURIComponent(tag)}&limit=10`);
+    const readOddApp = await _httpJson(`${DEFAULT_APPS.odd}/api/orders/${oddId}`);
+    const readEvenApp = await _httpJson(`${DEFAULT_APPS.even}/api/orders/${evenId}`);
+    const searchCentralApp = await _httpJson(`${DEFAULT_APPS.central}/api/orders?orderNumber=${encodeURIComponent(tag)}&limit=10`);
     check(
       'FR-1 web apps stay usable with accurate freshness warnings (unverified) during central outage',
       'odd/even/fragments return 200 with X-Read-Freshness=unverified and updated values',
@@ -576,7 +638,7 @@ async function runFr1Fr2Run(runNo, opts) {
         searchCentralApp.headers.readFreshness === 'unverified'
     );
 
-    const duringOutbox = remoteHelper(opts, {
+    const duringOutbox = _remoteHelper(opts, {
       cmd: 'snapshot',
       nodes: ['odd', 'even'],
       logNodes: ['odd', 'even'],
@@ -593,7 +655,7 @@ async function runFr1Fr2Run(runNo, opts) {
     // Start central MySQL back up and read immediate pre-replay state!
     let preReplay;
     try {
-      preReplay = mysqlStartAndReadBefore(opts, 'central', [oddId, evenId, delId]);
+      preReplay = _mysqlStartAndReadBefore(opts, 'central', [oddId, evenId, delId]);
       centralDown = false;
     } catch (restoreErr) {
       restorationOk = false;
@@ -616,12 +678,12 @@ async function runFr1Fr2Run(runNo, opts) {
     // On Run 2 (if not already caught up by background loop), demonstrate real LOCK_TIMEOUT interruption -> resumption!
     let interruptionTrace = null;
     if (runNo === 2 && !autoCaught) {
-      const hold = await spawnRemoteLockHold(opts, evenId, 7500);
-      const interruptedReplay = await httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=central`, { method: 'POST' });
+      const hold = await _spawnLock(opts, evenId, 7500);
+      const interruptedReplay = await _httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=central`, { method: 'POST' });
       const r0 = interruptedReplay.body && interruptedReplay.body.results && interruptedReplay.body.results[0];
-      const duringInterruptLogs = remoteHelper(opts, { cmd: 'snapshot', nodes: ['central'], logNodes: ['odd', 'even'], ids: [evenId] });
+      const duringInterruptLogs = _remoteHelper(opts, { cmd: 'snapshot', nodes: ['central'], logNodes: ['odd', 'even'], ids: [evenId] });
       await hold.waitExit;
-      const resumedReplay = await httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=central`, { method: 'POST' });
+      const resumedReplay = await _httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=central`, { method: 'POST' });
       const r1 = resumedReplay.body && resumedReplay.body.results && resumedReplay.body.results[0];
       interruptionTrace = { interrupted: r0, duringInterruptLogs: duringInterruptLogs.logs, resumed: r1 };
       check(
@@ -639,16 +701,16 @@ async function runFr1Fr2Run(runNo, opts) {
           r1.remaining === 0
       );
     } else {
-      const replayRes = await httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=central`, { method: 'POST' });
+      const replayRes = await _httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=central`, { method: 'POST' });
       const s = replayRes.body && replayRes.body.results && replayRes.body.results[0];
       log(`FR-2 replay HTTP ${replayRes.status}: ${JSON.stringify(s)}`);
     }
 
     // Wait briefly if any background loop was finishing, then inspect final state across all 3 nodes.
-    await sleep(300);
-    const afterAll = remoteHelper(opts, { cmd: 'snapshot', nodes: ['central', 'odd', 'even'], logNodes: ['central', 'odd', 'even'], ids: [oddId, evenId, delId] });
-    const afterHttpOdd = await httpJson(`${DEFAULT_APPS.central}/api/orders/${oddId}`);
-    const afterHttpEven = await httpJson(`${DEFAULT_APPS.central}/api/orders/${evenId}`);
+    await _sleep(300);
+    const afterAll = _remoteHelper(opts, { cmd: 'snapshot', nodes: ['central', 'odd', 'even'], logNodes: ['central', 'odd', 'even'], ids: [oddId, evenId, delId] });
+    const afterHttpOdd = await _httpJson(`${DEFAULT_APPS.central}/api/orders/${oddId}`);
+    const afterHttpEven = await _httpJson(`${DEFAULT_APPS.central}/api/orders/${evenId}`);
     check(
       'FR-2 all 5 fields equal on central & home fragments, wrong fragments empty, deleted order gone, aborted 9999 absent, freshness current',
       'odd=501/502, even=601, del=null, wrong=null, freshness=current',
@@ -684,10 +746,19 @@ async function runFr1Fr2Run(runNo, opts) {
       afterAllLogs: afterAll.logs,
       interruptionTrace,
     };
+    reconciliationCompleted = true;
+  } catch (err) {
+    unexpectedError = err;
+    check(
+      'experiment completed without unexpected exception',
+      'no unexpected error',
+      `${err.code || err.name || 'Error'}: ${err.message}`,
+      false
+    );
   } finally {
     if (centralDown) {
       try {
-        mysqlControl(opts, 'central', 'start');
+        _mysqlControl(opts, 'central', 'start');
         centralDown = false;
       } catch (e) {
         restorationOk = false;
@@ -700,17 +771,26 @@ async function runFr1Fr2Run(runNo, opts) {
       tag,
       ids,
       checks,
+      reconciliationCompleted,
+      unexpectedError,
       restorationOk,
       extra,
       trace,
       check,
       log,
+      remoteHelperFn: _remoteHelper,
+      preserveDir,
     });
   }
 
-  const passed = restorationOk && Boolean(cleanRes && cleanRes.ok) && checks.every((c) => c.pass);
+  const passed =
+    reconciliationCompleted &&
+    !unexpectedError &&
+    restorationOk &&
+    Boolean(cleanRes && cleanRes.ok) &&
+    checks.every((c) => c.pass);
   const finishedAt = stamp();
-  return {
+  const record = {
     runId: `FR12-CLOUD-RUN${runNo}`,
     cases: ['FR-1', 'FR-2'],
     target: 'cloud',
@@ -722,9 +802,24 @@ async function runFr1Fr2Run(runNo, opts) {
     trace,
     extra,
   };
+  if (unexpectedError) {
+    unexpectedError.failedRecord = record;
+    throw unexpectedError;
+  }
+  return record;
 }
 
 async function runFr3Fr4Run(runNo, opts) {
+  const deps = opts.deps || {};
+  const _createParity = deps.createParityOrderViaApp || createParityOrderViaApp;
+  const _remoteHelper = deps.remoteHelper || remoteHelper;
+  const _mysqlControl = deps.mysqlControl || mysqlControl;
+  const _mysqlStartAndReadBefore = deps.mysqlStartAndReadBefore || mysqlStartAndReadBefore;
+  const _httpJson = deps.httpJson || httpJson;
+  const _spawnLock = deps.spawnRemoteLockHold || spawnRemoteLockHold;
+  const _sleep = deps.sleep || sleep;
+  const preserveDir = deps.preserveDir || ISSUE23_DIR;
+
   const frag = runNo % 2 === 1 ? 'odd' : 'even';
   const wrongFrag = frag === 'odd' ? 'even' : 'odd';
   const fragApp = DEFAULT_APPS[frag];
@@ -743,18 +838,20 @@ async function runFr3Fr4Run(runNo, opts) {
   };
   let fragDown = false;
   let restorationOk = true;
+  let reconciliationCompleted = false;
+  let unexpectedError = null;
   let cleanRes = null;
   const startedAt = stamp();
   let extra = {};
 
   try {
     log(`=== FR-3 / FR-4 Cloud Run ${runNo} (fragment=${frag}) started ===`);
-    const updCre = await createParityOrderViaApp(`${tag}U`, frag, ids, 0);
-    const delCre = await createParityOrderViaApp(`${tag}D`, frag, ids, 10);
+    const updCre = await _createParity(`${tag}U`, frag, ids, 0);
+    const delCre = await _createParity(`${tag}D`, frag, ids, 10);
     const updId = updCre.body.order.id;
     const delId = delCre.body.order.id;
 
-    const beforeOutage = remoteHelper(opts, { cmd: 'snapshot', nodes: ['central', frag], ids: [updId, delId] });
+    const beforeOutage = _remoteHelper(opts, { cmd: 'snapshot', nodes: ['central', frag], ids: [updId, delId] });
     check(
       `pre-outage 5-field baseline equal across central and ${frag}`,
       'updId and delId identical on central & home fragment',
@@ -765,10 +862,10 @@ async function runFr3Fr4Run(runNo, opts) {
 
     // Stop target fragment MySQL.
     fragDown = true;
-    const stopStatus = mysqlControl(opts, frag, 'stop');
+    const stopStatus = _mysqlControl(opts, frag, 'stop');
     log(`${frag} mysql stopped -> systemd=${stopStatus}`);
 
-    const statusDuring = await httpJson(`${DEFAULT_APPS.central}/api/recovery/status`);
+    const statusDuring = await _httpJson(`${DEFAULT_APPS.central}/api/recovery/status`);
     const downLogNode = statusDuring.body && statusDuring.body.logs.find((l) => l.logNode === frag);
     check(
       `real outage injected: ${frag} unreachable while central & apps stay operational`,
@@ -778,7 +875,7 @@ async function runFr3Fr4Run(runNo, opts) {
     );
 
     // FR-3 INSERT targeting the down fragment parity via live HTTP POST on central.
-    const insRes = await createParityOrderViaApp(`${tag}I`, frag, ids, 20);
+    const insRes = await _createParity(`${tag}I`, frag, ids, 20);
     const insId = insRes.body.order.id;
     check(
       `FR-3 live HTTP INSERT targeting down ${frag} commits on central, reports failed propagation & logs missed insert`,
@@ -793,11 +890,11 @@ async function runFr3Fr4Run(runNo, opts) {
     );
 
     // FR-3 live HTTP FAILOVER PATCH sent through the DOWN fragment's own web app + overlapping concurrent writer + FAILOVER DELETE!
-    const failoverUpd = await httpJson(`${fragApp}/api/orders/${updId}`, {
+    const failoverUpd = await _httpJson(`${fragApp}/api/orders/${updId}`, {
       method: 'PATCH',
       body: { deliveryRiderId: 701 },
     });
-    const overlap = remoteHelper(opts, {
+    const overlap = _remoteHelper(opts, {
       cmd: 'overlap_update',
       nodeA: frag,
       nodeB: 'central',
@@ -806,7 +903,7 @@ async function runFr3Fr4Run(runNo, opts) {
       patchB: { userId: 704 },
       holdMs: 400,
     });
-    const failoverDel = await httpJson(`${fragApp}/api/orders/${delId}`, {
+    const failoverDel = await _httpJson(`${fragApp}/api/orders/${delId}`, {
       method: 'DELETE',
     });
     check(
@@ -826,11 +923,11 @@ async function runFr3Fr4Run(runNo, opts) {
     );
 
     // Aborted / rolled-back write check during fragment outage.
-    const dupErr = await httpJson(`${DEFAULT_APPS.central}/api/orders`, {
+    const dupErr = await _httpJson(`${DEFAULT_APPS.central}/api/orders`, {
       method: 'POST',
       body: { orderNumber: `${tag}I20`, userId: 1, deliveryDate: '2026-12-10', deliveryRiderId: 1 },
     });
-    const rollbackRes = remoteHelper(opts, {
+    const rollbackRes = _remoteHelper(opts, {
       cmd: 'rollback_test',
       nodeId: 'central',
       id: updId,
@@ -849,8 +946,8 @@ async function runFr3Fr4Run(runNo, opts) {
 
     // Live HTTP reads from down fragment app & central serve central row with X-Read-Freshness=unverified
     // (because catchUpStatus(['central']) cannot verify the down fragment's own outbox while it is unreachable).
-    const readFromDownApp = await httpJson(`${fragApp}/api/orders/${updId}`);
-    const readInsFromCentral = await httpJson(`${DEFAULT_APPS.central}/api/orders/${insId}`);
+    const readFromDownApp = await _httpJson(`${fragApp}/api/orders/${updId}`);
+    const readInsFromCentral = await _httpJson(`${DEFAULT_APPS.central}/api/orders/${insId}`);
     check(
       `FR-3 reads stay available via central with X-Read-Freshness=unverified while ${frag} outbox is unreachable`,
       'HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704',
@@ -865,7 +962,7 @@ async function runFr3Fr4Run(runNo, opts) {
         readInsFromCentral.headers.readFreshness === 'unverified'
     );
 
-    const duringOutbox = remoteHelper(opts, { cmd: 'snapshot', nodes: ['central'], logNodes: ['central'], ids: [insId, updId, delId] });
+    const duringOutbox = _remoteHelper(opts, { cmd: 'snapshot', nodes: ['central'], logNodes: ['central'], ids: [insId, updId, delId] });
     const pendingDuring = duringOutbox.logs.filter((l) => l.status === 'pending' && l.targetNode === frag);
     check(
       `FR-3 central RecoveryLog durably holds insert, updates, and delete targeting ${frag}`,
@@ -877,12 +974,12 @@ async function runFr3Fr4Run(runNo, opts) {
     // For runs 2 & 3, pre-hold GET_LOCK on updId on central BEFORE starting fragment MySQL so replay deterministically hits interruption!
     let lockHold = null;
     if (runNo === 2 || runNo === 3) {
-      lockHold = await spawnRemoteLockHold(opts, updId, 8000);
+      lockHold = await _spawnLock(opts, updId, 8000);
     }
 
     let preReplay;
     try {
-      preReplay = mysqlStartAndReadBefore(opts, frag, [insId, updId, delId]);
+      preReplay = _mysqlStartAndReadBefore(opts, frag, [insId, updId, delId]);
       fragDown = false;
     } catch (restoreErr) {
       restorationOk = false;
@@ -907,11 +1004,11 @@ async function runFr3Fr4Run(runNo, opts) {
 
     let interruptionTrace = null;
     if (lockHold) {
-      const interruptedReplay = await httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=${frag}`, { method: 'POST' });
+      const interruptedReplay = await _httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=${frag}`, { method: 'POST' });
       const r0 = interruptedReplay.body && interruptedReplay.body.results && interruptedReplay.body.results[0];
-      const duringInterruptLogs = remoteHelper(opts, { cmd: 'snapshot', nodes: ['central'], logNodes: ['central'], ids: [insId, updId, delId] });
+      const duringInterruptLogs = _remoteHelper(opts, { cmd: 'snapshot', nodes: ['central'], logNodes: ['central'], ids: [insId, updId, delId] });
       await lockHold.waitExit;
-      const resumedReplay = await httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=${frag}`, { method: 'POST' });
+      const resumedReplay = await _httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=${frag}`, { method: 'POST' });
       const r1 = resumedReplay.body && resumedReplay.body.results && resumedReplay.body.results[0];
       interruptionTrace = { interrupted: r0, duringInterruptLogs: duringInterruptLogs.logs, resumed: r1 };
       check(
@@ -929,15 +1026,15 @@ async function runFr3Fr4Run(runNo, opts) {
           r1.remaining === 0
       );
     } else {
-      const replayRes = await httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=${frag}`, { method: 'POST' });
+      const replayRes = await _httpJson(`${DEFAULT_APPS.central}/api/recovery/replay?target=${frag}`, { method: 'POST' });
       const s = replayRes.body && replayRes.body.results && replayRes.body.results[0];
       log(`FR-4 replay HTTP ${replayRes.status}: ${JSON.stringify(s)}`);
     }
 
-    await sleep(300);
-    const afterAll = remoteHelper(opts, { cmd: 'snapshot', nodes: ['central', 'odd', 'even'], logNodes: ['central', 'odd', 'even'], ids: [insId, updId, delId] });
-    const afterHttpUpd = await httpJson(`${fragApp}/api/orders/${updId}`);
-    const afterHttpIns = await httpJson(`${DEFAULT_APPS.central}/api/orders/${insId}`);
+    await _sleep(300);
+    const afterAll = _remoteHelper(opts, { cmd: 'snapshot', nodes: ['central', 'odd', 'even'], logNodes: ['central', 'odd', 'even'], ids: [insId, updId, delId] });
+    const afterHttpUpd = await _httpJson(`${fragApp}/api/orders/${updId}`);
+    const afterHttpIns = await _httpJson(`${DEFAULT_APPS.central}/api/orders/${insId}`);
     check(
       `FR-4 ${frag} caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current`,
       'central == fragment on ins & upd, wrong=null, del=null, freshness=current',
@@ -973,10 +1070,19 @@ async function runFr3Fr4Run(runNo, opts) {
       afterAllLogs: afterAll.logs,
       interruptionTrace,
     };
+    reconciliationCompleted = true;
+  } catch (err) {
+    unexpectedError = err;
+    check(
+      'experiment completed without unexpected exception',
+      'no unexpected error',
+      `${err.code || err.name || 'Error'}: ${err.message}`,
+      false
+    );
   } finally {
     if (fragDown) {
       try {
-        mysqlControl(opts, frag, 'start');
+        _mysqlControl(opts, frag, 'start');
         fragDown = false;
       } catch (e) {
         restorationOk = false;
@@ -989,17 +1095,26 @@ async function runFr3Fr4Run(runNo, opts) {
       tag,
       ids,
       checks,
+      reconciliationCompleted,
+      unexpectedError,
       restorationOk,
       extra,
       trace,
       check,
       log,
+      remoteHelperFn: _remoteHelper,
+      preserveDir,
     });
   }
 
-  const passed = restorationOk && Boolean(cleanRes && cleanRes.ok) && checks.every((c) => c.pass);
+  const passed =
+    reconciliationCompleted &&
+    !unexpectedError &&
+    restorationOk &&
+    Boolean(cleanRes && cleanRes.ok) &&
+    checks.every((c) => c.pass);
   const finishedAt = stamp();
-  return {
+  const record = {
     runId: `FR34-CLOUD-RUN${runNo}`,
     cases: ['FR-3', 'FR-4'],
     fragment: frag,
@@ -1012,6 +1127,11 @@ async function runFr3Fr4Run(runNo, opts) {
     trace,
     extra,
   };
+  if (unexpectedError) {
+    unexpectedError.failedRecord = record;
+    throw unexpectedError;
+  }
+  return record;
 }
 
 function writeTextRecord(record, deployedCommit) {
@@ -1050,14 +1170,26 @@ async function main() {
     console.log(`CCS Cloud deployed commit verified on server0: ${deployedCommit}`);
 
     for (let r = 1; r <= opts.runs12; r += 1) {
-      const rec = await runFr1Fr2Run(r, opts);
+      let rec;
+      try {
+        rec = await runFr1Fr2Run(r, opts);
+      } catch (err) {
+        rec = err.failedRecord || { runId: `FR12-CLOUD-RUN${r}`, cases: ['FR-1', 'FR-2'], target: 'cloud', runNo: r, passed: false, checks: [], trace: [err.message], extra: {} };
+        process.exitCode = 1;
+      }
       records.push(rec);
       const written = writeTextRecord(rec, deployedCommit);
       rawTranscript.push(...rec.trace, `-> wrote ${written}`);
     }
 
     for (let r = 1; r <= opts.runs34; r += 1) {
-      const rec = await runFr3Fr4Run(r, opts);
+      let rec;
+      try {
+        rec = await runFr3Fr4Run(r, opts);
+      } catch (err) {
+        rec = err.failedRecord || { runId: `FR34-CLOUD-RUN${r}`, cases: ['FR-3', 'FR-4'], target: 'cloud', runNo: r, passed: false, checks: [], trace: [err.message], extra: {} };
+        process.exitCode = 1;
+      }
       records.push(rec);
       const written = writeTextRecord(rec, deployedCommit);
       rawTranscript.push(...rec.trace, `-> wrote ${written}`);
@@ -1112,4 +1244,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { parseOptions };
+module.exports = { parseOptions, finalizeCloudRunCleanup, runFr1Fr2Run, runFr3Fr4Run };

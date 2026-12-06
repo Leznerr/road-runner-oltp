@@ -188,6 +188,7 @@ async function runCentralOutageScenario(runNo, options, config) {
   const ids = [];
   let centralStopped = false;
   let restorationOk = true;
+  let reconciliationCompleted = false;
   let cleanupResult = null;
 
   try {
@@ -340,6 +341,7 @@ async function runCentralOutageScenario(runNo, options, config) {
     check('missed-write accounting: nothing left pending, every entry applied (not skipped)', '0 pending; all entries for central applied',
       `${pendingAfter.length} pending; ${appliedAfter.map((e) => e.status).join(',')}`,
       pendingAfter.length === 0 && appliedAfter.length >= 4 && appliedAfter.every((e) => e.status === 'applied'));
+    reconciliationCompleted = true;
   } catch (err) {
     check('run completed without an unexpected error', 'no error', `${err.code || err.name}: ${err.message}`, false);
   } finally {
@@ -352,7 +354,7 @@ async function runCentralOutageScenario(runNo, options, config) {
         log(`!! could not restart central: ${err.message}`);
       }
     }
-    const reconciled = checks.length > 0 && checks.every((c) => c.pass);
+    const reconciled = reconciliationCompleted && checks.length > 0 && checks.every((c) => c.pass);
     try {
       cleanupResult = await cleanup(admin, ids, {
         runTag: tag,
