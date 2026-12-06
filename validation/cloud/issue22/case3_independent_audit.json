@@ -73,7 +73,9 @@
       "rounds": 1
     },
     "total": 12,
-    "passed": 12
+    "passed": 12,
+    "crossNodeCommits": 7,
+    "expectedRejections": 5
   },
   "retestHttp": {
     "environment": {
@@ -91,6 +93,12 @@
     "fiveFieldsChecked": 12,
     "crossNodeCommits": 10,
     "expectedRejections": 2
+  },
+  "combinedHttp": {
+    "total": 24,
+    "passed": 24,
+    "crossNodeCommits": 17,
+    "expectedRejections": 7
   },
   "verifications": {
     "originalSqlVerify": {
