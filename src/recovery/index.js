@@ -373,6 +373,45 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
   }
 
   /**
+   * Mutable columns currently owned by pending missed writes targeting `targetNode`.
+   * Used to distinguish explainable pending catch-up drift from unexplained divergence.
+   */
+  async function pendingColumnsFor(targetNode, orderId, opts = {}) {
+    if (!VALID_NODE_IDS.includes(targetNode)) {
+      throw new TypeError('pendingColumnsFor: invalid target node');
+    }
+    validateOrderId(orderId);
+    const exclude = opts && opts.exclude;
+    const outboxes = [...new Set([otherCopy(targetNode, orderId), 'central'])].filter(
+      (n) => n !== targetNode
+    );
+    const columns = new Set();
+    for (const logNode of outboxes) {
+      await ensureTable(logNode);
+      const excludeSelf =
+        exclude && exclude.logNode === logNode && Number.isSafeInteger(exclude.seq);
+      const [rows] = await poolManager.execute(
+        logNode,
+        excludeSelf
+          ? `SELECT op, before_json, after_json FROM ${TABLE}
+              WHERE order_id = ? AND target_node = ? AND status = 'pending' AND seq <> ?`
+          : `SELECT op, before_json, after_json FROM ${TABLE}
+              WHERE order_id = ? AND target_node = ? AND status = 'pending'`,
+        excludeSelf ? [orderId, targetNode, exclude.seq] : [orderId, targetNode]
+      );
+      for (const r of rows) {
+        if (r.op === 'insert') {
+          for (const c of MUTABLE_COLUMNS) columns.add(c);
+        } else if (r.op === 'update') {
+          const cols = assignedColumns({ before: parseJson(r.before_json), after: parseJson(r.after_json) });
+          for (const c of cols) columns.add(c);
+        }
+      }
+    }
+    return columns;
+  }
+
+  /**
    * True if `targetNode` still has a pending missed write for `orderId`. Only the
    * outboxes that can hold such an entry are read: the order's other copy (its
    * source) and Node 1 (the fallback outbox). Throws if one of them cannot be
@@ -542,7 +581,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     return rivals;
   }
 
-  async function applyOne(conn, entry, rivals) {
+  async function applyOne(conn, entry, rivals, sourceRow = null, pendingForTarget = null) {
     const [rows] = await conn.execute(
       'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ? FOR UPDATE',
       [entry.id]
@@ -550,18 +589,55 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     const current = toRow(rows[0]);
     if (entry.op === 'update') {
       const plan = planUpdate(entry, current, rivals);
+      const a = toRow(entry.after);
       if (plan.columns.length > 0) {
-        const a = toRow(entry.after);
         await conn.execute(
           `UPDATE Orders SET ${plan.columns.map((c) => `\`${c}\` = ?`).join(', ')} WHERE id = ?`,
           [...plan.columns.map((c) => a[c]), entry.id]
         );
       }
+      const extraUnresolved = [];
+      const extraSuperseded = [];
+      if (current) {
+        const afterUpdate = { ...current };
+        for (const c of plan.columns) afterUpdate[c] = a[c];
+        // Compare non-assigned columns against the live source copy (read under global locks)
+        // so normal writes that replicated afterward are not mistaken for divergence, while ignoring
+        // columns still owned by later pending entries targeting this node.
+        const reference = sourceRow || a;
+        const assigned = new Set(assignedColumns(entry));
+        for (const c of MUTABLE_COLUMNS) {
+          if (assigned.has(c) || afterUpdate[c] === reference[c]) continue;
+          if (pendingForTarget && pendingForTarget.has(c)) continue;
+          const competing = rivals.filter((r) => assignedColumns(r).includes(c));
+          if (competing.some((r) => toRow(r.after)[c] === afterUpdate[c])) {
+            extraSuperseded.push(c);
+          } else {
+            extraUnresolved.push(c);
+          }
+        }
+      }
+      const unresolvedColumns = [...plan.unresolvedColumns, ...extraUnresolved];
+      const supersededColumns = [...plan.supersededColumns, ...extraSuperseded];
+      let outcome;
+      if (unresolvedColumns.length > 0) {
+        outcome =
+          plan.columns.length > 0 || plan.alreadyMatchingColumns.length > 0
+            ? 'partially_applied'
+            : 'stale';
+      } else {
+        outcome =
+          plan.verdict === 'apply'
+            ? 'applied'
+            : plan.verdict === 'partial'
+              ? 'partially_applied'
+              : plan.verdict;
+      }
       return {
-        outcome: plan.verdict === 'apply' ? 'applied' : plan.verdict === 'partial' ? 'partially_applied' : plan.verdict,
+        outcome,
         appliedColumns: plan.columns,
-        supersededColumns: plan.supersededColumns,
-        unresolvedColumns: plan.unresolvedColumns,
+        supersededColumns,
+        unresolvedColumns,
         alreadyMatchingColumns: plan.alreadyMatchingColumns,
       };
     }
@@ -610,8 +686,23 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
         if (logRows[0].status !== 'pending') {
           return { outcome: 'already_handled', settledStatus: logRows[0].status };
         }
-        const rivals = entry.op === 'update' ? await readRivals(entry) : [];
-        const work = (conn) => applyOne(conn, entry, rivals);
+        let rivals = [];
+        let sourceRow = null;
+        let pendingForTarget = null;
+        if (entry.op === 'update') {
+          rivals = await readRivals(entry);
+          pendingForTarget = await pendingColumnsFor(targetNode, entry.id, { exclude: entry });
+          const sourceSession = entry.sourceNode === 'central' ? lockSession : fragmentSession;
+          const executeSource = sourceSession
+            ? sourceSession.connection.execute.bind(sourceSession.connection)
+            : poolManager.execute.bind(poolManager, entry.sourceNode);
+          const [srcRows] = await executeSource(
+            'SELECT id, orderNumber, userId, deliveryDate, deliveryRiderId FROM Orders WHERE id = ?',
+            [entry.id]
+          );
+          sourceRow = toRow(srcRows[0]);
+        }
+        const work = (conn) => applyOne(conn, entry, rivals, sourceRow, pendingForTarget);
         const session = targetNode === 'central' ? lockSession : fragmentSession;
         const result = session
           ? await withTransactionOnConnection(session.connection, targetNode, isolation, work, {
@@ -779,6 +870,7 @@ function createRecoveryManager({ config, poolManager, logger = console }) {
     logMissedWrite,
     recordIfMissed,
     hasPendingFor,
+    pendingColumnsFor,
     catchUpStatus,
     replayPendingOperations,
     getStatus,

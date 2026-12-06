@@ -684,6 +684,34 @@ function createTransactionCoordinator({
         outcome && VALID_NODE_IDS.includes(outcome.targetNode) ? outcome.targetNode : undefined;
       const action =
         outcome && REPLICATION_ACTIONS.has(outcome.action) ? outcome.action : undefined;
+      const columns = Array.isArray(outcome && outcome.columns)
+        ? Object.freeze(outcome.columns.filter((c) => typeof c === 'string'))
+        : undefined;
+      let divergedColumns = Array.isArray(outcome && outcome.divergedColumns)
+        ? outcome.divergedColumns.filter((c) => typeof c === 'string')
+        : [];
+      if (
+        divergedColumns.length > 0 &&
+        recoveryManager &&
+        typeof recoveryManager.pendingColumnsFor === 'function'
+      ) {
+        try {
+          const explained = await recoveryManager.pendingColumnsFor(mutation.sourceNode, mutation.id);
+          divergedColumns = divergedColumns.filter((c) => !explained.has(c));
+        } catch {
+          // If the outbox cannot be queried, preserve divergedColumns as unexplained.
+        }
+      }
+      if (divergedColumns.length > 0) {
+        return Object.freeze({
+          status: 'failed',
+          code: 'REPLICATION_DIVERGED',
+          ...(targetNode ? { targetNode } : {}),
+          ...(action ? { action } : {}),
+          ...(columns && columns.length > 0 ? { columns } : {}),
+          divergedColumns: Object.freeze(divergedColumns),
+        });
+      }
       return Object.freeze({
         status: 'applied',
         ...(targetNode ? { targetNode } : {}),
@@ -810,12 +838,23 @@ function createTransactionCoordinator({
         };
       }
       if (typeof recoveryManager.updateStagedReason === 'function') {
-        const finalReason = reason || (tx.failover ? 'fragment_unreachable_failover' : 'replication_failed');
+        const finalReason =
+          reason ||
+          (replication.code === 'REPLICATION_DIVERGED'
+            ? 'replication_diverged'
+            : tx.failover
+              ? 'fragment_unreachable_failover'
+              : 'replication_failed');
         await recoveryManager.updateStagedReason(staged, finalReason);
       }
       return { replication, recovery: staged };
     }
-    const recovery = await recordMissedWrite(mutation, tx, replication, reason);
+    const recovery = await recordMissedWrite(
+      mutation,
+      tx,
+      replication,
+      reason || (replication.code === 'REPLICATION_DIVERGED' ? 'replication_diverged' : undefined)
+    );
     return { replication, recovery };
   }
 
