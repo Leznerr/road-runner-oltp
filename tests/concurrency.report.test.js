@@ -26,7 +26,7 @@ const {
   runReadsDuringWriteCase,
 } = require('../scripts/concurrency/cases');
 const { removeFixtures } = require('../scripts/concurrency/fixtures');
-const { summarizeLevel } = require('../scripts/concurrency/summary');
+const { summarizeLevel, buildSummary } = require('../scripts/concurrency/summary');
 const { runHarness, parseHarnessOptions, summarizeRecoveryStatus, rotateLevelsForRound } = require('../scripts/concurrency/run');
 const { createTelemetryPoolManager } = require('../scripts/concurrency/telemetry');
 const { createSignalingReplicator } = require('../scripts/concurrency/replicator');
@@ -1631,6 +1631,63 @@ test('runHarness --bench-only preserves validated SQL runs, prior benchmarks, an
     const md = fs.readFileSync(written.markdownPath, 'utf8');
     assert.match(md, /harness commit `892db11` against deployed app commit `b1ad49b`/);
     assert.doesNotMatch(md, /statistically tied/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('summary buildSummary combines Cases 1-3 correctness gates and checks recovery readiness', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-summary-gate-'));
+  try {
+    fs.writeFileSync(
+      path.join(tmpDir, 'case1_cloud.json'),
+      JSON.stringify({
+        runs: [
+          { case: 1, level: RC, overlapped: true, consistent: true, converged: true, placedCorrectly: true, valid: true },
+          // Case 1 failure on RR (even though Case 2 has the benchmark and RR passed Case 2!)
+          { case: 1, level: RR, overlapped: true, consistent: false, converged: true, placedCorrectly: true, valid: false },
+        ],
+      })
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, 'case2_cloud.json'),
+      JSON.stringify({
+        runs: [
+          { level: RC, readers: [{ sameCopyAsWriter: true, dirtyRead: false, nonRepeatableRead: true, blocked: false, blockedMs: 0 }], replicationBlockedMs: 0, converged: true },
+          { level: RR, readers: [{ sameCopyAsWriter: true, dirtyRead: false, nonRepeatableRead: false, blocked: false, blockedMs: 0 }], replicationBlockedMs: 0, converged: true },
+        ],
+        benchmarkSummaries: [
+          { level: RC, txPerSecondMean: 700, txPerSecondSd: 20, tx: [700], confirmedTps: [700], localCommitTps: [700], errors: {}, divergentRows: 0 },
+          { level: RR, txPerSecondMean: 790, txPerSecondSd: 20, tx: [790], confirmedTps: [790], localCommitTps: [790], errors: {}, divergentRows: 0 },
+        ],
+      })
+    );
+    fs.writeFileSync(
+      path.join(tmpDir, 'case3_cloud.json'),
+      JSON.stringify({
+        runs: [
+          { case: 3, level: RC, serialized: true, lostUpdate: false, pass: true },
+          { case: 3, level: RR, serialized: true, lostUpdate: false, pass: false },
+        ],
+      })
+    );
+
+    const outPath = buildSummary('cloud', {
+      outDir: tmpDir,
+      recoveryDir: path.join(tmpDir, 'empty-rec'),
+      cloudIssue23Dir: path.join(tmpDir, 'empty-i23'),
+    });
+    const md = fs.readFileSync(outPath, 'utf8');
+    // RR had higher throughput (790 > 700), yet MUST be disqualified by Case 1 & Case 3 gates -> RC selected provisionally!
+    assert.match(md, /\*\*Selected level:\*\* READ COMMITTED/);
+    assert.match(md, /REPEATABLE READ.*no \(.*invalid case trial/);
+    assert.match(md, /Recovery gate \(cloud\):\*\* BLOCKED/);
+    assert.match(md, /Provisional heuristic only/);
+    assert.match(md, /not a formal statistical equivalence proof/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

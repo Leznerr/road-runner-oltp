@@ -502,6 +502,10 @@ function selectIsolationLevel(runs, benchmarkSummaries) {
     if (levelRuns.some((r) => (r.readers || []).some((x) => x.dirtyRead))) reasons.push('dirty read observed');
     if (levelRuns.some((r) => r.lostUpdate)) reasons.push('lost update observed');
     if (levelRuns.some((r) => r.converged === false)) reasons.push('copies diverged in a case run');
+    if (levelRuns.some((r) => r.valid === false)) reasons.push('invalid case trial');
+    if (levelRuns.some((r) => r.consistent === false)) reasons.push('consistency check failed');
+    if (levelRuns.some((r) => r.placedCorrectly === false)) reasons.push('misplaced copy observed');
+    if (levelRuns.some((r) => r.pass === false)) reasons.push('case pass gate failed');
     const errored = levelRuns.filter((r) => r.error).length;
     if (errored) reasons.push(`${errored} case trial(s) errored`);
     if (bench.divergentRows > 0) reasons.push(`${bench.divergentRows} divergent rows after benchmark`);
