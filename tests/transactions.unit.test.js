@@ -1520,8 +1520,11 @@ test('#16/#17 staged in-tx outbox survives post-commit replication and reason-up
   assert.equal(unsettled.recovery.settled, false);
   assert.equal(stagedRows.size, 2);
 
-  // 5. #17 partial replication with non-assigned divergedColumns reports failed REPLICATION_DIVERGED and preserves staged outbox.
+  // 5. #17 partial replication with unexplained divergedColumns reports failed REPLICATION_DIVERGED and preserves staged outbox,
+  //    while pending opposite-direction catch-up explains divergedColumns cleanly as applied.
   failSettle = false;
+  let pendingCols = new Set();
+  recovery.pendingColumnsFor = async () => pendingCols;
   replication.replicateMutation = async (m) => ({
     targetNode: 'central',
     action: 'updated',
@@ -1536,4 +1539,10 @@ test('#16/#17 staged in-tx outbox survives post-commit replication and reason-up
   assert.equal(partialDiverged.recovery.logged, true);
   assert.equal(stagedRows.size, 3);
   assert.equal([...stagedRows.values()].at(-1).reason, 'replication_diverged');
+
+  pendingCols = new Set(['userId']);
+  const explainedByPending = await coord.updateOrder(7, { deliveryRiderId: 27 });
+  assert.equal(explainedByPending.replication.status, 'applied');
+  assert.equal(explainedByPending.recovery, undefined);
+  assert.equal(stagedRows.size, 3);
 });

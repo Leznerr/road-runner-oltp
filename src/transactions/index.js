@@ -687,17 +687,29 @@ function createTransactionCoordinator({
       const columns = Array.isArray(outcome && outcome.columns)
         ? Object.freeze(outcome.columns.filter((c) => typeof c === 'string'))
         : undefined;
-      const divergedColumns = Array.isArray(outcome && outcome.divergedColumns)
-        ? Object.freeze(outcome.divergedColumns.filter((c) => typeof c === 'string'))
-        : undefined;
-      if (divergedColumns && divergedColumns.length > 0) {
+      let divergedColumns = Array.isArray(outcome && outcome.divergedColumns)
+        ? outcome.divergedColumns.filter((c) => typeof c === 'string')
+        : [];
+      if (
+        divergedColumns.length > 0 &&
+        recoveryManager &&
+        typeof recoveryManager.pendingColumnsFor === 'function'
+      ) {
+        try {
+          const explained = await recoveryManager.pendingColumnsFor(mutation.sourceNode, mutation.id);
+          divergedColumns = divergedColumns.filter((c) => !explained.has(c));
+        } catch {
+          // If the outbox cannot be queried, preserve divergedColumns as unexplained.
+        }
+      }
+      if (divergedColumns.length > 0) {
         return Object.freeze({
           status: 'failed',
           code: 'REPLICATION_DIVERGED',
           ...(targetNode ? { targetNode } : {}),
           ...(action ? { action } : {}),
           ...(columns && columns.length > 0 ? { columns } : {}),
-          divergedColumns,
+          divergedColumns: Object.freeze(divergedColumns),
         });
       }
       return Object.freeze({

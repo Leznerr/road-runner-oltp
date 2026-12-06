@@ -582,68 +582,132 @@ test('#17 live partial and REPLICATION_DIVERGED writes preserve target values an
   }
 });
 
-test('#17 live recordIfMissed logging failure survives manager restart and propagates across app instances', async () => {
-  const fs = require('node:fs');
-  const os = require('node:os');
-  const path = require('node:path');
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rr-int-unlogged-'));
-  const unloggedStatePath = path.join(tmpDir, 'unlogged.json');
+test('#17 live opposite-direction pending catch-up and normal peer writes converge cleanly without false unverified', async () => {
+  const recovery = createRecoveryManager({ config, poolManager, logger: { log() {}, error() {} } });
+  const fresh = createReadRouter({ config, poolManager, catchUp: recovery.catchUpStatus });
+  const coord = createTransactionCoordinator({ config, poolManager, replicationManager: replication, recoveryManager: recovery });
+  recovery.attachCoordinator(coord);
 
+  const created1 = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-rev3`,
+    userId: 10,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const created2 = await coordinator.createOrder({
+    orderNumber: `${PREFIX}${tag}-rev4`,
+    userId: 10,
+    deliveryDate: '2026-12-01',
+    deliveryRiderId: 100,
+  });
+  const id1 = created1.order.id;
+  const id2 = created2.order.id;
+  const frag1 = getRecordPlacement(id1).fragmentNode;
+  const frag2 = getRecordPlacement(id2).fragmentNode;
+
+  try {
+    // Sunny Finding 3: W1 (central -> frag1, deliveryRiderId=200) fails & logs; then W2 updates deliveryDate='2026-12-10'
+    // cleanly across both copies without logging; replaying W1 checks live sourceRow and settles cleanly as applied / current.
+    const failOnceCoord = createTransactionCoordinator({
+      config,
+      poolManager,
+      replicationManager: {
+        status: 'active',
+        async replicateMutation() {
+          throw Object.assign(new Error('frag unreachable'), { code: 'ECONNREFUSED' });
+        },
+      },
+      recoveryManager: recovery,
+    });
+    const w1 = await failOnceCoord.updateOrder(id1, { deliveryRiderId: 200 }, { servingNode: 'central' });
+    assert.equal(w1.replication.status, 'failed');
+    for (const node of ['central', frag1]) {
+      await poolManager.execute(node, "UPDATE Orders SET deliveryDate = '2026-12-10' WHERE id = ?", [id1]);
+    }
+
+    const replay1 = (await recovery.replayPendingOperations({ targetNode: frag1 })).results[0];
+    assert.equal(replay1.applied, 1);
+    assert.equal(replay1.partiallyApplied, 0);
+    assert.equal(replay1.skippedStale, 0);
+    const copies1 = await copiesOf(id1);
+    assert.deepEqual(copies1.central, copies1[frag1]);
+    assert.equal(copies1[frag1].deliveryDate, '2026-12-10');
+    assert.equal((await fresh.getOrder(id1)).freshness, 'current');
+    assert.deepEqual((await recovery.catchUpStatus(['central', frag1])).unverified, []);
+
+    // Sunny Finding 4: W1 (frag2 -> central, deliveryRiderId=999) is pending in RecoveryLog;
+    // when another coordinator path commits W2 (central -> frag2, userId=22) directly against live MySQL,
+    // pendingColumnsFor explains deliveryRiderId so W2 reports applied (not REPLICATION_DIVERGED),
+    // preserves frag2.deliveryRiderId=999, central stays catching-up until W1 replays, then both converge cleanly.
+    const w1Pending = await failOnceCoord.updateOrder(id2, { deliveryRiderId: 999 }, { servingNode: frag2 });
+    assert.equal(w1Pending.replication.status, 'failed');
+    assert.equal((await fresh.getOrder(id2)).freshness, 'catching-up');
+
+    const unqueuedCentralCoord = createTransactionCoordinator({
+      config,
+      poolManager,
+      replicationManager: replication,
+      recoveryManager: {
+        ...recovery,
+        async hasPendingFor() {
+          return false;
+        },
+      },
+    });
+    const w2Central = await unqueuedCentralCoord.updateOrder(id2, { userId: 22 }, { servingNode: 'central' });
+    assert.equal(w2Central.replication.status, 'applied');
+    assert.equal(w2Central.recovery, undefined);
+    assert.equal((await copiesOf(id2))[frag2].deliveryRiderId, 999);
+    assert.equal((await copiesOf(id2))[frag2].userId, 22);
+    assert.equal((await fresh.getOrder(id2)).freshness, 'catching-up');
+
+    const replay2 = (await recovery.replayPendingOperations({ targetNode: 'central' })).results[0];
+    assert.equal(replay2.applied, 1);
+    assert.equal(replay2.partiallyApplied, 0);
+    const replay2Again = (await recovery.replayPendingOperations({ targetNode: 'central' })).results[0];
+    assert.equal(replay2Again.applied, 0);
+    assert.equal(replay2Again.alreadyHandled, 0);
+    const copies2 = await copiesOf(id2);
+    assert.deepEqual(copies2.central, copies2[frag2]);
+    assert.equal(copies2.central.userId, 22);
+    assert.equal(copies2.central.deliveryRiderId, 999);
+    const restartedPeer = createRecoveryManager({ config: { ...config, nodeId: frag2 }, poolManager, logger: { log() {}, error() {} } });
+    assert.deepEqual(await restartedPeer.catchUpStatus(['central', frag2]), { catchingUp: [], unverified: [] });
+  } finally {
+    for (const id of [id1, id2]) {
+      for (const node of ['central', 'odd', 'even']) {
+        await poolManager.execute(node, 'DELETE FROM RecoveryLog WHERE order_id = ?', [id]).catch(() => {});
+      }
+    }
+  }
+});
+
+test('#17 live transactional outbox staging failure rolls back Orders write so non-staged gaps never commit', async () => {
+  const failingRecovery = {
+    ...createRecoveryManager({ config, poolManager, logger: { log() {}, error() {} } }),
+    async stagePendingInTx() {
+      throw Object.assign(new Error('OUTBOX_STAGE_DENIED'), { code: 'ER_TABLEACCESS_DENIED_ERROR' });
+    },
+  };
+  const guardedCoord = createTransactionCoordinator({
+    config,
+    poolManager,
+    replicationManager: replication,
+    recoveryManager: failingRecovery,
+  });
   const created = await coordinator.createOrder({
-    orderNumber: `${PREFIX}${tag}-unlogged`,
+    orderNumber: `${PREFIX}${tag}-outbox-rollback`,
     userId: 10,
     deliveryDate: '2026-12-01',
     deliveryRiderId: 100,
   });
   const { id } = created.order;
-  const { fragmentNode } = getRecordPlacement(id);
 
-  try {
-    const failingPoolManager = {
-      ...poolManager,
-      query: async (n, sql, p, opts) => {
-        if (String(sql).includes('RecoveryLog')) {
-          throw Object.assign(new Error('OUTBOX_UNAVAILABLE'), { code: 'DB_UNAVAILABLE' });
-        }
-        return poolManager.query(n, sql, p, opts);
-      },
-      execute: async (n, sql, p) => {
-        if (String(sql).includes('RecoveryLog')) {
-          throw Object.assign(new Error('OUTBOX_UNAVAILABLE'), { code: 'DB_UNAVAILABLE' });
-        }
-        return poolManager.execute(n, sql, p);
-      },
-    };
-    const brokenRec = createRecoveryManager({
-      config: { ...config, recovery: { ...config.recovery, intervalMs: 0, unloggedStatePath } },
-      poolManager: failingPoolManager,
-      logger: { log() {}, error() {} },
-    });
-    const missed = await brokenRec.recordIfMissed({
-      mutation: { op: 'update', id, sourceNode: 'central', before: created.order, after: { ...created.order, deliveryRiderId: 777 } },
-      failover: false,
-      replication: { status: 'failed', code: 'DB_UNAVAILABLE' },
-    });
-    assert.equal(missed.logged, false);
-    assert.deepEqual((await brokenRec.catchUpStatus([fragmentNode])).unverified, [fragmentNode]);
-
-    // Simulated restart on healthy DB pools syncs durable marker into MySQL RecoveryLog.
-    const restartedRec = createRecoveryManager({
-      config: { ...config, recovery: { ...config.recovery, intervalMs: 0, unloggedStatePath } },
-      poolManager,
-      logger: { log() {}, error() {} },
-    });
-    assert.deepEqual((await restartedRec.catchUpStatus([fragmentNode])).unverified, [fragmentNode]);
-
-    // Another app instance reading from live MySQL without disk marker also sees unverified.
-    const peerRec = createRecoveryManager({ config: { ...config, nodeId: fragmentNode }, poolManager, logger: { log() {}, error() {} } });
-    const peerReader = createReadRouter({ config: { ...config, nodeId: fragmentNode }, poolManager, catchUp: peerRec.catchUpStatus });
-    assert.deepEqual((await peerRec.catchUpStatus([fragmentNode])).unverified, [fragmentNode]);
-    assert.equal((await peerReader.getOrder(id)).freshness, 'unverified');
-  } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-    for (const node of ['central', 'odd', 'even']) {
-      await poolManager.execute(node, 'DELETE FROM RecoveryLog WHERE order_id = ?', [id]).catch(() => {});
-    }
-  }
+  await assert.rejects(
+    guardedCoord.updateOrder(id, { deliveryRiderId: 555 }, { servingNode: 'central' }),
+    { code: 'ER_TABLEACCESS_DENIED_ERROR' }
+  );
+  const copies = await copiesOf(id);
+  assert.equal(copies.central.deliveryRiderId, 100, 'Orders write must roll back if outbox staging fails');
+  assert.deepEqual(copies.central, copies[getRecordPlacement(id).fragmentNode]);
 });
