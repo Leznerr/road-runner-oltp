@@ -1,0 +1,832 @@
+{
+  "auditedAt": "2026-12-06T15:01:31.103Z",
+  "sourceFile": "validation\\cloud\\issue23\\recovery_cloud_records.json",
+  "executionHeadCommit": "c1e4c2b",
+  "deployedAppCommit": "b1ad49b",
+  "pairCount": 7,
+  "caseRecordCount": 14,
+  "missedWriteMatchedCount": 32,
+  "missedWriteTotalCount": 32,
+  "interruptedExperimentsVerified": 3,
+  "interruptedExperimentsTotal": 3,
+  "allChecksPass": true,
+  "failures": [],
+  "pairAudits": [
+    {
+      "runId": "FR12-CLOUD-RUN1",
+      "cases": [
+        "FR-1",
+        "FR-2"
+      ],
+      "fragment": "odd+even",
+      "textRecord": "fr1_fr2_cloud_run1.txt",
+      "textPass": true,
+      "rowChecks": [
+        {
+          "orderId": 21425,
+          "homeFragment": "odd",
+          "expected": {
+            "id": 21425,
+            "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-O0",
+            "userId": 502,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 501
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21426,
+          "homeFragment": "even",
+          "expected": {
+            "id": 21426,
+            "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-E10",
+            "userId": 100,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 601
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21427,
+          "homeFragment": "odd",
+          "expected": null,
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        }
+      ],
+      "missedWriteCount": 4,
+      "allMatchedApplied": true,
+      "unsettledAfterCount": 0,
+      "interruptedRecoveryVerified": null,
+      "pairPass": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN2",
+      "cases": [
+        "FR-1",
+        "FR-2"
+      ],
+      "fragment": "odd+even",
+      "textRecord": "fr1_fr2_cloud_run2.txt",
+      "textPass": true,
+      "rowChecks": [
+        {
+          "orderId": 21429,
+          "homeFragment": "odd",
+          "expected": {
+            "id": 21429,
+            "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-O1",
+            "userId": 502,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 501
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21430,
+          "homeFragment": "even",
+          "expected": {
+            "id": 21430,
+            "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-E10",
+            "userId": 100,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 601
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21431,
+          "homeFragment": "odd",
+          "expected": null,
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        }
+      ],
+      "missedWriteCount": 4,
+      "allMatchedApplied": true,
+      "unsettledAfterCount": 0,
+      "interruptedRecoveryVerified": true,
+      "pairPass": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN3",
+      "cases": [
+        "FR-1",
+        "FR-2"
+      ],
+      "fragment": "odd+even",
+      "textRecord": "fr1_fr2_cloud_run3.txt",
+      "textPass": true,
+      "rowChecks": [
+        {
+          "orderId": 21433,
+          "homeFragment": "odd",
+          "expected": {
+            "id": 21433,
+            "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-O1",
+            "userId": 502,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 501
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21434,
+          "homeFragment": "even",
+          "expected": {
+            "id": 21434,
+            "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-E10",
+            "userId": 100,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 601
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21435,
+          "homeFragment": "odd",
+          "expected": null,
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        }
+      ],
+      "missedWriteCount": 4,
+      "allMatchedApplied": true,
+      "unsettledAfterCount": 0,
+      "interruptedRecoveryVerified": null,
+      "pairPass": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN1",
+      "cases": [
+        "FR-3",
+        "FR-4"
+      ],
+      "fragment": "odd",
+      "textRecord": "fr3_fr4_cloud_run1.txt",
+      "textPass": true,
+      "rowChecks": [
+        {
+          "orderId": 21437,
+          "homeFragment": "odd",
+          "expected": {
+            "id": 21437,
+            "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-U1",
+            "userId": 704,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 703
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21439,
+          "homeFragment": "odd",
+          "expected": null,
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21441,
+          "homeFragment": "odd",
+          "expected": {
+            "id": 21441,
+            "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-I21",
+            "userId": 100,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 10
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        }
+      ],
+      "missedWriteCount": 5,
+      "allMatchedApplied": true,
+      "unsettledAfterCount": 0,
+      "interruptedRecoveryVerified": null,
+      "pairPass": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN2",
+      "cases": [
+        "FR-3",
+        "FR-4"
+      ],
+      "fragment": "even",
+      "textRecord": "fr3_fr4_cloud_run2.txt",
+      "textPass": true,
+      "rowChecks": [
+        {
+          "orderId": 21442,
+          "homeFragment": "even",
+          "expected": {
+            "id": 21442,
+            "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-U0",
+            "userId": 704,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 703
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21444,
+          "homeFragment": "even",
+          "expected": null,
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21446,
+          "homeFragment": "even",
+          "expected": {
+            "id": 21446,
+            "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-I21",
+            "userId": 100,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 10
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        }
+      ],
+      "missedWriteCount": 5,
+      "allMatchedApplied": true,
+      "unsettledAfterCount": 0,
+      "interruptedRecoveryVerified": true,
+      "pairPass": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN3",
+      "cases": [
+        "FR-3",
+        "FR-4"
+      ],
+      "fragment": "odd",
+      "textRecord": "fr3_fr4_cloud_run3.txt",
+      "textPass": true,
+      "rowChecks": [
+        {
+          "orderId": 21447,
+          "homeFragment": "odd",
+          "expected": {
+            "id": 21447,
+            "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-U0",
+            "userId": 704,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 703
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21449,
+          "homeFragment": "odd",
+          "expected": null,
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21451,
+          "homeFragment": "odd",
+          "expected": {
+            "id": 21451,
+            "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-I21",
+            "userId": 100,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 10
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        }
+      ],
+      "missedWriteCount": 5,
+      "allMatchedApplied": true,
+      "unsettledAfterCount": 0,
+      "interruptedRecoveryVerified": true,
+      "pairPass": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN4",
+      "cases": [
+        "FR-3",
+        "FR-4"
+      ],
+      "fragment": "even",
+      "textRecord": "fr3_fr4_cloud_run4.txt",
+      "textPass": true,
+      "rowChecks": [
+        {
+          "orderId": 21452,
+          "homeFragment": "even",
+          "expected": {
+            "id": 21452,
+            "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-U0",
+            "userId": 704,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 703
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21454,
+          "homeFragment": "even",
+          "expected": null,
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        },
+        {
+          "orderId": 21456,
+          "homeFragment": "even",
+          "expected": {
+            "id": 21456,
+            "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-I21",
+            "userId": 100,
+            "deliveryDate": "2026-12-10",
+            "deliveryRiderId": 10
+          },
+          "centralMatch": true,
+          "homeMatch": true,
+          "wrongEmpty": true,
+          "ok": true
+        }
+      ],
+      "missedWriteCount": 5,
+      "allMatchedApplied": true,
+      "unsettledAfterCount": 0,
+      "interruptedRecoveryVerified": null,
+      "pairPass": true
+    }
+  ],
+  "interruptedAudits": [
+    {
+      "runId": "FR12-CLOUD-RUN2",
+      "interruptedStatus": "stopped_on_error",
+      "interruptedAppliedBeforeStop": 2,
+      "interruptedFailed": 1,
+      "interruptedRemaining": 2,
+      "durableAttemptsRecorded": 1,
+      "resumedStatus": "completed",
+      "resumedApplied": 2,
+      "resumedRemaining": 0,
+      "ok": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN2",
+      "interruptedStatus": "stopped_on_error",
+      "interruptedAppliedBeforeStop": 1,
+      "interruptedFailed": 1,
+      "interruptedRemaining": 4,
+      "durableAttemptsRecorded": 1,
+      "resumedStatus": "completed",
+      "resumedApplied": 0,
+      "resumedRemaining": 0,
+      "ok": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN3",
+      "interruptedStatus": "stopped_on_error",
+      "interruptedAppliedBeforeStop": 1,
+      "interruptedFailed": 1,
+      "interruptedRemaining": 4,
+      "durableAttemptsRecorded": 1,
+      "resumedStatus": "completed",
+      "resumedApplied": 0,
+      "resumedRemaining": 0,
+      "ok": true
+    }
+  ],
+  "missedWriteLedger": [
+    {
+      "runId": "FR12-CLOUD-RUN1",
+      "logNode": "odd",
+      "seq": 44042,
+      "op": "update",
+      "orderId": 21425,
+      "sourceNode": "odd",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN1",
+      "logNode": "odd",
+      "seq": 44043,
+      "op": "update",
+      "orderId": 21425,
+      "sourceNode": "odd",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN1",
+      "logNode": "odd",
+      "seq": 44044,
+      "op": "delete",
+      "orderId": 21427,
+      "sourceNode": "odd",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN1",
+      "logNode": "even",
+      "seq": 44061,
+      "op": "update",
+      "orderId": 21426,
+      "sourceNode": "even",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN2",
+      "logNode": "odd",
+      "seq": 44045,
+      "op": "update",
+      "orderId": 21429,
+      "sourceNode": "odd",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN2",
+      "logNode": "odd",
+      "seq": 44046,
+      "op": "update",
+      "orderId": 21429,
+      "sourceNode": "odd",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN2",
+      "logNode": "odd",
+      "seq": 44047,
+      "op": "delete",
+      "orderId": 21431,
+      "sourceNode": "odd",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN2",
+      "logNode": "even",
+      "seq": 44063,
+      "op": "update",
+      "orderId": 21430,
+      "sourceNode": "even",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN3",
+      "logNode": "odd",
+      "seq": 44048,
+      "op": "update",
+      "orderId": 21433,
+      "sourceNode": "odd",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN3",
+      "logNode": "odd",
+      "seq": 44049,
+      "op": "update",
+      "orderId": 21433,
+      "sourceNode": "odd",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN3",
+      "logNode": "odd",
+      "seq": 44050,
+      "op": "delete",
+      "orderId": 21435,
+      "sourceNode": "odd",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR12-CLOUD-RUN3",
+      "logNode": "even",
+      "seq": 44065,
+      "op": "update",
+      "orderId": 21434,
+      "sourceNode": "even",
+      "targetNode": "central",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN1",
+      "logNode": "central",
+      "seq": 176738,
+      "op": "insert",
+      "orderId": 21441,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN1",
+      "logNode": "central",
+      "seq": 176739,
+      "op": "update",
+      "orderId": 21437,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN1",
+      "logNode": "central",
+      "seq": 176740,
+      "op": "update",
+      "orderId": 21437,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN1",
+      "logNode": "central",
+      "seq": 176741,
+      "op": "update",
+      "orderId": 21437,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN1",
+      "logNode": "central",
+      "seq": 176742,
+      "op": "delete",
+      "orderId": 21439,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN2",
+      "logNode": "central",
+      "seq": 176748,
+      "op": "insert",
+      "orderId": 21446,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN2",
+      "logNode": "central",
+      "seq": 176749,
+      "op": "update",
+      "orderId": 21442,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN2",
+      "logNode": "central",
+      "seq": 176750,
+      "op": "update",
+      "orderId": 21442,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN2",
+      "logNode": "central",
+      "seq": 176751,
+      "op": "update",
+      "orderId": 21442,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN2",
+      "logNode": "central",
+      "seq": 176752,
+      "op": "delete",
+      "orderId": 21444,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN3",
+      "logNode": "central",
+      "seq": 176758,
+      "op": "insert",
+      "orderId": 21451,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN3",
+      "logNode": "central",
+      "seq": 176759,
+      "op": "update",
+      "orderId": 21447,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN3",
+      "logNode": "central",
+      "seq": 176760,
+      "op": "update",
+      "orderId": 21447,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN3",
+      "logNode": "central",
+      "seq": 176761,
+      "op": "update",
+      "orderId": 21447,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN3",
+      "logNode": "central",
+      "seq": 176762,
+      "op": "delete",
+      "orderId": 21449,
+      "sourceNode": "central",
+      "targetNode": "odd",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN4",
+      "logNode": "central",
+      "seq": 176768,
+      "op": "insert",
+      "orderId": 21456,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN4",
+      "logNode": "central",
+      "seq": 176769,
+      "op": "update",
+      "orderId": 21452,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN4",
+      "logNode": "central",
+      "seq": 176770,
+      "op": "update",
+      "orderId": 21452,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN4",
+      "logNode": "central",
+      "seq": 176771,
+      "op": "update",
+      "orderId": 21452,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    },
+    {
+      "runId": "FR34-CLOUD-RUN4",
+      "logNode": "central",
+      "seq": 176772,
+      "op": "delete",
+      "orderId": 21454,
+      "sourceNode": "central",
+      "targetNode": "even",
+      "duringStatus": "pending",
+      "afterStatus": "applied",
+      "matchedExact": true
+    }
+  ]
+}

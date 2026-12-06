@@ -1,0 +1,53 @@
+# Recovery test FR-3 / FR-4 — Run 4 (CLOUD, CCS Cloud 3-VM deployment)
+# Run ID: FR34-CLOUD-RUN4 | Harness commit: c1e4c2b | Deployed app commit: b1ad49b | Fragment: even
+# Started: 2026-12-06T14:46:43.927Z | Finished: 2026-12-06T14:46:51.429Z | Outage: real systemd systemctl stop/start mysql
+# Redaction: no hostnames or credentials are printed.
+# Result: PASS (10/10 checks)
+
+## Checks (expected vs actual)
+- [PASS] pre-outage 5-field baseline equal across central and even
+    expected: updId and delId identical on central & home fragment
+    actual:   updEq=true, delEq=true
+- [PASS] real outage injected: even unreachable while central & apps stay operational
+    expected: HTTP 200 status, even.reachable=false
+    actual:   HTTP 200, even=false
+- [PASS] FR-3 live HTTP INSERT targeting down even commits on central, reports failed propagation & logs missed insert
+    expected: 201 writeNode=central replication!=applied recovery.logged=true->even
+    actual:   HTTP 201 id=21456 writeNode=central repl=failed logged=true->even
+- [PASS] FR-3 failover UPDATE & DELETE through even app + overlapping central writes succeed on central and queue behind pending outbox
+    expected: failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->even
+    actual:   upd=200/true/central; overlapB wait=416.38ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true
+- [PASS] FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry
+    expected: dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged
+    actual:   dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3
+- [PASS] FR-3 reads stay available via central with X-Read-Freshness=unverified while even outbox is unreachable
+    expected: HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704
+    actual:   downApp(200/central/unverified), ins(200/central/unverified)
+- [PASS] FR-3 central RecoveryLog durably holds insert, updates, and delete targeting even
+    expected: >= 5 pending entries targeting even
+    actual:   5 pending
+- [PASS] even restarted; pre-catch-up state observed
+    expected: pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up)
+    actual:   pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false
+- [PASS] FR-4 even caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current
+    expected: central == fragment on ins & upd, wrong=null, del=null, freshness=current
+    actual:   insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current
+- [PASS] FR-4 complete outbox accounting for even: 0 pending, 0 skipped, all entries applied
+    expected: 0 pending/skipped; >=5 applied
+    actual:   unsettled=0; applied=5
+
+## Trace
+[2026-12-06T14:46:43.927Z] === FR-3 / FR-4 Cloud Run 4 (fragment=even) started ===
+[2026-12-06T14:46:44.362Z]   [PASS] pre-outage 5-field baseline equal across central and even | expected: updId and delId identical on central & home fragment | actual: updEq=true, delEq=true
+[2026-12-06T14:46:47.233Z] even mysql stopped -> systemd=inactive
+[2026-12-06T14:46:47.259Z]   [PASS] real outage injected: even unreachable while central & apps stay operational | expected: HTTP 200 status, even.reachable=false | actual: HTTP 200, even=false
+[2026-12-06T14:46:47.451Z]   [PASS] FR-3 live HTTP INSERT targeting down even commits on central, reports failed propagation & logs missed insert | expected: 201 writeNode=central replication!=applied recovery.logged=true->even | actual: HTTP 201 id=21456 writeNode=central repl=failed logged=true->even
+[2026-12-06T14:46:48.295Z]   [PASS] FR-3 failover UPDATE & DELETE through even app + overlapping central writes succeed on central and queue behind pending outbox | expected: failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->even | actual: upd=200/true/central; overlapB wait=416.38ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true
+[2026-12-06T14:46:48.666Z]   [PASS] FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry | expected: dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged | actual: dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3
+[2026-12-06T14:46:48.709Z]   [PASS] FR-3 reads stay available via central with X-Read-Freshness=unverified while even outbox is unreachable | expected: HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704 | actual: downApp(200/central/unverified), ins(200/central/unverified)
+[2026-12-06T14:46:49.049Z]   [PASS] FR-3 central RecoveryLog durably holds insert, updates, and delete targeting even | expected: >= 5 pending entries targeting even | actual: 5 pending
+[2026-12-06T14:46:50.300Z]   [PASS] even restarted; pre-catch-up state observed | expected: pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up) | actual: pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false
+[2026-12-06T14:46:50.380Z] FR-4 replay HTTP 200: {"targetNode":"even","status":"completed","applied":5,"alreadyApplied":0,"alreadyHandled":0,"partiallyApplied":0,"skippedStale":0,"failed":0,"remaining":0,"unreachableLogs":[],"details":[{"logNode":"central","seq":176768,"op":"insert","id":21456,"outcome":"applied"},{"logNode":"central","seq":176769,"op":"update","id":21452,"outcome":"applied","appliedColumns":["deliveryRiderId"],"supersededColumns":[],"unresolvedColumns":[],"alreadyMatchingColumns":[]},{"logNode":"central","seq":176770,"op":"update","id":21452,"outcome":"applied","appliedColumns":["deliveryRiderId"],"supersededColumns":[],"unresolvedColumns":[],"alreadyMatchingColumns":[]},{"logNode":"central","seq":176771,"op":"update","id":21452,"outcome":"applied","appliedColumns":["userId"],"supersededColumns":[],"unresolvedColumns":[],"alreadyMatchingColumns":[]},{"logNode":"central","seq":176772,"op":"delete","id":21454,"outcome":"applied"}]}
+[2026-12-06T14:46:51.071Z]   [PASS] FR-4 even caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current | expected: central == fragment on ins & upd, wrong=null, del=null, freshness=current | actual: insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current
+[2026-12-06T14:46:51.071Z]   [PASS] FR-4 complete outbox accounting for even: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=5 applied | actual: unsettled=0; applied=5
+[2026-12-06T14:46:51.429Z] Cleanup completed (nextId=21457)

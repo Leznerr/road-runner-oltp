@@ -32,7 +32,8 @@
     "test:concurrency:summary": "node scripts/concurrency/summary.js",
     "migrate:central": "node scripts/migrate-central.js",
     "migrate:recovery": "node scripts/migrate-recovery.js",
-    "test:recovery:central": "node scripts/recovery/central-outage.js"
+    "test:recovery:central": "node scripts/recovery/central-outage.js",
+    "test:recovery:fragment": "node scripts/recovery/fragment-outage.js"
   },
   "dependencies": {
     "express": "^5.3.0",

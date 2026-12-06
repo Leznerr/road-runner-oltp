@@ -1,0 +1,2619 @@
+{
+  "generatedAt": "2026-12-06T14:46:52.529Z",
+  "target": "cloud",
+  "harnessCommit": "c1e4c2b",
+  "deployedAppCommit": "b1ad49b",
+  "outageMethod": "systemctl stop/start mysql across server0 (central), server1 (odd), server2 (even)",
+  "casePassCounts": {
+    "FR-1": 3,
+    "FR-2": 3,
+    "FR-3": 4,
+    "FR-4": 4
+  },
+  "totalCaseRecords": 14,
+  "allPassed": true,
+  "records": [
+    {
+      "runId": "FR12-CLOUD-RUN1",
+      "cases": [
+        "FR-1",
+        "FR-2"
+      ],
+      "target": "cloud",
+      "runNo": 1,
+      "startedAt": "2026-12-06T14:45:29.717Z",
+      "finishedAt": "2026-12-06T14:45:38.101Z",
+      "passed": true,
+      "checks": [
+        {
+          "name": "pre-outage 5-field baseline equal across central and both fragments",
+          "expected": "oddId=odd, evenId=even, delId=odd identical on central & home fragment",
+          "actual": "oddEq=true, evenEq=true",
+          "pass": true
+        },
+        {
+          "name": "real outage injected: central unreachable while fragments stay operational",
+          "expected": "HTTP 200 status, central.reachable=false, odd/even reachable=true",
+          "actual": "HTTP 200, central=false",
+          "pass": true
+        },
+        {
+          "name": "FR-1 overlapping fragment updates + even HTTP update + odd HTTP delete commit locally in degraded mode",
+          "expected": "odd A/B degraded serialized >=300ms, even HTTP 200 degraded logged->central, del 200 logged->central",
+          "actual": "overlap B wait=425.06ms replA=failed replB=pending/QUEUED_BEHIND_PENDING; evenHttp=200/even/true; del=200/true",
+          "pass": true
+        },
+        {
+          "name": "FR-1 creates and orderNumber changes are refused cleanly (503 CENTRAL_UNAVAILABLE)",
+          "expected": "503/503 CENTRAL_UNAVAILABLE",
+          "actual": "create=503/CENTRAL_UNAVAILABLE, rename=503/CENTRAL_UNAVAILABLE",
+          "pass": true
+        },
+        {
+          "name": "FR-1 rolled-back fragment transaction writes nothing to Orders or RecoveryLog",
+          "expected": "INJECTED_ROLLBACK, even rider remains 601, logs unchanged",
+          "actual": "err=[even] INJECTED_ROLLBACK, evenRider=601, logs=1->1",
+          "pass": true
+        },
+        {
+          "name": "FR-1 web apps stay usable with accurate freshness warnings (unverified) during central outage",
+          "expected": "odd/even/fragments return 200 with X-Read-Freshness=unverified and updated values",
+          "actual": "odd(200/odd/unverified), even(200/even/unverified), centralSearch(200/fragments/unverified)",
+          "pass": true
+        },
+        {
+          "name": "FR-1 durable RecoveryLog outbox holds 4 pending missed writes on fragment nodes",
+          "expected": "4 pending (2 odd updates + 1 odd delete + 1 even update)",
+          "actual": "4 pending",
+          "pass": true
+        },
+        {
+          "name": "central restarted; pre-catch-up state observed cleanly",
+          "expected": "central missed writes (rider=10, user=100, del=present) unless fast auto-loop ran",
+          "actual": "odd(10/100), even(10), del=true",
+          "pass": true
+        },
+        {
+          "name": "FR-2 all 5 fields equal on central & home fragments, wrong fragments empty, deleted order gone, aborted 9999 absent, freshness current",
+          "expected": "odd=501/502, even=601, del=null, wrong=null, freshness=current",
+          "actual": "oddEq=true, evenEq=true, wrongNull=true, delNull=true, fresh=current/current",
+          "pass": true
+        },
+        {
+          "name": "FR-2 complete outbox accounting: 0 pending, 0 skipped, all entries applied",
+          "expected": "0 pending/skipped; >=4 applied",
+          "actual": "unsettled=0; applied=4",
+          "pass": true
+        }
+      ],
+      "trace": [
+        "[2026-12-06T14:45:29.717Z] === FR-1 / FR-2 Cloud Run 1 started ===",
+        "[2026-12-06T14:45:30.203Z]   [PASS] pre-outage 5-field baseline equal across central and both fragments | expected: oddId=odd, evenId=even, delId=odd identical on central & home fragment | actual: oddEq=true, evenEq=true",
+        "[2026-12-06T14:45:34.027Z] central mysql stopped -> systemd=inactive",
+        "[2026-12-06T14:45:34.047Z]   [PASS] real outage injected: central unreachable while fragments stay operational | expected: HTTP 200 status, central.reachable=false, odd/even reachable=true | actual: HTTP 200, central=false",
+        "[2026-12-06T14:45:34.901Z]   [PASS] FR-1 overlapping fragment updates + even HTTP update + odd HTTP delete commit locally in degraded mode | expected: odd A/B degraded serialized >=300ms, even HTTP 200 degraded logged->central, del 200 logged->central | actual: overlap B wait=425.06ms replA=failed replB=pending/QUEUED_BEHIND_PENDING; evenHttp=200/even/true; del=200/true",
+        "[2026-12-06T14:45:35.038Z]   [PASS] FR-1 creates and orderNumber changes are refused cleanly (503 CENTRAL_UNAVAILABLE) | expected: 503/503 CENTRAL_UNAVAILABLE | actual: create=503/CENTRAL_UNAVAILABLE, rename=503/CENTRAL_UNAVAILABLE",
+        "[2026-12-06T14:45:35.383Z]   [PASS] FR-1 rolled-back fragment transaction writes nothing to Orders or RecoveryLog | expected: INJECTED_ROLLBACK, even rider remains 601, logs unchanged | actual: err=[even] INJECTED_ROLLBACK, evenRider=601, logs=1->1",
+        "[2026-12-06T14:45:35.441Z]   [PASS] FR-1 web apps stay usable with accurate freshness warnings (unverified) during central outage | expected: odd/even/fragments return 200 with X-Read-Freshness=unverified and updated values | actual: odd(200/odd/unverified), even(200/even/unverified), centralSearch(200/fragments/unverified)",
+        "[2026-12-06T14:45:35.795Z]   [PASS] FR-1 durable RecoveryLog outbox holds 4 pending missed writes on fragment nodes | expected: 4 pending (2 odd updates + 1 odd delete + 1 even update) | actual: 4 pending",
+        "[2026-12-06T14:45:36.861Z]   [PASS] central restarted; pre-catch-up state observed cleanly | expected: central missed writes (rider=10, user=100, del=present) unless fast auto-loop ran | actual: odd(10/100), even(10), del=true",
+        "[2026-12-06T14:45:36.928Z] FR-2 replay HTTP 200: {\"targetNode\":\"central\",\"status\":\"completed\",\"applied\":4,\"alreadyApplied\":0,\"alreadyHandled\":0,\"partiallyApplied\":0,\"skippedStale\":0,\"failed\":0,\"remaining\":0,\"unreachableLogs\":[],\"details\":[{\"logNode\":\"odd\",\"seq\":44042,\"op\":\"update\",\"id\":21425,\"outcome\":\"applied\",\"appliedColumns\":[\"deliveryRiderId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"odd\",\"seq\":44043,\"op\":\"update\",\"id\":21425,\"outcome\":\"applied\",\"appliedColumns\":[\"userId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"even\",\"seq\":44061,\"op\":\"update\",\"id\":21426,\"outcome\":\"applied\",\"appliedColumns\":[\"deliveryRiderId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"odd\",\"seq\":44044,\"op\":\"delete\",\"id\":21427,\"outcome\":\"applied\"}]}",
+        "[2026-12-06T14:45:37.752Z]   [PASS] FR-2 all 5 fields equal on central & home fragments, wrong fragments empty, deleted order gone, aborted 9999 absent, freshness current | expected: odd=501/502, even=601, del=null, wrong=null, freshness=current | actual: oddEq=true, evenEq=true, wrongNull=true, delNull=true, fresh=current/current",
+        "[2026-12-06T14:45:37.753Z]   [PASS] FR-2 complete outbox accounting: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=4 applied | actual: unsettled=0; applied=4",
+        "[2026-12-06T14:45:38.101Z] Cleanup completed (nextId=21428)"
+      ],
+      "extra": {
+        "ids": {
+          "oddId": 21425,
+          "evenId": 21426,
+          "delId": 21427
+        },
+        "beforeOutage": {
+          "central": {
+            "21425": {
+              "id": 21425,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-O0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21426": {
+              "id": 21426,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21427": {
+              "id": 21427,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-D20",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "odd": {
+            "21425": {
+              "id": 21425,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-O0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21426": null,
+            "21427": {
+              "id": 21427,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-D20",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "even": {
+            "21425": null,
+            "21426": {
+              "id": 21426,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21427": null
+          }
+        },
+        "duringPendingOutbox": [
+          {
+            "logNode": "odd",
+            "seq": 44042,
+            "op": "update",
+            "id": 21425,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44043,
+            "op": "update",
+            "id": 21425,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44044,
+            "op": "delete",
+            "id": 21427,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "even",
+            "seq": 44061,
+            "op": "update",
+            "id": 21426,
+            "sourceNode": "even",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          }
+        ],
+        "preReplayRows": {
+          "central": {
+            "21425": {
+              "id": 21425,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-O0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21426": {
+              "id": 21426,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21427": {
+              "id": 21427,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-D20",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          }
+        },
+        "afterAllRows": {
+          "central": {
+            "21425": {
+              "id": 21425,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-O0",
+              "userId": 502,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 501
+            },
+            "21426": {
+              "id": 21426,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 601
+            },
+            "21427": null
+          },
+          "odd": {
+            "21425": {
+              "id": 21425,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-O0",
+              "userId": 502,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 501
+            },
+            "21426": null,
+            "21427": null
+          },
+          "even": {
+            "21425": null,
+            "21426": {
+              "id": 21426,
+              "orderNumber": "MCO2-I23-FR12-R1-mxbyeb5g-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 601
+            },
+            "21427": null
+          }
+        },
+        "afterAllLogs": [
+          {
+            "logNode": "odd",
+            "seq": 44042,
+            "op": "update",
+            "id": 21425,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44043,
+            "op": "update",
+            "id": 21425,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44044,
+            "op": "delete",
+            "id": 21427,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "even",
+            "seq": 44061,
+            "op": "update",
+            "id": 21426,
+            "sourceNode": "even",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          }
+        ],
+        "interruptionTrace": null,
+        "cleanup": {
+          "cleaned": true,
+          "nextId": 21428
+        }
+      }
+    },
+    {
+      "runId": "FR12-CLOUD-RUN2",
+      "cases": [
+        "FR-1",
+        "FR-2"
+      ],
+      "target": "cloud",
+      "runNo": 2,
+      "startedAt": "2026-12-06T14:45:38.137Z",
+      "finishedAt": "2026-12-06T14:45:54.138Z",
+      "passed": true,
+      "checks": [
+        {
+          "name": "pre-outage 5-field baseline equal across central and both fragments",
+          "expected": "oddId=odd, evenId=even, delId=odd identical on central & home fragment",
+          "actual": "oddEq=true, evenEq=true",
+          "pass": true
+        },
+        {
+          "name": "real outage injected: central unreachable while fragments stay operational",
+          "expected": "HTTP 200 status, central.reachable=false, odd/even reachable=true",
+          "actual": "HTTP 200, central=false",
+          "pass": true
+        },
+        {
+          "name": "FR-1 overlapping fragment updates + even HTTP update + odd HTTP delete commit locally in degraded mode",
+          "expected": "odd A/B degraded serialized >=300ms, even HTTP 200 degraded logged->central, del 200 logged->central",
+          "actual": "overlap B wait=427.2ms replA=failed replB=pending/QUEUED_BEHIND_PENDING; evenHttp=200/even/true; del=200/true",
+          "pass": true
+        },
+        {
+          "name": "FR-1 creates and orderNumber changes are refused cleanly (503 CENTRAL_UNAVAILABLE)",
+          "expected": "503/503 CENTRAL_UNAVAILABLE",
+          "actual": "create=503/CENTRAL_UNAVAILABLE, rename=503/CENTRAL_UNAVAILABLE",
+          "pass": true
+        },
+        {
+          "name": "FR-1 rolled-back fragment transaction writes nothing to Orders or RecoveryLog",
+          "expected": "INJECTED_ROLLBACK, even rider remains 601, logs unchanged",
+          "actual": "err=[even] INJECTED_ROLLBACK, evenRider=601, logs=1->1",
+          "pass": true
+        },
+        {
+          "name": "FR-1 web apps stay usable with accurate freshness warnings (unverified) during central outage",
+          "expected": "odd/even/fragments return 200 with X-Read-Freshness=unverified and updated values",
+          "actual": "odd(200/odd/unverified), even(200/even/unverified), centralSearch(200/fragments/unverified)",
+          "pass": true
+        },
+        {
+          "name": "FR-1 durable RecoveryLog outbox holds 4 pending missed writes on fragment nodes",
+          "expected": "4 pending (2 odd updates + 1 odd delete + 1 even update)",
+          "actual": "4 pending",
+          "pass": true
+        },
+        {
+          "name": "central restarted; pre-catch-up state observed cleanly",
+          "expected": "central missed writes (rider=10, user=100, del=present) unless fast auto-loop ran",
+          "actual": "odd(10/100), even(10), del=true",
+          "pass": true
+        },
+        {
+          "name": "FR-2 recovery interruption (LOCK_TIMEOUT on evenId) preserves pending entry cleanly and resumes to completion",
+          "expected": "interrupted stopped_on_error (failed=1, remaining>=1, attempts>=1) then resumed completed (failed=0, remaining=0)",
+          "actual": "int=stopped_on_error/failed=1/rem=2/applied=2; resumed=completed/applied=2/failed=0/rem=0",
+          "pass": true
+        },
+        {
+          "name": "FR-2 all 5 fields equal on central & home fragments, wrong fragments empty, deleted order gone, aborted 9999 absent, freshness current",
+          "expected": "odd=501/502, even=601, del=null, wrong=null, freshness=current",
+          "actual": "oddEq=true, evenEq=true, wrongNull=true, delNull=true, fresh=current/current",
+          "pass": true
+        },
+        {
+          "name": "FR-2 complete outbox accounting: 0 pending, 0 skipped, all entries applied",
+          "expected": "0 pending/skipped; >=4 applied",
+          "actual": "unsettled=0; applied=4",
+          "pass": true
+        }
+      ],
+      "trace": [
+        "[2026-12-06T14:45:38.137Z] === FR-1 / FR-2 Cloud Run 2 started ===",
+        "[2026-12-06T14:45:38.627Z]   [PASS] pre-outage 5-field baseline equal across central and both fragments | expected: oddId=odd, evenId=even, delId=odd identical on central & home fragment | actual: oddEq=true, evenEq=true",
+        "[2026-12-06T14:45:42.279Z] central mysql stopped -> systemd=inactive",
+        "[2026-12-06T14:45:42.298Z]   [PASS] real outage injected: central unreachable while fragments stay operational | expected: HTTP 200 status, central.reachable=false, odd/even reachable=true | actual: HTTP 200, central=false",
+        "[2026-12-06T14:45:43.149Z]   [PASS] FR-1 overlapping fragment updates + even HTTP update + odd HTTP delete commit locally in degraded mode | expected: odd A/B degraded serialized >=300ms, even HTTP 200 degraded logged->central, del 200 logged->central | actual: overlap B wait=427.2ms replA=failed replB=pending/QUEUED_BEHIND_PENDING; evenHttp=200/even/true; del=200/true",
+        "[2026-12-06T14:45:43.286Z]   [PASS] FR-1 creates and orderNumber changes are refused cleanly (503 CENTRAL_UNAVAILABLE) | expected: 503/503 CENTRAL_UNAVAILABLE | actual: create=503/CENTRAL_UNAVAILABLE, rename=503/CENTRAL_UNAVAILABLE",
+        "[2026-12-06T14:45:43.646Z]   [PASS] FR-1 rolled-back fragment transaction writes nothing to Orders or RecoveryLog | expected: INJECTED_ROLLBACK, even rider remains 601, logs unchanged | actual: err=[even] INJECTED_ROLLBACK, evenRider=601, logs=1->1",
+        "[2026-12-06T14:45:43.702Z]   [PASS] FR-1 web apps stay usable with accurate freshness warnings (unverified) during central outage | expected: odd/even/fragments return 200 with X-Read-Freshness=unverified and updated values | actual: odd(200/odd/unverified), even(200/even/unverified), centralSearch(200/fragments/unverified)",
+        "[2026-12-06T14:45:44.059Z]   [PASS] FR-1 durable RecoveryLog outbox holds 4 pending missed writes on fragment nodes | expected: 4 pending (2 odd updates + 1 odd delete + 1 even update) | actual: 4 pending",
+        "[2026-12-06T14:45:45.095Z]   [PASS] central restarted; pre-catch-up state observed cleanly | expected: central missed writes (rider=10, user=100, del=present) unless fast auto-loop ran | actual: odd(10/100), even(10), del=true",
+        "[2026-12-06T14:45:52.990Z]   [PASS] FR-2 recovery interruption (LOCK_TIMEOUT on evenId) preserves pending entry cleanly and resumes to completion | expected: interrupted stopped_on_error (failed=1, remaining>=1, attempts>=1) then resumed completed (failed=0, remaining=0) | actual: int=stopped_on_error/failed=1/rem=2/applied=2; resumed=completed/applied=2/failed=0/rem=0",
+        "[2026-12-06T14:45:53.790Z]   [PASS] FR-2 all 5 fields equal on central & home fragments, wrong fragments empty, deleted order gone, aborted 9999 absent, freshness current | expected: odd=501/502, even=601, del=null, wrong=null, freshness=current | actual: oddEq=true, evenEq=true, wrongNull=true, delNull=true, fresh=current/current",
+        "[2026-12-06T14:45:53.790Z]   [PASS] FR-2 complete outbox accounting: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=4 applied | actual: unsettled=0; applied=4",
+        "[2026-12-06T14:45:54.138Z] Cleanup completed (nextId=21432)"
+      ],
+      "extra": {
+        "ids": {
+          "oddId": 21429,
+          "evenId": 21430,
+          "delId": 21431
+        },
+        "beforeOutage": {
+          "central": {
+            "21429": {
+              "id": 21429,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-O1",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21430": {
+              "id": 21430,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21431": {
+              "id": 21431,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-D20",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "odd": {
+            "21429": {
+              "id": 21429,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-O1",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21430": null,
+            "21431": {
+              "id": 21431,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-D20",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "even": {
+            "21429": null,
+            "21430": {
+              "id": 21430,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21431": null
+          }
+        },
+        "duringPendingOutbox": [
+          {
+            "logNode": "odd",
+            "seq": 44045,
+            "op": "update",
+            "id": 21429,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44046,
+            "op": "update",
+            "id": 21429,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44047,
+            "op": "delete",
+            "id": 21431,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "even",
+            "seq": 44063,
+            "op": "update",
+            "id": 21430,
+            "sourceNode": "even",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          }
+        ],
+        "preReplayRows": {
+          "central": {
+            "21429": {
+              "id": 21429,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-O1",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21430": {
+              "id": 21430,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21431": {
+              "id": 21431,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-D20",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          }
+        },
+        "afterAllRows": {
+          "central": {
+            "21429": {
+              "id": 21429,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-O1",
+              "userId": 502,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 501
+            },
+            "21430": {
+              "id": 21430,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 601
+            },
+            "21431": null
+          },
+          "odd": {
+            "21429": {
+              "id": 21429,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-O1",
+              "userId": 502,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 501
+            },
+            "21430": null,
+            "21431": null
+          },
+          "even": {
+            "21429": null,
+            "21430": {
+              "id": 21430,
+              "orderNumber": "MCO2-I23-FR12-R2-mxbyehnd-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 601
+            },
+            "21431": null
+          }
+        },
+        "afterAllLogs": [
+          {
+            "logNode": "odd",
+            "seq": 44045,
+            "op": "update",
+            "id": 21429,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44046,
+            "op": "update",
+            "id": 21429,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44047,
+            "op": "delete",
+            "id": 21431,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "even",
+            "seq": 44063,
+            "op": "update",
+            "id": 21430,
+            "sourceNode": "even",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "applied",
+            "attempts": 2,
+            "lastError": null
+          }
+        ],
+        "interruptionTrace": {
+          "interrupted": {
+            "targetNode": "central",
+            "status": "stopped_on_error",
+            "applied": 2,
+            "alreadyApplied": 0,
+            "alreadyHandled": 0,
+            "partiallyApplied": 0,
+            "skippedStale": 0,
+            "failed": 1,
+            "remaining": 2,
+            "unreachableLogs": [],
+            "details": [
+              {
+                "logNode": "odd",
+                "seq": 44045,
+                "op": "update",
+                "id": 21429,
+                "outcome": "applied",
+                "appliedColumns": [
+                  "deliveryRiderId"
+                ],
+                "supersededColumns": [],
+                "unresolvedColumns": [],
+                "alreadyMatchingColumns": []
+              },
+              {
+                "logNode": "odd",
+                "seq": 44046,
+                "op": "update",
+                "id": 21429,
+                "outcome": "applied",
+                "appliedColumns": [
+                  "userId"
+                ],
+                "supersededColumns": [],
+                "unresolvedColumns": [],
+                "alreadyMatchingColumns": []
+              },
+              {
+                "logNode": "even",
+                "seq": 44063,
+                "op": "update",
+                "id": 21430,
+                "outcome": "failed",
+                "code": "LOCK_TIMEOUT"
+              }
+            ]
+          },
+          "duringInterruptLogs": [
+            {
+              "logNode": "even",
+              "seq": 44063,
+              "op": "update",
+              "id": 21430,
+              "sourceNode": "even",
+              "targetNode": "central",
+              "reason": "central_unreachable_degraded",
+              "status": "pending",
+              "attempts": 1,
+              "lastError": "LOCK_TIMEOUT"
+            }
+          ],
+          "resumed": {
+            "targetNode": "central",
+            "status": "completed",
+            "applied": 2,
+            "alreadyApplied": 0,
+            "alreadyHandled": 0,
+            "partiallyApplied": 0,
+            "skippedStale": 0,
+            "failed": 0,
+            "remaining": 0,
+            "unreachableLogs": [],
+            "details": [
+              {
+                "logNode": "even",
+                "seq": 44063,
+                "op": "update",
+                "id": 21430,
+                "outcome": "applied",
+                "appliedColumns": [
+                  "deliveryRiderId"
+                ],
+                "supersededColumns": [],
+                "unresolvedColumns": [],
+                "alreadyMatchingColumns": []
+              },
+              {
+                "logNode": "odd",
+                "seq": 44047,
+                "op": "delete",
+                "id": 21431,
+                "outcome": "applied"
+              }
+            ]
+          }
+        },
+        "cleanup": {
+          "cleaned": true,
+          "nextId": 21432
+        }
+      }
+    },
+    {
+      "runId": "FR12-CLOUD-RUN3",
+      "cases": [
+        "FR-1",
+        "FR-2"
+      ],
+      "target": "cloud",
+      "runNo": 3,
+      "startedAt": "2026-12-06T14:45:54.174Z",
+      "finishedAt": "2026-12-06T14:46:03.069Z",
+      "passed": true,
+      "checks": [
+        {
+          "name": "pre-outage 5-field baseline equal across central and both fragments",
+          "expected": "oddId=odd, evenId=even, delId=odd identical on central & home fragment",
+          "actual": "oddEq=true, evenEq=true",
+          "pass": true
+        },
+        {
+          "name": "real outage injected: central unreachable while fragments stay operational",
+          "expected": "HTTP 200 status, central.reachable=false, odd/even reachable=true",
+          "actual": "HTTP 200, central=false",
+          "pass": true
+        },
+        {
+          "name": "FR-1 overlapping fragment updates + even HTTP update + odd HTTP delete commit locally in degraded mode",
+          "expected": "odd A/B degraded serialized >=300ms, even HTTP 200 degraded logged->central, del 200 logged->central",
+          "actual": "overlap B wait=427.37ms replA=failed replB=pending/QUEUED_BEHIND_PENDING; evenHttp=200/even/true; del=200/true",
+          "pass": true
+        },
+        {
+          "name": "FR-1 creates and orderNumber changes are refused cleanly (503 CENTRAL_UNAVAILABLE)",
+          "expected": "503/503 CENTRAL_UNAVAILABLE",
+          "actual": "create=503/CENTRAL_UNAVAILABLE, rename=503/CENTRAL_UNAVAILABLE",
+          "pass": true
+        },
+        {
+          "name": "FR-1 rolled-back fragment transaction writes nothing to Orders or RecoveryLog",
+          "expected": "INJECTED_ROLLBACK, even rider remains 601, logs unchanged",
+          "actual": "err=[even] INJECTED_ROLLBACK, evenRider=601, logs=1->1",
+          "pass": true
+        },
+        {
+          "name": "FR-1 web apps stay usable with accurate freshness warnings (unverified) during central outage",
+          "expected": "odd/even/fragments return 200 with X-Read-Freshness=unverified and updated values",
+          "actual": "odd(200/odd/unverified), even(200/even/unverified), centralSearch(200/fragments/unverified)",
+          "pass": true
+        },
+        {
+          "name": "FR-1 durable RecoveryLog outbox holds 4 pending missed writes on fragment nodes",
+          "expected": "4 pending (2 odd updates + 1 odd delete + 1 even update)",
+          "actual": "4 pending",
+          "pass": true
+        },
+        {
+          "name": "central restarted; pre-catch-up state observed cleanly",
+          "expected": "central missed writes (rider=10, user=100, del=present) unless fast auto-loop ran",
+          "actual": "odd(10/100), even(10), del=true",
+          "pass": true
+        },
+        {
+          "name": "FR-2 all 5 fields equal on central & home fragments, wrong fragments empty, deleted order gone, aborted 9999 absent, freshness current",
+          "expected": "odd=501/502, even=601, del=null, wrong=null, freshness=current",
+          "actual": "oddEq=true, evenEq=true, wrongNull=true, delNull=true, fresh=current/current",
+          "pass": true
+        },
+        {
+          "name": "FR-2 complete outbox accounting: 0 pending, 0 skipped, all entries applied",
+          "expected": "0 pending/skipped; >=4 applied",
+          "actual": "unsettled=0; applied=4",
+          "pass": true
+        }
+      ],
+      "trace": [
+        "[2026-12-06T14:45:54.174Z] === FR-1 / FR-2 Cloud Run 3 started ===",
+        "[2026-12-06T14:45:54.648Z]   [PASS] pre-outage 5-field baseline equal across central and both fragments | expected: oddId=odd, evenId=even, delId=odd identical on central & home fragment | actual: oddEq=true, evenEq=true",
+        "[2026-12-06T14:45:58.481Z] central mysql stopped -> systemd=inactive",
+        "[2026-12-06T14:45:58.507Z]   [PASS] real outage injected: central unreachable while fragments stay operational | expected: HTTP 200 status, central.reachable=false, odd/even reachable=true | actual: HTTP 200, central=false",
+        "[2026-12-06T14:45:59.496Z]   [PASS] FR-1 overlapping fragment updates + even HTTP update + odd HTTP delete commit locally in degraded mode | expected: odd A/B degraded serialized >=300ms, even HTTP 200 degraded logged->central, del 200 logged->central | actual: overlap B wait=427.37ms replA=failed replB=pending/QUEUED_BEHIND_PENDING; evenHttp=200/even/true; del=200/true",
+        "[2026-12-06T14:45:59.679Z]   [PASS] FR-1 creates and orderNumber changes are refused cleanly (503 CENTRAL_UNAVAILABLE) | expected: 503/503 CENTRAL_UNAVAILABLE | actual: create=503/CENTRAL_UNAVAILABLE, rename=503/CENTRAL_UNAVAILABLE",
+        "[2026-12-06T14:46:00.106Z]   [PASS] FR-1 rolled-back fragment transaction writes nothing to Orders or RecoveryLog | expected: INJECTED_ROLLBACK, even rider remains 601, logs unchanged | actual: err=[even] INJECTED_ROLLBACK, evenRider=601, logs=1->1",
+        "[2026-12-06T14:46:00.200Z]   [PASS] FR-1 web apps stay usable with accurate freshness warnings (unverified) during central outage | expected: odd/even/fragments return 200 with X-Read-Freshness=unverified and updated values | actual: odd(200/odd/unverified), even(200/even/unverified), centralSearch(200/fragments/unverified)",
+        "[2026-12-06T14:46:00.604Z]   [PASS] FR-1 durable RecoveryLog outbox holds 4 pending missed writes on fragment nodes | expected: 4 pending (2 odd updates + 1 odd delete + 1 even update) | actual: 4 pending",
+        "[2026-12-06T14:46:01.627Z]   [PASS] central restarted; pre-catch-up state observed cleanly | expected: central missed writes (rider=10, user=100, del=present) unless fast auto-loop ran | actual: odd(10/100), even(10), del=true",
+        "[2026-12-06T14:46:01.717Z] FR-2 replay HTTP 200: {\"targetNode\":\"central\",\"status\":\"completed\",\"applied\":4,\"alreadyApplied\":0,\"alreadyHandled\":0,\"partiallyApplied\":0,\"skippedStale\":0,\"failed\":0,\"remaining\":0,\"unreachableLogs\":[],\"details\":[{\"logNode\":\"odd\",\"seq\":44048,\"op\":\"update\",\"id\":21433,\"outcome\":\"applied\",\"appliedColumns\":[\"deliveryRiderId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"odd\",\"seq\":44049,\"op\":\"update\",\"id\":21433,\"outcome\":\"applied\",\"appliedColumns\":[\"userId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"even\",\"seq\":44065,\"op\":\"update\",\"id\":21434,\"outcome\":\"applied\",\"appliedColumns\":[\"deliveryRiderId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"odd\",\"seq\":44050,\"op\":\"delete\",\"id\":21435,\"outcome\":\"applied\"}]}",
+        "[2026-12-06T14:46:02.642Z]   [PASS] FR-2 all 5 fields equal on central & home fragments, wrong fragments empty, deleted order gone, aborted 9999 absent, freshness current | expected: odd=501/502, even=601, del=null, wrong=null, freshness=current | actual: oddEq=true, evenEq=true, wrongNull=true, delNull=true, fresh=current/current",
+        "[2026-12-06T14:46:02.642Z]   [PASS] FR-2 complete outbox accounting: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=4 applied | actual: unsettled=0; applied=4",
+        "[2026-12-06T14:46:03.069Z] Cleanup completed (nextId=21436)"
+      ],
+      "extra": {
+        "ids": {
+          "oddId": 21433,
+          "evenId": 21434,
+          "delId": 21435
+        },
+        "beforeOutage": {
+          "central": {
+            "21433": {
+              "id": 21433,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-O1",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21434": {
+              "id": 21434,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21435": {
+              "id": 21435,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-D20",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "odd": {
+            "21433": {
+              "id": 21433,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-O1",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21434": null,
+            "21435": {
+              "id": 21435,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-D20",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "even": {
+            "21433": null,
+            "21434": {
+              "id": 21434,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21435": null
+          }
+        },
+        "duringPendingOutbox": [
+          {
+            "logNode": "odd",
+            "seq": 44048,
+            "op": "update",
+            "id": 21433,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44049,
+            "op": "update",
+            "id": 21433,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44050,
+            "op": "delete",
+            "id": 21435,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "even",
+            "seq": 44065,
+            "op": "update",
+            "id": 21434,
+            "sourceNode": "even",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          }
+        ],
+        "preReplayRows": {
+          "central": {
+            "21433": {
+              "id": 21433,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-O1",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21434": {
+              "id": 21434,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21435": {
+              "id": 21435,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-D20",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          }
+        },
+        "afterAllRows": {
+          "central": {
+            "21433": {
+              "id": 21433,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-O1",
+              "userId": 502,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 501
+            },
+            "21434": {
+              "id": 21434,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 601
+            },
+            "21435": null
+          },
+          "odd": {
+            "21433": {
+              "id": 21433,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-O1",
+              "userId": 502,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 501
+            },
+            "21434": null,
+            "21435": null
+          },
+          "even": {
+            "21433": null,
+            "21434": {
+              "id": 21434,
+              "orderNumber": "MCO2-I23-FR12-R3-mxbyeu0u-E10",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 601
+            },
+            "21435": null
+          }
+        },
+        "afterAllLogs": [
+          {
+            "logNode": "odd",
+            "seq": 44048,
+            "op": "update",
+            "id": 21433,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44049,
+            "op": "update",
+            "id": 21433,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "odd",
+            "seq": 44050,
+            "op": "delete",
+            "id": 21435,
+            "sourceNode": "odd",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "even",
+            "seq": 44065,
+            "op": "update",
+            "id": 21434,
+            "sourceNode": "even",
+            "targetNode": "central",
+            "reason": "central_unreachable_degraded",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          }
+        ],
+        "interruptionTrace": null,
+        "cleanup": {
+          "cleaned": true,
+          "nextId": 21436
+        }
+      }
+    },
+    {
+      "runId": "FR34-CLOUD-RUN1",
+      "cases": [
+        "FR-3",
+        "FR-4"
+      ],
+      "fragment": "odd",
+      "target": "cloud",
+      "runNo": 1,
+      "startedAt": "2026-12-06T14:46:03.112Z",
+      "finishedAt": "2026-12-06T14:46:11.647Z",
+      "passed": true,
+      "checks": [
+        {
+          "name": "pre-outage 5-field baseline equal across central and odd",
+          "expected": "updId and delId identical on central & home fragment",
+          "actual": "updEq=true, delEq=true",
+          "pass": true
+        },
+        {
+          "name": "real outage injected: odd unreachable while central & apps stay operational",
+          "expected": "HTTP 200 status, odd.reachable=false",
+          "actual": "HTTP 200, odd=false",
+          "pass": true
+        },
+        {
+          "name": "FR-3 live HTTP INSERT targeting down odd commits on central, reports failed propagation & logs missed insert",
+          "expected": "201 writeNode=central replication!=applied recovery.logged=true->odd",
+          "actual": "HTTP 201 id=21441 writeNode=central repl=failed logged=true->odd",
+          "pass": true
+        },
+        {
+          "name": "FR-3 failover UPDATE & DELETE through odd app + overlapping central writes succeed on central and queue behind pending outbox",
+          "expected": "failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->odd",
+          "actual": "upd=200/true/central; overlapB wait=415.48ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true",
+          "pass": true
+        },
+        {
+          "name": "FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry",
+          "expected": "dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged",
+          "actual": "dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3",
+          "pass": true
+        },
+        {
+          "name": "FR-3 reads stay available via central with X-Read-Freshness=unverified while odd outbox is unreachable",
+          "expected": "HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704",
+          "actual": "downApp(200/central/unverified), ins(200/central/unverified)",
+          "pass": true
+        },
+        {
+          "name": "FR-3 central RecoveryLog durably holds insert, updates, and delete targeting odd",
+          "expected": ">= 5 pending entries targeting odd",
+          "actual": "5 pending",
+          "pass": true
+        },
+        {
+          "name": "odd restarted; pre-catch-up state observed",
+          "expected": "pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up)",
+          "actual": "pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false",
+          "pass": true
+        },
+        {
+          "name": "FR-4 odd caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current",
+          "expected": "central == fragment on ins & upd, wrong=null, del=null, freshness=current",
+          "actual": "insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current",
+          "pass": true
+        },
+        {
+          "name": "FR-4 complete outbox accounting for odd: 0 pending, 0 skipped, all entries applied",
+          "expected": "0 pending/skipped; >=5 applied",
+          "actual": "unsettled=0; applied=5",
+          "pass": true
+        }
+      ],
+      "trace": [
+        "[2026-12-06T14:46:03.112Z] === FR-3 / FR-4 Cloud Run 1 (fragment=odd) started ===",
+        "[2026-12-06T14:46:03.713Z]   [PASS] pre-outage 5-field baseline equal across central and odd | expected: updId and delId identical on central & home fragment | actual: updEq=true, delEq=true",
+        "[2026-12-06T14:46:06.722Z] odd mysql stopped -> systemd=inactive",
+        "[2026-12-06T14:46:06.750Z]   [PASS] real outage injected: odd unreachable while central & apps stay operational | expected: HTTP 200 status, odd.reachable=false | actual: HTTP 200, odd=false",
+        "[2026-12-06T14:46:06.940Z]   [PASS] FR-3 live HTTP INSERT targeting down odd commits on central, reports failed propagation & logs missed insert | expected: 201 writeNode=central replication!=applied recovery.logged=true->odd | actual: HTTP 201 id=21441 writeNode=central repl=failed logged=true->odd",
+        "[2026-12-06T14:46:07.923Z]   [PASS] FR-3 failover UPDATE & DELETE through odd app + overlapping central writes succeed on central and queue behind pending outbox | expected: failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->odd | actual: upd=200/true/central; overlapB wait=415.48ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true",
+        "[2026-12-06T14:46:08.392Z]   [PASS] FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry | expected: dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged | actual: dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3",
+        "[2026-12-06T14:46:08.468Z]   [PASS] FR-3 reads stay available via central with X-Read-Freshness=unverified while odd outbox is unreachable | expected: HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704 | actual: downApp(200/central/unverified), ins(200/central/unverified)",
+        "[2026-12-06T14:46:08.908Z]   [PASS] FR-3 central RecoveryLog durably holds insert, updates, and delete targeting odd | expected: >= 5 pending entries targeting odd | actual: 5 pending",
+        "[2026-12-06T14:46:10.384Z]   [PASS] odd restarted; pre-catch-up state observed | expected: pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up) | actual: pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false",
+        "[2026-12-06T14:46:10.469Z] FR-4 replay HTTP 200: {\"targetNode\":\"odd\",\"status\":\"completed\",\"applied\":5,\"alreadyApplied\":0,\"alreadyHandled\":0,\"partiallyApplied\":0,\"skippedStale\":0,\"failed\":0,\"remaining\":0,\"unreachableLogs\":[],\"details\":[{\"logNode\":\"central\",\"seq\":176738,\"op\":\"insert\",\"id\":21441,\"outcome\":\"applied\"},{\"logNode\":\"central\",\"seq\":176739,\"op\":\"update\",\"id\":21437,\"outcome\":\"applied\",\"appliedColumns\":[\"deliveryRiderId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"central\",\"seq\":176740,\"op\":\"update\",\"id\":21437,\"outcome\":\"applied\",\"appliedColumns\":[\"deliveryRiderId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"central\",\"seq\":176741,\"op\":\"update\",\"id\":21437,\"outcome\":\"applied\",\"appliedColumns\":[\"userId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"central\",\"seq\":176742,\"op\":\"delete\",\"id\":21439,\"outcome\":\"applied\"}]}",
+        "[2026-12-06T14:46:11.281Z]   [PASS] FR-4 odd caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current | expected: central == fragment on ins & upd, wrong=null, del=null, freshness=current | actual: insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current",
+        "[2026-12-06T14:46:11.281Z]   [PASS] FR-4 complete outbox accounting for odd: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=5 applied | actual: unsettled=0; applied=5",
+        "[2026-12-06T14:46:11.646Z] Cleanup completed (nextId=21442)"
+      ],
+      "extra": {
+        "fragment": "odd",
+        "ids": {
+          "insId": 21441,
+          "updId": 21437,
+          "delId": 21439
+        },
+        "beforeOutage": {
+          "central": {
+            "21437": {
+              "id": 21437,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-U1",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21439": {
+              "id": 21439,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "odd": {
+            "21437": {
+              "id": 21437,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-U1",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21439": {
+              "id": 21439,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          }
+        },
+        "duringPendingOutbox": [
+          {
+            "logNode": "central",
+            "seq": 176738,
+            "op": "insert",
+            "id": 21441,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "replication_failed",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176739,
+            "op": "update",
+            "id": 21437,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "fragment_unreachable_failover",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176740,
+            "op": "update",
+            "id": 21437,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176741,
+            "op": "update",
+            "id": 21437,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176742,
+            "op": "delete",
+            "id": 21439,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "fragment_unreachable_failover",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          }
+        ],
+        "preReplayRows": {
+          "odd": {
+            "21437": {
+              "id": 21437,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-U1",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21439": {
+              "id": 21439,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21441": null
+          }
+        },
+        "afterAllRows": {
+          "central": {
+            "21437": {
+              "id": 21437,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-U1",
+              "userId": 704,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 703
+            },
+            "21439": null,
+            "21441": {
+              "id": 21441,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-I21",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "odd": {
+            "21437": {
+              "id": 21437,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-U1",
+              "userId": 704,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 703
+            },
+            "21439": null,
+            "21441": {
+              "id": 21441,
+              "orderNumber": "MCO2-I23-FR34-R1-mxbyf0x4-I21",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "even": {
+            "21437": null,
+            "21439": null,
+            "21441": null
+          }
+        },
+        "afterAllLogs": [
+          {
+            "logNode": "central",
+            "seq": 176738,
+            "op": "insert",
+            "id": 21441,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "replication_failed",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176739,
+            "op": "update",
+            "id": 21437,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "fragment_unreachable_failover",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176740,
+            "op": "update",
+            "id": 21437,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176741,
+            "op": "update",
+            "id": 21437,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176742,
+            "op": "delete",
+            "id": 21439,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "fragment_unreachable_failover",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          }
+        ],
+        "interruptionTrace": null,
+        "cleanup": {
+          "cleaned": true,
+          "nextId": 21442
+        }
+      }
+    },
+    {
+      "runId": "FR34-CLOUD-RUN2",
+      "cases": [
+        "FR-3",
+        "FR-4"
+      ],
+      "fragment": "even",
+      "target": "cloud",
+      "runNo": 2,
+      "startedAt": "2026-12-06T14:46:11.699Z",
+      "finishedAt": "2026-12-06T14:46:28.241Z",
+      "passed": true,
+      "checks": [
+        {
+          "name": "pre-outage 5-field baseline equal across central and even",
+          "expected": "updId and delId identical on central & home fragment",
+          "actual": "updEq=true, delEq=true",
+          "pass": true
+        },
+        {
+          "name": "real outage injected: even unreachable while central & apps stay operational",
+          "expected": "HTTP 200 status, even.reachable=false",
+          "actual": "HTTP 200, even=false",
+          "pass": true
+        },
+        {
+          "name": "FR-3 live HTTP INSERT targeting down even commits on central, reports failed propagation & logs missed insert",
+          "expected": "201 writeNode=central replication!=applied recovery.logged=true->even",
+          "actual": "HTTP 201 id=21446 writeNode=central repl=failed logged=true->even",
+          "pass": true
+        },
+        {
+          "name": "FR-3 failover UPDATE & DELETE through even app + overlapping central writes succeed on central and queue behind pending outbox",
+          "expected": "failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->even",
+          "actual": "upd=200/true/central; overlapB wait=415.24ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true",
+          "pass": true
+        },
+        {
+          "name": "FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry",
+          "expected": "dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged",
+          "actual": "dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3",
+          "pass": true
+        },
+        {
+          "name": "FR-3 reads stay available via central with X-Read-Freshness=unverified while even outbox is unreachable",
+          "expected": "HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704",
+          "actual": "downApp(200/central/unverified), ins(200/central/unverified)",
+          "pass": true
+        },
+        {
+          "name": "FR-3 central RecoveryLog durably holds insert, updates, and delete targeting even",
+          "expected": ">= 5 pending entries targeting even",
+          "actual": "5 pending",
+          "pass": true
+        },
+        {
+          "name": "even restarted; pre-catch-up state observed",
+          "expected": "pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up)",
+          "actual": "pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false",
+          "pass": true
+        },
+        {
+          "name": "FR-4 recovery interruption (LOCK_TIMEOUT on 21442) stops safely, keeps remaining pending, and resumes to completion",
+          "expected": "stopped_on_error (failed=1, remaining>=1, attempts>=1) then completed (failed=0, remaining=0)",
+          "actual": "int=stopped_on_error/failed=1/rem=4/applied=1; resumed=completed/applied=0/failed=0/rem=0",
+          "pass": true
+        },
+        {
+          "name": "FR-4 even caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current",
+          "expected": "central == fragment on ins & upd, wrong=null, del=null, freshness=current",
+          "actual": "insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current",
+          "pass": true
+        },
+        {
+          "name": "FR-4 complete outbox accounting for even: 0 pending, 0 skipped, all entries applied",
+          "expected": "0 pending/skipped; >=5 applied",
+          "actual": "unsettled=0; applied=5",
+          "pass": true
+        }
+      ],
+      "trace": [
+        "[2026-12-06T14:46:11.699Z] === FR-3 / FR-4 Cloud Run 2 (fragment=even) started ===",
+        "[2026-12-06T14:46:12.450Z]   [PASS] pre-outage 5-field baseline equal across central and even | expected: updId and delId identical on central & home fragment | actual: updEq=true, delEq=true",
+        "[2026-12-06T14:46:16.268Z] even mysql stopped -> systemd=inactive",
+        "[2026-12-06T14:46:16.315Z]   [PASS] real outage injected: even unreachable while central & apps stay operational | expected: HTTP 200 status, even.reachable=false | actual: HTTP 200, even=false",
+        "[2026-12-06T14:46:16.588Z]   [PASS] FR-3 live HTTP INSERT targeting down even commits on central, reports failed propagation & logs missed insert | expected: 201 writeNode=central replication!=applied recovery.logged=true->even | actual: HTTP 201 id=21446 writeNode=central repl=failed logged=true->even",
+        "[2026-12-06T14:46:17.558Z]   [PASS] FR-3 failover UPDATE & DELETE through even app + overlapping central writes succeed on central and queue behind pending outbox | expected: failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->even | actual: upd=200/true/central; overlapB wait=415.24ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true",
+        "[2026-12-06T14:46:17.910Z]   [PASS] FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry | expected: dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged | actual: dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3",
+        "[2026-12-06T14:46:17.948Z]   [PASS] FR-3 reads stay available via central with X-Read-Freshness=unverified while even outbox is unreachable | expected: HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704 | actual: downApp(200/central/unverified), ins(200/central/unverified)",
+        "[2026-12-06T14:46:18.312Z]   [PASS] FR-3 central RecoveryLog durably holds insert, updates, and delete targeting even | expected: >= 5 pending entries targeting even | actual: 5 pending",
+        "[2026-12-06T14:46:20.090Z]   [PASS] even restarted; pre-catch-up state observed | expected: pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up) | actual: pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false",
+        "[2026-12-06T14:46:26.836Z]   [PASS] FR-4 recovery interruption (LOCK_TIMEOUT on 21442) stops safely, keeps remaining pending, and resumes to completion | expected: stopped_on_error (failed=1, remaining>=1, attempts>=1) then completed (failed=0, remaining=0) | actual: int=stopped_on_error/failed=1/rem=4/applied=1; resumed=completed/applied=0/failed=0/rem=0",
+        "[2026-12-06T14:46:27.777Z]   [PASS] FR-4 even caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current | expected: central == fragment on ins & upd, wrong=null, del=null, freshness=current | actual: insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current",
+        "[2026-12-06T14:46:27.777Z]   [PASS] FR-4 complete outbox accounting for even: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=5 applied | actual: unsettled=0; applied=5",
+        "[2026-12-06T14:46:28.241Z] Cleanup completed (nextId=21447)"
+      ],
+      "extra": {
+        "fragment": "even",
+        "ids": {
+          "insId": 21446,
+          "updId": 21442,
+          "delId": 21444
+        },
+        "beforeOutage": {
+          "central": {
+            "21442": {
+              "id": 21442,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-U0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21444": {
+              "id": 21444,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "even": {
+            "21442": {
+              "id": 21442,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-U0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21444": {
+              "id": 21444,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          }
+        },
+        "duringPendingOutbox": [
+          {
+            "logNode": "central",
+            "seq": 176748,
+            "op": "insert",
+            "id": 21446,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "replication_failed",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176749,
+            "op": "update",
+            "id": 21442,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "fragment_unreachable_failover",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176750,
+            "op": "update",
+            "id": 21442,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176751,
+            "op": "update",
+            "id": 21442,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176752,
+            "op": "delete",
+            "id": 21444,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "fragment_unreachable_failover",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          }
+        ],
+        "preReplayRows": {
+          "even": {
+            "21442": {
+              "id": 21442,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-U0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21444": {
+              "id": 21444,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21446": null
+          }
+        },
+        "afterAllRows": {
+          "central": {
+            "21442": {
+              "id": 21442,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-U0",
+              "userId": 704,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 703
+            },
+            "21444": null,
+            "21446": {
+              "id": 21446,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-I21",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "odd": {
+            "21442": null,
+            "21444": null,
+            "21446": null
+          },
+          "even": {
+            "21442": {
+              "id": 21442,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-U0",
+              "userId": 704,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 703
+            },
+            "21444": null,
+            "21446": {
+              "id": 21446,
+              "orderNumber": "MCO2-I23-FR34-R2-mxbyf7jn-I21",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          }
+        },
+        "afterAllLogs": [
+          {
+            "logNode": "central",
+            "seq": 176748,
+            "op": "insert",
+            "id": 21446,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "replication_failed",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176749,
+            "op": "update",
+            "id": 21442,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "fragment_unreachable_failover",
+            "status": "applied",
+            "attempts": 2,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176750,
+            "op": "update",
+            "id": 21442,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176751,
+            "op": "update",
+            "id": 21442,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176752,
+            "op": "delete",
+            "id": 21444,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "fragment_unreachable_failover",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          }
+        ],
+        "interruptionTrace": {
+          "interrupted": {
+            "targetNode": "even",
+            "status": "stopped_on_error",
+            "applied": 1,
+            "alreadyApplied": 0,
+            "alreadyHandled": 0,
+            "partiallyApplied": 0,
+            "skippedStale": 0,
+            "failed": 1,
+            "remaining": 4,
+            "unreachableLogs": [],
+            "details": [
+              {
+                "logNode": "central",
+                "seq": 176748,
+                "op": "insert",
+                "id": 21446,
+                "outcome": "applied"
+              },
+              {
+                "logNode": "central",
+                "seq": 176749,
+                "op": "update",
+                "id": 21442,
+                "outcome": "failed",
+                "code": "LOCK_TIMEOUT"
+              }
+            ]
+          },
+          "duringInterruptLogs": [
+            {
+              "logNode": "central",
+              "seq": 176748,
+              "op": "insert",
+              "id": 21446,
+              "sourceNode": "central",
+              "targetNode": "even",
+              "reason": "replication_failed",
+              "status": "applied",
+              "attempts": 1,
+              "lastError": null
+            },
+            {
+              "logNode": "central",
+              "seq": 176749,
+              "op": "update",
+              "id": 21442,
+              "sourceNode": "central",
+              "targetNode": "even",
+              "reason": "fragment_unreachable_failover",
+              "status": "pending",
+              "attempts": 1,
+              "lastError": "LOCK_TIMEOUT"
+            },
+            {
+              "logNode": "central",
+              "seq": 176750,
+              "op": "update",
+              "id": 21442,
+              "sourceNode": "central",
+              "targetNode": "even",
+              "reason": "queued_behind_pending",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null
+            },
+            {
+              "logNode": "central",
+              "seq": 176751,
+              "op": "update",
+              "id": 21442,
+              "sourceNode": "central",
+              "targetNode": "even",
+              "reason": "queued_behind_pending",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null
+            },
+            {
+              "logNode": "central",
+              "seq": 176752,
+              "op": "delete",
+              "id": 21444,
+              "sourceNode": "central",
+              "targetNode": "even",
+              "reason": "fragment_unreachable_failover",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null
+            }
+          ],
+          "resumed": {
+            "targetNode": "even",
+            "status": "completed",
+            "applied": 0,
+            "alreadyApplied": 0,
+            "alreadyHandled": 2,
+            "partiallyApplied": 0,
+            "skippedStale": 0,
+            "failed": 0,
+            "remaining": 0,
+            "unreachableLogs": [],
+            "details": [
+              {
+                "logNode": "central",
+                "seq": 176751,
+                "op": "update",
+                "id": 21442,
+                "outcome": "already_handled",
+                "settledStatus": "applied"
+              },
+              {
+                "logNode": "central",
+                "seq": 176752,
+                "op": "delete",
+                "id": 21444,
+                "outcome": "already_handled",
+                "settledStatus": "applied"
+              }
+            ]
+          }
+        },
+        "cleanup": {
+          "cleaned": true,
+          "nextId": 21447
+        }
+      }
+    },
+    {
+      "runId": "FR34-CLOUD-RUN3",
+      "cases": [
+        "FR-3",
+        "FR-4"
+      ],
+      "fragment": "odd",
+      "target": "cloud",
+      "runNo": 3,
+      "startedAt": "2026-12-06T14:46:28.274Z",
+      "finishedAt": "2026-12-06T14:46:43.883Z",
+      "passed": true,
+      "checks": [
+        {
+          "name": "pre-outage 5-field baseline equal across central and odd",
+          "expected": "updId and delId identical on central & home fragment",
+          "actual": "updEq=true, delEq=true",
+          "pass": true
+        },
+        {
+          "name": "real outage injected: odd unreachable while central & apps stay operational",
+          "expected": "HTTP 200 status, odd.reachable=false",
+          "actual": "HTTP 200, odd=false",
+          "pass": true
+        },
+        {
+          "name": "FR-3 live HTTP INSERT targeting down odd commits on central, reports failed propagation & logs missed insert",
+          "expected": "201 writeNode=central replication!=applied recovery.logged=true->odd",
+          "actual": "HTTP 201 id=21451 writeNode=central repl=failed logged=true->odd",
+          "pass": true
+        },
+        {
+          "name": "FR-3 failover UPDATE & DELETE through odd app + overlapping central writes succeed on central and queue behind pending outbox",
+          "expected": "failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->odd",
+          "actual": "upd=200/true/central; overlapB wait=416.05ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true",
+          "pass": true
+        },
+        {
+          "name": "FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry",
+          "expected": "dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged",
+          "actual": "dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3",
+          "pass": true
+        },
+        {
+          "name": "FR-3 reads stay available via central with X-Read-Freshness=unverified while odd outbox is unreachable",
+          "expected": "HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704",
+          "actual": "downApp(200/central/unverified), ins(200/central/unverified)",
+          "pass": true
+        },
+        {
+          "name": "FR-3 central RecoveryLog durably holds insert, updates, and delete targeting odd",
+          "expected": ">= 5 pending entries targeting odd",
+          "actual": "5 pending",
+          "pass": true
+        },
+        {
+          "name": "odd restarted; pre-catch-up state observed",
+          "expected": "pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up)",
+          "actual": "pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false",
+          "pass": true
+        },
+        {
+          "name": "FR-4 recovery interruption (LOCK_TIMEOUT on 21447) stops safely, keeps remaining pending, and resumes to completion",
+          "expected": "stopped_on_error (failed=1, remaining>=1, attempts>=1) then completed (failed=0, remaining=0)",
+          "actual": "int=stopped_on_error/failed=1/rem=4/applied=1; resumed=completed/applied=0/failed=0/rem=0",
+          "pass": true
+        },
+        {
+          "name": "FR-4 odd caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current",
+          "expected": "central == fragment on ins & upd, wrong=null, del=null, freshness=current",
+          "actual": "insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current",
+          "pass": true
+        },
+        {
+          "name": "FR-4 complete outbox accounting for odd: 0 pending, 0 skipped, all entries applied",
+          "expected": "0 pending/skipped; >=5 applied",
+          "actual": "unsettled=0; applied=5",
+          "pass": true
+        }
+      ],
+      "trace": [
+        "[2026-12-06T14:46:28.274Z] === FR-3 / FR-4 Cloud Run 3 (fragment=odd) started ===",
+        "[2026-12-06T14:46:28.839Z]   [PASS] pre-outage 5-field baseline equal across central and odd | expected: updId and delId identical on central & home fragment | actual: updEq=true, delEq=true",
+        "[2026-12-06T14:46:32.426Z] odd mysql stopped -> systemd=inactive",
+        "[2026-12-06T14:46:32.460Z]   [PASS] real outage injected: odd unreachable while central & apps stay operational | expected: HTTP 200 status, odd.reachable=false | actual: HTTP 200, odd=false",
+        "[2026-12-06T14:46:32.732Z]   [PASS] FR-3 live HTTP INSERT targeting down odd commits on central, reports failed propagation & logs missed insert | expected: 201 writeNode=central replication!=applied recovery.logged=true->odd | actual: HTTP 201 id=21451 writeNode=central repl=failed logged=true->odd",
+        "[2026-12-06T14:46:33.713Z]   [PASS] FR-3 failover UPDATE & DELETE through odd app + overlapping central writes succeed on central and queue behind pending outbox | expected: failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->odd | actual: upd=200/true/central; overlapB wait=416.05ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true",
+        "[2026-12-06T14:46:34.077Z]   [PASS] FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry | expected: dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged | actual: dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3",
+        "[2026-12-06T14:46:34.113Z]   [PASS] FR-3 reads stay available via central with X-Read-Freshness=unverified while odd outbox is unreachable | expected: HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704 | actual: downApp(200/central/unverified), ins(200/central/unverified)",
+        "[2026-12-06T14:46:34.457Z]   [PASS] FR-3 central RecoveryLog durably holds insert, updates, and delete targeting odd | expected: >= 5 pending entries targeting odd | actual: 5 pending",
+        "[2026-12-06T14:46:36.005Z]   [PASS] odd restarted; pre-catch-up state observed | expected: pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up) | actual: pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false",
+        "[2026-12-06T14:46:42.818Z]   [PASS] FR-4 recovery interruption (LOCK_TIMEOUT on 21447) stops safely, keeps remaining pending, and resumes to completion | expected: stopped_on_error (failed=1, remaining>=1, attempts>=1) then completed (failed=0, remaining=0) | actual: int=stopped_on_error/failed=1/rem=4/applied=1; resumed=completed/applied=0/failed=0/rem=0",
+        "[2026-12-06T14:46:43.520Z]   [PASS] FR-4 odd caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current | expected: central == fragment on ins & upd, wrong=null, del=null, freshness=current | actual: insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current",
+        "[2026-12-06T14:46:43.520Z]   [PASS] FR-4 complete outbox accounting for odd: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=5 applied | actual: unsettled=0; applied=5",
+        "[2026-12-06T14:46:43.883Z] Cleanup completed (nextId=21452)"
+      ],
+      "extra": {
+        "fragment": "odd",
+        "ids": {
+          "insId": 21451,
+          "updId": 21447,
+          "delId": 21449
+        },
+        "beforeOutage": {
+          "central": {
+            "21447": {
+              "id": 21447,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-U0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21449": {
+              "id": 21449,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "odd": {
+            "21447": {
+              "id": 21447,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-U0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21449": {
+              "id": 21449,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          }
+        },
+        "duringPendingOutbox": [
+          {
+            "logNode": "central",
+            "seq": 176758,
+            "op": "insert",
+            "id": 21451,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "replication_failed",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176759,
+            "op": "update",
+            "id": 21447,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "fragment_unreachable_failover",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176760,
+            "op": "update",
+            "id": 21447,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176761,
+            "op": "update",
+            "id": 21447,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176762,
+            "op": "delete",
+            "id": 21449,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "fragment_unreachable_failover",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          }
+        ],
+        "preReplayRows": {
+          "odd": {
+            "21447": {
+              "id": 21447,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-U0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21449": {
+              "id": 21449,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21451": null
+          }
+        },
+        "afterAllRows": {
+          "central": {
+            "21447": {
+              "id": 21447,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-U0",
+              "userId": 704,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 703
+            },
+            "21449": null,
+            "21451": {
+              "id": 21451,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-I21",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "odd": {
+            "21447": {
+              "id": 21447,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-U0",
+              "userId": 704,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 703
+            },
+            "21449": null,
+            "21451": {
+              "id": 21451,
+              "orderNumber": "MCO2-I23-FR34-R3-mxbyfkc2-I21",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "even": {
+            "21447": null,
+            "21449": null,
+            "21451": null
+          }
+        },
+        "afterAllLogs": [
+          {
+            "logNode": "central",
+            "seq": 176758,
+            "op": "insert",
+            "id": 21451,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "replication_failed",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176759,
+            "op": "update",
+            "id": 21447,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "fragment_unreachable_failover",
+            "status": "applied",
+            "attempts": 2,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176760,
+            "op": "update",
+            "id": 21447,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176761,
+            "op": "update",
+            "id": 21447,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176762,
+            "op": "delete",
+            "id": 21449,
+            "sourceNode": "central",
+            "targetNode": "odd",
+            "reason": "fragment_unreachable_failover",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          }
+        ],
+        "interruptionTrace": {
+          "interrupted": {
+            "targetNode": "odd",
+            "status": "stopped_on_error",
+            "applied": 1,
+            "alreadyApplied": 0,
+            "alreadyHandled": 0,
+            "partiallyApplied": 0,
+            "skippedStale": 0,
+            "failed": 1,
+            "remaining": 4,
+            "unreachableLogs": [],
+            "details": [
+              {
+                "logNode": "central",
+                "seq": 176758,
+                "op": "insert",
+                "id": 21451,
+                "outcome": "applied"
+              },
+              {
+                "logNode": "central",
+                "seq": 176759,
+                "op": "update",
+                "id": 21447,
+                "outcome": "failed",
+                "code": "LOCK_TIMEOUT"
+              }
+            ]
+          },
+          "duringInterruptLogs": [
+            {
+              "logNode": "central",
+              "seq": 176758,
+              "op": "insert",
+              "id": 21451,
+              "sourceNode": "central",
+              "targetNode": "odd",
+              "reason": "replication_failed",
+              "status": "applied",
+              "attempts": 1,
+              "lastError": null
+            },
+            {
+              "logNode": "central",
+              "seq": 176759,
+              "op": "update",
+              "id": 21447,
+              "sourceNode": "central",
+              "targetNode": "odd",
+              "reason": "fragment_unreachable_failover",
+              "status": "pending",
+              "attempts": 1,
+              "lastError": "LOCK_TIMEOUT"
+            },
+            {
+              "logNode": "central",
+              "seq": 176760,
+              "op": "update",
+              "id": 21447,
+              "sourceNode": "central",
+              "targetNode": "odd",
+              "reason": "queued_behind_pending",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null
+            },
+            {
+              "logNode": "central",
+              "seq": 176761,
+              "op": "update",
+              "id": 21447,
+              "sourceNode": "central",
+              "targetNode": "odd",
+              "reason": "queued_behind_pending",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null
+            },
+            {
+              "logNode": "central",
+              "seq": 176762,
+              "op": "delete",
+              "id": 21449,
+              "sourceNode": "central",
+              "targetNode": "odd",
+              "reason": "fragment_unreachable_failover",
+              "status": "pending",
+              "attempts": 0,
+              "lastError": null
+            }
+          ],
+          "resumed": {
+            "targetNode": "odd",
+            "status": "completed",
+            "applied": 0,
+            "alreadyApplied": 0,
+            "alreadyHandled": 1,
+            "partiallyApplied": 0,
+            "skippedStale": 0,
+            "failed": 0,
+            "remaining": 0,
+            "unreachableLogs": [],
+            "details": [
+              {
+                "logNode": "central",
+                "seq": 176762,
+                "op": "delete",
+                "id": 21449,
+                "outcome": "already_handled",
+                "settledStatus": "applied"
+              }
+            ]
+          }
+        },
+        "cleanup": {
+          "cleaned": true,
+          "nextId": 21452
+        }
+      }
+    },
+    {
+      "runId": "FR34-CLOUD-RUN4",
+      "cases": [
+        "FR-3",
+        "FR-4"
+      ],
+      "fragment": "even",
+      "target": "cloud",
+      "runNo": 4,
+      "startedAt": "2026-12-06T14:46:43.927Z",
+      "finishedAt": "2026-12-06T14:46:51.429Z",
+      "passed": true,
+      "checks": [
+        {
+          "name": "pre-outage 5-field baseline equal across central and even",
+          "expected": "updId and delId identical on central & home fragment",
+          "actual": "updEq=true, delEq=true",
+          "pass": true
+        },
+        {
+          "name": "real outage injected: even unreachable while central & apps stay operational",
+          "expected": "HTTP 200 status, even.reachable=false",
+          "actual": "HTTP 200, even=false",
+          "pass": true
+        },
+        {
+          "name": "FR-3 live HTTP INSERT targeting down even commits on central, reports failed propagation & logs missed insert",
+          "expected": "201 writeNode=central replication!=applied recovery.logged=true->even",
+          "actual": "HTTP 201 id=21456 writeNode=central repl=failed logged=true->even",
+          "pass": true
+        },
+        {
+          "name": "FR-3 failover UPDATE & DELETE through even app + overlapping central writes succeed on central and queue behind pending outbox",
+          "expected": "failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->even",
+          "actual": "upd=200/true/central; overlapB wait=416.38ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true",
+          "pass": true
+        },
+        {
+          "name": "FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry",
+          "expected": "dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged",
+          "actual": "dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3",
+          "pass": true
+        },
+        {
+          "name": "FR-3 reads stay available via central with X-Read-Freshness=unverified while even outbox is unreachable",
+          "expected": "HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704",
+          "actual": "downApp(200/central/unverified), ins(200/central/unverified)",
+          "pass": true
+        },
+        {
+          "name": "FR-3 central RecoveryLog durably holds insert, updates, and delete targeting even",
+          "expected": ">= 5 pending entries targeting even",
+          "actual": "5 pending",
+          "pass": true
+        },
+        {
+          "name": "even restarted; pre-catch-up state observed",
+          "expected": "pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up)",
+          "actual": "pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false",
+          "pass": true
+        },
+        {
+          "name": "FR-4 even caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current",
+          "expected": "central == fragment on ins & upd, wrong=null, del=null, freshness=current",
+          "actual": "insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current",
+          "pass": true
+        },
+        {
+          "name": "FR-4 complete outbox accounting for even: 0 pending, 0 skipped, all entries applied",
+          "expected": "0 pending/skipped; >=5 applied",
+          "actual": "unsettled=0; applied=5",
+          "pass": true
+        }
+      ],
+      "trace": [
+        "[2026-12-06T14:46:43.927Z] === FR-3 / FR-4 Cloud Run 4 (fragment=even) started ===",
+        "[2026-12-06T14:46:44.362Z]   [PASS] pre-outage 5-field baseline equal across central and even | expected: updId and delId identical on central & home fragment | actual: updEq=true, delEq=true",
+        "[2026-12-06T14:46:47.233Z] even mysql stopped -> systemd=inactive",
+        "[2026-12-06T14:46:47.259Z]   [PASS] real outage injected: even unreachable while central & apps stay operational | expected: HTTP 200 status, even.reachable=false | actual: HTTP 200, even=false",
+        "[2026-12-06T14:46:47.451Z]   [PASS] FR-3 live HTTP INSERT targeting down even commits on central, reports failed propagation & logs missed insert | expected: 201 writeNode=central replication!=applied recovery.logged=true->even | actual: HTTP 201 id=21456 writeNode=central repl=failed logged=true->even",
+        "[2026-12-06T14:46:48.295Z]   [PASS] FR-3 failover UPDATE & DELETE through even app + overlapping central writes succeed on central and queue behind pending outbox | expected: failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->even | actual: upd=200/true/central; overlapB wait=416.38ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true",
+        "[2026-12-06T14:46:48.666Z]   [PASS] FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry | expected: dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged | actual: dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3",
+        "[2026-12-06T14:46:48.709Z]   [PASS] FR-3 reads stay available via central with X-Read-Freshness=unverified while even outbox is unreachable | expected: HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704 | actual: downApp(200/central/unverified), ins(200/central/unverified)",
+        "[2026-12-06T14:46:49.049Z]   [PASS] FR-3 central RecoveryLog durably holds insert, updates, and delete targeting even | expected: >= 5 pending entries targeting even | actual: 5 pending",
+        "[2026-12-06T14:46:50.300Z]   [PASS] even restarted; pre-catch-up state observed | expected: pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up) | actual: pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false",
+        "[2026-12-06T14:46:50.380Z] FR-4 replay HTTP 200: {\"targetNode\":\"even\",\"status\":\"completed\",\"applied\":5,\"alreadyApplied\":0,\"alreadyHandled\":0,\"partiallyApplied\":0,\"skippedStale\":0,\"failed\":0,\"remaining\":0,\"unreachableLogs\":[],\"details\":[{\"logNode\":\"central\",\"seq\":176768,\"op\":\"insert\",\"id\":21456,\"outcome\":\"applied\"},{\"logNode\":\"central\",\"seq\":176769,\"op\":\"update\",\"id\":21452,\"outcome\":\"applied\",\"appliedColumns\":[\"deliveryRiderId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"central\",\"seq\":176770,\"op\":\"update\",\"id\":21452,\"outcome\":\"applied\",\"appliedColumns\":[\"deliveryRiderId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"central\",\"seq\":176771,\"op\":\"update\",\"id\":21452,\"outcome\":\"applied\",\"appliedColumns\":[\"userId\"],\"supersededColumns\":[],\"unresolvedColumns\":[],\"alreadyMatchingColumns\":[]},{\"logNode\":\"central\",\"seq\":176772,\"op\":\"delete\",\"id\":21454,\"outcome\":\"applied\"}]}",
+        "[2026-12-06T14:46:51.071Z]   [PASS] FR-4 even caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current | expected: central == fragment on ins & upd, wrong=null, del=null, freshness=current | actual: insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current",
+        "[2026-12-06T14:46:51.071Z]   [PASS] FR-4 complete outbox accounting for even: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=5 applied | actual: unsettled=0; applied=5",
+        "[2026-12-06T14:46:51.429Z] Cleanup completed (nextId=21457)"
+      ],
+      "extra": {
+        "fragment": "even",
+        "ids": {
+          "insId": 21456,
+          "updId": 21452,
+          "delId": 21454
+        },
+        "beforeOutage": {
+          "central": {
+            "21452": {
+              "id": 21452,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-U0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21454": {
+              "id": 21454,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "even": {
+            "21452": {
+              "id": 21452,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-U0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21454": {
+              "id": 21454,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          }
+        },
+        "duringPendingOutbox": [
+          {
+            "logNode": "central",
+            "seq": 176768,
+            "op": "insert",
+            "id": 21456,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "replication_failed",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176769,
+            "op": "update",
+            "id": 21452,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "fragment_unreachable_failover",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176770,
+            "op": "update",
+            "id": 21452,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176771,
+            "op": "update",
+            "id": 21452,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "queued_behind_pending",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176772,
+            "op": "delete",
+            "id": 21454,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "fragment_unreachable_failover",
+            "status": "pending",
+            "attempts": 0,
+            "lastError": null
+          }
+        ],
+        "preReplayRows": {
+          "even": {
+            "21452": {
+              "id": 21452,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-U0",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21454": {
+              "id": 21454,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-D11",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            },
+            "21456": null
+          }
+        },
+        "afterAllRows": {
+          "central": {
+            "21452": {
+              "id": 21452,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-U0",
+              "userId": 704,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 703
+            },
+            "21454": null,
+            "21456": {
+              "id": 21456,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-I21",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          },
+          "odd": {
+            "21452": null,
+            "21454": null,
+            "21456": null
+          },
+          "even": {
+            "21452": {
+              "id": 21452,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-U0",
+              "userId": 704,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 703
+            },
+            "21454": null,
+            "21456": {
+              "id": 21456,
+              "orderNumber": "MCO2-I23-FR34-R4-mxbyfwev-I21",
+              "userId": 100,
+              "deliveryDate": "2026-12-10",
+              "deliveryRiderId": 10
+            }
+          }
+        },
+        "afterAllLogs": [
+          {
+            "logNode": "central",
+            "seq": 176768,
+            "op": "insert",
+            "id": 21456,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "replication_failed",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176769,
+            "op": "update",
+            "id": 21452,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "fragment_unreachable_failover",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176770,
+            "op": "update",
+            "id": 21452,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176771,
+            "op": "update",
+            "id": 21452,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "queued_behind_pending",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          },
+          {
+            "logNode": "central",
+            "seq": 176772,
+            "op": "delete",
+            "id": 21454,
+            "sourceNode": "central",
+            "targetNode": "even",
+            "reason": "fragment_unreachable_failover",
+            "status": "applied",
+            "attempts": 1,
+            "lastError": null
+          }
+        ],
+        "interruptionTrace": null,
+        "cleanup": {
+          "cleaned": true,
+          "nextId": 21457
+        }
+      }
+    }
+  ]
+}
