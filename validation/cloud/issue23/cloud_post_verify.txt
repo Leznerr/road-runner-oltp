@@ -1,0 +1,10 @@
+> road-runner-oltp@0.1.0 verify:cloud
+> node scripts/verify-cloud-nodes.js --allow-remote --check-migrations
+
+[OK] central (roadrunner_central @ 127.0.0.1, tls=disabled): 20000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_app' (CREATE=yes) | RecoveryLog=PRESENT, OrderIdAllocator=PRESENT(nextId=21457)
+[OK] odd (roadrunner_shard_odd @ <redacted-host>, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] even (roadrunner_shard_even @ <redacted-host>, tls=verify_identity): 10000 rows, InnoDB utf8mb4_0900_ai_ci, canonical 5-col schema, scoped user 'roadrunner_peer' (CREATE=no) | RecoveryLog=PRESENT
+[OK] Cross-instance disjointness verified: 0 overlapping IDs
+[OK] Cross-instance byte-exact reconstruction verified: 20,000/20,000 rows identical
+REQUIRED_MIGRATIONS_PRESENT
+ALL_THREE_NODES_VERIFIED

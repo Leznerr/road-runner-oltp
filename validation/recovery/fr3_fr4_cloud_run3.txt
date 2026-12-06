@@ -1,0 +1,56 @@
+# Recovery test FR-3 / FR-4 — Run 3 (CLOUD, CCS Cloud 3-VM deployment)
+# Run ID: FR34-CLOUD-RUN3 | Harness commit: c1e4c2b | Deployed app commit: b1ad49b | Fragment: odd
+# Started: 2026-12-06T14:46:28.274Z | Finished: 2026-12-06T14:46:43.883Z | Outage: real systemd systemctl stop/start mysql
+# Redaction: no hostnames or credentials are printed.
+# Result: PASS (11/11 checks)
+
+## Checks (expected vs actual)
+- [PASS] pre-outage 5-field baseline equal across central and odd
+    expected: updId and delId identical on central & home fragment
+    actual:   updEq=true, delEq=true
+- [PASS] real outage injected: odd unreachable while central & apps stay operational
+    expected: HTTP 200 status, odd.reachable=false
+    actual:   HTTP 200, odd=false
+- [PASS] FR-3 live HTTP INSERT targeting down odd commits on central, reports failed propagation & logs missed insert
+    expected: 201 writeNode=central replication!=applied recovery.logged=true->odd
+    actual:   HTTP 201 id=21451 writeNode=central repl=failed logged=true->odd
+- [PASS] FR-3 failover UPDATE & DELETE through odd app + overlapping central writes succeed on central and queue behind pending outbox
+    expected: failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->odd
+    actual:   upd=200/true/central; overlapB wait=416.05ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true
+- [PASS] FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry
+    expected: dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged
+    actual:   dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3
+- [PASS] FR-3 reads stay available via central with X-Read-Freshness=unverified while odd outbox is unreachable
+    expected: HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704
+    actual:   downApp(200/central/unverified), ins(200/central/unverified)
+- [PASS] FR-3 central RecoveryLog durably holds insert, updates, and delete targeting odd
+    expected: >= 5 pending entries targeting odd
+    actual:   5 pending
+- [PASS] odd restarted; pre-catch-up state observed
+    expected: pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up)
+    actual:   pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false
+- [PASS] FR-4 recovery interruption (LOCK_TIMEOUT on 21447) stops safely, keeps remaining pending, and resumes to completion
+    expected: stopped_on_error (failed=1, remaining>=1, attempts>=1) then completed (failed=0, remaining=0)
+    actual:   int=stopped_on_error/failed=1/rem=4/applied=1; resumed=completed/applied=0/failed=0/rem=0
+- [PASS] FR-4 odd caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current
+    expected: central == fragment on ins & upd, wrong=null, del=null, freshness=current
+    actual:   insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current
+- [PASS] FR-4 complete outbox accounting for odd: 0 pending, 0 skipped, all entries applied
+    expected: 0 pending/skipped; >=5 applied
+    actual:   unsettled=0; applied=5
+
+## Trace
+[2026-12-06T14:46:28.274Z] === FR-3 / FR-4 Cloud Run 3 (fragment=odd) started ===
+[2026-12-06T14:46:28.839Z]   [PASS] pre-outage 5-field baseline equal across central and odd | expected: updId and delId identical on central & home fragment | actual: updEq=true, delEq=true
+[2026-12-06T14:46:32.426Z] odd mysql stopped -> systemd=inactive
+[2026-12-06T14:46:32.460Z]   [PASS] real outage injected: odd unreachable while central & apps stay operational | expected: HTTP 200 status, odd.reachable=false | actual: HTTP 200, odd=false
+[2026-12-06T14:46:32.732Z]   [PASS] FR-3 live HTTP INSERT targeting down odd commits on central, reports failed propagation & logs missed insert | expected: 201 writeNode=central replication!=applied recovery.logged=true->odd | actual: HTTP 201 id=21451 writeNode=central repl=failed logged=true->odd
+[2026-12-06T14:46:33.713Z]   [PASS] FR-3 failover UPDATE & DELETE through odd app + overlapping central writes succeed on central and queue behind pending outbox | expected: failover=true writeNode=central; overlap wait>=300ms QUEUED_BEHIND_PENDING; del failover=true logged->odd | actual: upd=200/true/central; overlapB wait=416.05ms repl=pending/QUEUED_BEHIND_PENDING; del=200/true/true
+[2026-12-06T14:46:34.077Z]   [PASS] FR-3 duplicate create (409) & rolled-back write leave no 9999 row or extra outbox entry | expected: dup 409 CONFLICT, rollback INJECTED_ROLLBACK, rider stays 703 user 704, logs unchanged | actual: dup=409/CONFLICT; rb=[central] INJECTED_ROLLBACK; rider=703; logs=3->3
+[2026-12-06T14:46:34.113Z]   [PASS] FR-3 reads stay available via central with X-Read-Freshness=unverified while odd outbox is unreachable | expected: HTTP 200, X-Read-Source=central, X-Read-Freshness=unverified, rider=703 user=704 | actual: downApp(200/central/unverified), ins(200/central/unverified)
+[2026-12-06T14:46:34.457Z]   [PASS] FR-3 central RecoveryLog durably holds insert, updates, and delete targeting odd | expected: >= 5 pending entries targeting odd | actual: 5 pending
+[2026-12-06T14:46:36.005Z]   [PASS] odd restarted; pre-catch-up state observed | expected: pending outbox entries correspond to unapplied fragment rows (or documented periodic auto-loop catch-up) | actual: pending(ins/upd/del)=true/true/true, preRows(ins=false, updRider=10, del=true), autoLoopPartial=false
+[2026-12-06T14:46:42.818Z]   [PASS] FR-4 recovery interruption (LOCK_TIMEOUT on 21447) stops safely, keeps remaining pending, and resumes to completion | expected: stopped_on_error (failed=1, remaining>=1, attempts>=1) then completed (failed=0, remaining=0) | actual: int=stopped_on_error/failed=1/rem=4/applied=1; resumed=completed/applied=0/failed=0/rem=0
+[2026-12-06T14:46:43.520Z]   [PASS] FR-4 odd caught up: 5-field parity for insert & update, wrong fragment empty, deleted absent, aborted absent, freshness current | expected: central == fragment on ins & upd, wrong=null, del=null, freshness=current | actual: insEq=true, updEq=true, wrongNull=true, delNull=true, fresh=current/current
+[2026-12-06T14:46:43.520Z]   [PASS] FR-4 complete outbox accounting for odd: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=5 applied | actual: unsettled=0; applied=5
+[2026-12-06T14:46:43.883Z] Cleanup completed (nextId=21452)

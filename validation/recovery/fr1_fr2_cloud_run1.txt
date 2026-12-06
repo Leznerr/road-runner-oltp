@@ -1,0 +1,53 @@
+# Recovery test FR-1 / FR-2 — Run 1 (CLOUD, CCS Cloud 3-VM deployment)
+# Run ID: FR12-CLOUD-RUN1 | Harness commit: c1e4c2b | Deployed app commit: b1ad49b
+# Started: 2026-12-06T14:45:29.717Z | Finished: 2026-12-06T14:45:38.101Z | Outage: real systemd systemctl stop/start mysql
+# Redaction: no hostnames or credentials are printed.
+# Result: PASS (10/10 checks)
+
+## Checks (expected vs actual)
+- [PASS] pre-outage 5-field baseline equal across central and both fragments
+    expected: oddId=odd, evenId=even, delId=odd identical on central & home fragment
+    actual:   oddEq=true, evenEq=true
+- [PASS] real outage injected: central unreachable while fragments stay operational
+    expected: HTTP 200 status, central.reachable=false, odd/even reachable=true
+    actual:   HTTP 200, central=false
+- [PASS] FR-1 overlapping fragment updates + even HTTP update + odd HTTP delete commit locally in degraded mode
+    expected: odd A/B degraded serialized >=300ms, even HTTP 200 degraded logged->central, del 200 logged->central
+    actual:   overlap B wait=425.06ms replA=failed replB=pending/QUEUED_BEHIND_PENDING; evenHttp=200/even/true; del=200/true
+- [PASS] FR-1 creates and orderNumber changes are refused cleanly (503 CENTRAL_UNAVAILABLE)
+    expected: 503/503 CENTRAL_UNAVAILABLE
+    actual:   create=503/CENTRAL_UNAVAILABLE, rename=503/CENTRAL_UNAVAILABLE
+- [PASS] FR-1 rolled-back fragment transaction writes nothing to Orders or RecoveryLog
+    expected: INJECTED_ROLLBACK, even rider remains 601, logs unchanged
+    actual:   err=[even] INJECTED_ROLLBACK, evenRider=601, logs=1->1
+- [PASS] FR-1 web apps stay usable with accurate freshness warnings (unverified) during central outage
+    expected: odd/even/fragments return 200 with X-Read-Freshness=unverified and updated values
+    actual:   odd(200/odd/unverified), even(200/even/unverified), centralSearch(200/fragments/unverified)
+- [PASS] FR-1 durable RecoveryLog outbox holds 4 pending missed writes on fragment nodes
+    expected: 4 pending (2 odd updates + 1 odd delete + 1 even update)
+    actual:   4 pending
+- [PASS] central restarted; pre-catch-up state observed cleanly
+    expected: central missed writes (rider=10, user=100, del=present) unless fast auto-loop ran
+    actual:   odd(10/100), even(10), del=true
+- [PASS] FR-2 all 5 fields equal on central & home fragments, wrong fragments empty, deleted order gone, aborted 9999 absent, freshness current
+    expected: odd=501/502, even=601, del=null, wrong=null, freshness=current
+    actual:   oddEq=true, evenEq=true, wrongNull=true, delNull=true, fresh=current/current
+- [PASS] FR-2 complete outbox accounting: 0 pending, 0 skipped, all entries applied
+    expected: 0 pending/skipped; >=4 applied
+    actual:   unsettled=0; applied=4
+
+## Trace
+[2026-12-06T14:45:29.717Z] === FR-1 / FR-2 Cloud Run 1 started ===
+[2026-12-06T14:45:30.203Z]   [PASS] pre-outage 5-field baseline equal across central and both fragments | expected: oddId=odd, evenId=even, delId=odd identical on central & home fragment | actual: oddEq=true, evenEq=true
+[2026-12-06T14:45:34.027Z] central mysql stopped -> systemd=inactive
+[2026-12-06T14:45:34.047Z]   [PASS] real outage injected: central unreachable while fragments stay operational | expected: HTTP 200 status, central.reachable=false, odd/even reachable=true | actual: HTTP 200, central=false
+[2026-12-06T14:45:34.901Z]   [PASS] FR-1 overlapping fragment updates + even HTTP update + odd HTTP delete commit locally in degraded mode | expected: odd A/B degraded serialized >=300ms, even HTTP 200 degraded logged->central, del 200 logged->central | actual: overlap B wait=425.06ms replA=failed replB=pending/QUEUED_BEHIND_PENDING; evenHttp=200/even/true; del=200/true
+[2026-12-06T14:45:35.038Z]   [PASS] FR-1 creates and orderNumber changes are refused cleanly (503 CENTRAL_UNAVAILABLE) | expected: 503/503 CENTRAL_UNAVAILABLE | actual: create=503/CENTRAL_UNAVAILABLE, rename=503/CENTRAL_UNAVAILABLE
+[2026-12-06T14:45:35.383Z]   [PASS] FR-1 rolled-back fragment transaction writes nothing to Orders or RecoveryLog | expected: INJECTED_ROLLBACK, even rider remains 601, logs unchanged | actual: err=[even] INJECTED_ROLLBACK, evenRider=601, logs=1->1
+[2026-12-06T14:45:35.441Z]   [PASS] FR-1 web apps stay usable with accurate freshness warnings (unverified) during central outage | expected: odd/even/fragments return 200 with X-Read-Freshness=unverified and updated values | actual: odd(200/odd/unverified), even(200/even/unverified), centralSearch(200/fragments/unverified)
+[2026-12-06T14:45:35.795Z]   [PASS] FR-1 durable RecoveryLog outbox holds 4 pending missed writes on fragment nodes | expected: 4 pending (2 odd updates + 1 odd delete + 1 even update) | actual: 4 pending
+[2026-12-06T14:45:36.861Z]   [PASS] central restarted; pre-catch-up state observed cleanly | expected: central missed writes (rider=10, user=100, del=present) unless fast auto-loop ran | actual: odd(10/100), even(10), del=true
+[2026-12-06T14:45:36.928Z] FR-2 replay HTTP 200: {"targetNode":"central","status":"completed","applied":4,"alreadyApplied":0,"alreadyHandled":0,"partiallyApplied":0,"skippedStale":0,"failed":0,"remaining":0,"unreachableLogs":[],"details":[{"logNode":"odd","seq":44042,"op":"update","id":21425,"outcome":"applied","appliedColumns":["deliveryRiderId"],"supersededColumns":[],"unresolvedColumns":[],"alreadyMatchingColumns":[]},{"logNode":"odd","seq":44043,"op":"update","id":21425,"outcome":"applied","appliedColumns":["userId"],"supersededColumns":[],"unresolvedColumns":[],"alreadyMatchingColumns":[]},{"logNode":"even","seq":44061,"op":"update","id":21426,"outcome":"applied","appliedColumns":["deliveryRiderId"],"supersededColumns":[],"unresolvedColumns":[],"alreadyMatchingColumns":[]},{"logNode":"odd","seq":44044,"op":"delete","id":21427,"outcome":"applied"}]}
+[2026-12-06T14:45:37.752Z]   [PASS] FR-2 all 5 fields equal on central & home fragments, wrong fragments empty, deleted order gone, aborted 9999 absent, freshness current | expected: odd=501/502, even=601, del=null, wrong=null, freshness=current | actual: oddEq=true, evenEq=true, wrongNull=true, delNull=true, fresh=current/current
+[2026-12-06T14:45:37.753Z]   [PASS] FR-2 complete outbox accounting: 0 pending, 0 skipped, all entries applied | expected: 0 pending/skipped; >=4 applied | actual: unsettled=0; applied=4
+[2026-12-06T14:45:38.101Z] Cleanup completed (nextId=21428)
