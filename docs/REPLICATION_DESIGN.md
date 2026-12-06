@@ -1,6 +1,6 @@
 # Road Runner — Replication & Transparent Access Design (Role C)
 
-> **Status:** Implemented, unit-tested, integration-tested (`25/25`), deployed on all three CCS Cloud VMs (`b1ad49b`), and cloud-validated across Case 3 (`#22`: `120` original SQL + `72` controls + `40` 5-field retests + `24` live cross-app HTTP runs), recovery (`#23`), and final `READ COMMITTED` readiness (`#24` / [`summary_cloud.md`](../validation/concurrency/summary_cloud.md)). Local development runs (`case3_local.*`) remain preserved below.
+> **Status:** Implemented, unit-tested, integration-tested (`25/25`), deployed on all three CCS Cloud VMs (`b1ad49b`), and cloud-validated across Case 3 (`#22`: `case3_cloud.md` [`72` both-committed cross-node pairs + `24` expected `NOT_FOUND` rejections + `24` same-node controls + `72` uncoordinated baselines], `case3_cloud_retest.md` [`24` both-committed cross-node pairs + `8` expected `NOT_FOUND` rejections + `8` same-node controls], and live multi-app HTTP [`17` both-committed cross-node pairs + `7` expected rejections = `24/24`]), recovery (`#23`), and final `READ COMMITTED` readiness (`#24` / [`summary_cloud.md`](../validation/concurrency/summary_cloud.md)). Historical preliminary local Compose runs (`case3_local.*`) remain preserved below as development baselines.
 > **Owner:** Role C (Data Sync + Access).
 > **Reviewers:** Role A (Servers + Basic App), Role B (Transactions + Concurrency), Role D (Failure + Recovery).
 > **Feeds:** Report §3 (shared with B), together with [CONCURRENCY_DESIGN.md](CONCURRENCY_DESIGN.md).
@@ -291,7 +291,7 @@ Each read is a short transaction at `TX_ISOLATION_LEVEL` via `withTransactionOnM
 
 Supported limits: freshness is checked per copy, not per row, so one pending entry marks the whole result as `catching-up`. The check runs after the read, so a write logged between the two can be missed for that one response. During a Node 1 outage the fragments' backlog lives on Node 1, so fragment reads are always `unverified`.
 
-We claim one-copy serializability only while propagation succeeds, which is the case in all the measured runs (§6).
+Under healthy coordination, Node 1 `GET_LOCK` (`rr:*`) together with post-commit Role C propagation provides **global write serialization** with zero lost updates across copies: concurrent acknowledged mutations to the same order follow one serial write order and both copies converge cleanly before lock release. However, this does **not** establish strict cross-site one-copy serializability for interleaved reads: because propagation commits after the source transaction rather than inside an atomic two-phase commit, a concurrent read hitting the peer copy during that post-commit propagation window can briefly observe the prior committed state (temporary replication lag — measured at `1,925` `replicaLagReads` in the `30 s` `READ COMMITTED` cloud benchmark). Single-statement read visibility follows `TX_ISOLATION_LEVEL` (`READ COMMITTED` prevents dirty reads), and outbox-backed freshness metadata (`X-Read-Freshness`) warns whenever pending or unverified recovery state remains.
 
 ---
 
@@ -339,13 +339,13 @@ A run passes only if it is serialized, no acknowledged change is lost, both copi
 
 Besides the results table, the harness writes one **test record** per trial in the prescribed software-testing format (Test ID, case/level, run, nodes and initial data, procedure, input, expected output, actual output, pass/fail, remarks/evidence): `validation/concurrency/case3_<target>_records.{md,csv}`.
 
-### 6.4 Local results
+### 6.4 Historical preliminary local results (development baseline)
 
 - **Command:** `npm run test:concurrency -- --case 3 --level all --repeat 5 --baseline`
-- **Run:** 2026-12-03, three local Docker nodes (MySQL 8.0.46), 5 trials per cell; 100/100 test records passed ([`case3_local_records.md`](../validation/concurrency/case3_local_records.md)). The report header confirms "Replication during this run: **Role C replication module**".
-- **Full results:** [`validation/concurrency/case3_local.md`](../validation/concurrency/case3_local.md). These are development runs only; the graded runs are repeated on CCS Cloud.
+- **Run:** 2026-12-03, three local Docker nodes (MySQL 8.0.46), 5 trials per cell: `80` cross-node trials (`60` both-committed cross-node writer pairs across `P1`, `P2`, `P4` + `20` expected `NOT_FOUND` update-after-delete rejections across `P5`) plus `20` same-node controls (`P3`, separate table), all `100/100` passing ([`case3_local_records.md`](../validation/concurrency/case3_local_records.md)). The report header confirms "Replication during this run: **Role C replication module**".
+- **Full results:** [`validation/concurrency/case3_local.md`](../validation/concurrency/case3_local.md). These are historical preliminary development runs only; graded validation comes from the CCS Cloud runs (§6.7).
 
-Each cell is **serialized · lost update · copies correct**; every cell also passed 5/5. "→" is the copy the write committed on; "⇒" is where Role C propagated it.
+Each cell is **serialized · lost update · copies correct**; every cell also passed 5/5. "→" is the copy the write committed on; "⇒" is where Role C propagated it. Note that `P5` pairs consist of one committed delete followed by one expected `NOT_FOUND` rejection (`central`), rather than two cross-node commits.
 
 | Placement | Writers (served by → wrote ⇒ replicated to) | RU | RC | RR | SER |
 |---|---|---|---|---|---|
@@ -360,10 +360,10 @@ W2 waited 319–330 ms (mean per cell) on the global lock: W1's 300 ms hold plus
 **Readings:**
 
 - **Both directions run concurrently in the same schedule.** In P1 and P2, one writer's change goes central ⇒ fragment and the other's goes fragment ⇒ central, and the copies match in every trial.
-- **The isolation level makes no difference to Case 3 correctness.** Writers are ordered by the global lock before any local isolation applies, so all four levels give 100/100 serialized, 0 lost changes and 100/100 correct copies.
-- **Replication cost does not change throughput.** A back-to-back A/B benchmark (READ COMMITTED, 8 workers, 8 s, 3 interleaved rounds) measured 754–890 tx/s with the old stand-in replicator and 753–905 tx/s with this module, with 0 errors and 0 divergent rows in both. Absolute throughput on this laptop varies by about ±30% between runs, so the Case 2 benchmark should be repeated on the cloud VMs before the isolation level is finalized.
+- **The isolation level makes no difference to Case 3 write serialization.** Writers are ordered by the global lock before local isolation applies, so across all four levels the historical preliminary local run passed all `60/60` both-committed cross-node writer pairs (`P1`, `P2`, `P4`), all `20/20` expected `NOT_FOUND` update-after-delete rejections (`P5`), and all `20/20` same-node controls (`P3`) with `0` lost updates and matching copies.
+- **Historical preliminary replication microbenchmark (laptop Compose):** A back-to-back A/B run (READ COMMITTED, 8 workers, 8 s, 3 interleaved rounds) measured `754–890` tx/s with the old stand-in replicator and `753–905` tx/s with Role C, with `0` errors and `0` divergent rows in both (~±30% laptop variance). Graded throughput evaluation uses the rotated 30 s CCS Cloud Case 2 benchmarks (`case2_cloud.json`).
 
-### 6.5 Control group: Case 3 without the coordinator
+### 6.5 Control group: Case 3 without the coordinator (historical preliminary local baseline)
 
 `--baseline` reruns the update/update writer pairs (P1–P3) as plain local transactions with no global lock and no replication. Writer 1 adds 1 and writer 2 adds 10 to the value it read, so the only correct result is +11.
 
@@ -391,9 +391,9 @@ Local isolation cannot see the other site. Correctness across copies comes from 
 |---|---|
 | Two-way replication: algorithm | §3 (eager propagation under the global lock, target selection, idempotent apply rules, column delta, failure semantics), §4 (contracts with B and D), `src/replication/index.js`, unit and integration tests. |
 | Access to all records from any node | §5, `src/access/index.js`, the HTTP test for 503 when every copy is down, and the transparent-search integration test. |
-| 12 write/write tests | `case3_local.md`: 5 placements × 4 levels × 5 trials (updates and deletes), plus the control group (§6.4–6.5); per-trial records in `case3_local_records.{md,csv}`. |
-| Matching central/fragment records | "Copies correct" 100/100 in Case 3 (both copies hold the expected final state); row-for-row comparisons in the integration tests; `npm run verify:nodes` reports `ALL_THREE_NODES_VERIFIED` afterwards. |
-| CCS Cloud verification | Graded CCS Cloud Case 3 completed (`case3_cloud.md`: `120/120` pass + `72` controls; `case3_cloud_retest.md`: `40/40` 5-field pass; `case3_cloud_http*.md`: `24/24` live multi-app HTTP pass), post-run `20,000/10,000/10,000` parity verified (`ALL_THREE_NODES_VERIFIED`), and consolidated into `summary_cloud.md`. |
+| 12 write/write tests | Graded CCS Cloud Case 3 (`case3_cloud.md`: `72` both-committed cross-node writer pairs [`18/level`] + `24` expected `NOT_FOUND` `P5` rejections [`6/level`] + `24` same-node `P3` controls + `72` uncoordinated `--baseline` controls; `case3_cloud_retest.md`: `24` both-committed cross-node pairs + `8` expected `NOT_FOUND` rejections + `8` same-node controls) plus historical preliminary local baseline (`case3_local.md`: `60` both-committed + `20` `NOT_FOUND` rejections + `20` same-node controls, §6.4–6.5). |
+| Matching central/fragment records | Every both-committed trial ends with both copies holding the exact expected serial row and every `NOT_FOUND` / delete trial ends absent from both copies and the non-owning fragment (`96/96` cross-node + `24/24` same-node in `case3_cloud.md`; `32/32` cross-node + `8/8` same-node 5-field check in `case3_cloud_retest.md`; `17` both-committed + `7` expected rejections = `24/24` live multi-app HTTP trials); `verify:cloud` reports `ALL_THREE_NODES_VERIFIED` (`20,000/10,000/10,000` byte-exact parity). |
+| CCS Cloud verification | Consolidated into [`summary_cloud.md`](../validation/concurrency/summary_cloud.md) alongside `#23` recovery audit (`14/14` records, `32/32` missed writes reconciled) and final postcheck (`17/17` checks passing, [`cloud_final_postcheck.json`](../validation/cloud/issue24/cloud_final_postcheck.json)). |
 
 ---
 
@@ -447,6 +447,6 @@ Files that stay unchanged: `sql/01_schema.sql`, `datasets/*`, and the recovery i
 
 - M. T. Özsu and P. Valduriez. 2020. *Principles of Distributed Database Systems* (4th ed.). Springer. (Eager vs. lazy and partial replication; primary-site locking.)
 - J. Gray, P. Helland, P. O'Neil, and D. Shasha. 1996. The Dangers of Replication and a Solution. In *Proc. ACM SIGMOD*, 173–182. (Eager vs. lazy replication, update-anywhere conflicts.)
-- P. A. Bernstein, V. Hadzilacos, and N. Goodman. 1987. *Concurrency Control and Recovery in Database Systems*. Addison-Wesley. (One-copy serializability, replicated data.)
+- P. A. Bernstein, V. Hadzilacos, and N. Goodman. 1987. *Concurrency Control and Recovery in Database Systems*. Addison-Wesley. (Replicated-data concurrency control theory.)
 - M. Kleppmann. 2017. *Designing Data-Intensive Applications*. O'Reilly. Ch. 5 (multi-leader replication, idempotent writes, conflict handling).
 - Oracle. *MySQL 8.0 Reference Manual*: §15.7.2.1 "Transaction Isolation Levels", §15.7.2.4 "Locking Reads", §14.14 "Locking Functions".

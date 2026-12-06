@@ -1890,15 +1890,18 @@ test('negative readiness gates reject incomplete cross-node coverage, filename s
     assert.equal(failedGate.complete, false);
     assert.match(failedGate.detail, /Result: FAIL/);
 
-    // 5. Fewer than 3 runs for FR-3/FR-4 MUST FAIL even when FR-1/FR-2 has 3 passing runs
-    const recPartial = path.join(tmpDir, 'rec-partial');
-    writePassingCloudRecoveryFiles(recPartial, { runCount12: 3, runCount34: 2 });
-    const partialGate = assessRecoveryReadiness('cloud', { recoveryDir: recPartial, cloudIssue23Dir: path.join(tmpDir, 'none') });
-    assert.equal(partialGate.complete, false);
-    assert.equal(partialGate.casePassCounts['FR-1'], 3);
-    assert.equal(partialGate.casePassCounts['FR-3'], 2);
+    // 5. Text-only files (without authoritative structured JSON) MUST FAIL (text-only false PASS blocked)
+    const recTextOnly = path.join(tmpDir, 'rec-text-only');
+    writePassingCloudRecoveryFiles(recTextOnly, { runCount12: 3, runCount34: 4 });
+    const textOnlyGate = assessRecoveryReadiness('cloud', {
+      recoveryDir: recTextOnly,
+      cloudIssue23Dir: path.join(tmpDir, 'none'),
+    });
+    assert.equal(textOnlyGate.complete, false);
+    assert.equal(textOnlyGate.totalCaseRecords, 0);
+    assert.match(textOnlyGate.detail, /text-only summaries cannot satisfy cloud readiness/);
 
-    // 6. Summary with complete valid concurrency (36+) + stub/failed recovery cannot emit PASS
+    // 6. Summary with complete valid concurrency (36+) + failed or text-only recovery cannot emit PASS
     const outDirBlocked = path.join(tmpDir, 'out-blocked');
     fs.mkdirSync(outDirBlocked, { recursive: true });
     const validMatrix = makeCompleteCrossNodeMatrix();
@@ -1917,22 +1920,153 @@ test('negative readiness gates reject incomplete cross-node coverage, filename s
     assert.match(blockedMd, /Recovery gate \(cloud\):\*\* BLOCKED/);
     assert.match(blockedMd, /Readiness verdict \(cloud\):\*\* BLOCKED/);
 
-    // 7. Complete valid 36+ concurrency + complete valid FR-1..FR-4 recovery produces PASS
-    const recValid = path.join(tmpDir, 'rec-valid');
-    writePassingCloudRecoveryFiles(recValid, { runCount12: 3, runCount34: 3 });
-    const validGate = assessRecoveryReadiness('cloud', { recoveryDir: recValid, cloudIssue23Dir: path.join(tmpDir, 'none') });
-    assert.equal(validGate.complete, true);
-    assert.equal(validGate.totalCaseRecords, 12);
-    const passMd = fs.readFileSync(
-      buildSummary('cloud', { outDir: outDirBlocked, recoveryDir: recValid, cloudIssue23Dir: path.join(tmpDir, 'none') }),
+    const textOnlySummaryMd = fs.readFileSync(
+      buildSummary('cloud', { outDir: outDirBlocked, recoveryDir: recTextOnly, cloudIssue23Dir: path.join(tmpDir, 'none') }),
       'utf8'
     );
-    assert.match(passMd, /Recovery gate \(cloud\):\*\* PASS \(12 unique cloud case records/);
-    assert.match(passMd, /Readiness verdict \(cloud\):\*\* PASS/);
+    assert.match(textOnlySummaryMd, /Recovery gate \(cloud\):\*\* BLOCKED/);
+    assert.match(textOnlySummaryMd, /Readiness verdict \(cloud\):\*\* BLOCKED/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+function buildCompleteAuditRecord(kind, runNo, { fragment = 'odd', interrupt = false, deployedAppCommit = 'b1ad49b', overrides = {} } = {}) {
+  const baseId = (kind === '12' ? 100 : 200) + runNo * 10;
+  if (kind === '12') {
+    const oddId = baseId + 1;
+    const evenId = baseId + 2;
+    const delId = baseId + 3;
+    return {
+      runId: `FR12-CLOUD-RUN${runNo}`,
+      runNo,
+      cases: ['FR-1', 'FR-2'],
+      target: 'cloud',
+      deployedAppCommit,
+      passed: true,
+      checks: [
+        { name: 'FR-1 rolled-back fragment transaction writes nothing', pass: true },
+        { name: 'FR-2 five-field parity reconciled', pass: true },
+      ],
+      extra: {
+        ids: { oddId, evenId, delId },
+        beforeOutage: {
+          central: {
+            [oddId]: { id: oddId, orderNumber: `O-${oddId}`, userId: 100, deliveryDate: '2026-12-10', deliveryRiderId: 10 },
+            [evenId]: { id: evenId, orderNumber: `E-${evenId}`, userId: 100, deliveryDate: '2026-12-10', deliveryRiderId: 10 },
+          },
+        },
+        afterAllRows: {
+          central: {
+            [oddId]: { id: oddId, orderNumber: `O-${oddId}`, userId: 502, deliveryDate: '2026-12-10', deliveryRiderId: 501 },
+            [evenId]: { id: evenId, orderNumber: `E-${evenId}`, userId: 100, deliveryDate: '2026-12-10', deliveryRiderId: 601 },
+            [delId]: null,
+          },
+          odd: {
+            [oddId]: { id: oddId, orderNumber: `O-${oddId}`, userId: 502, deliveryDate: '2026-12-10', deliveryRiderId: 501 },
+            [evenId]: null,
+            [delId]: null,
+          },
+          even: {
+            [oddId]: null,
+            [evenId]: { id: evenId, orderNumber: `E-${evenId}`, userId: 100, deliveryDate: '2026-12-10', deliveryRiderId: 601 },
+            [delId]: null,
+          },
+        },
+        duringPendingOutbox: [
+          { logNode: 'odd', seq: runNo * 10 + 1, op: 'update', id: oddId, sourceNode: 'odd', targetNode: 'central', status: 'pending' },
+          { logNode: 'even', seq: runNo * 10 + 2, op: 'update', id: evenId, sourceNode: 'even', targetNode: 'central', status: 'pending' },
+        ],
+        afterAllLogs: [
+          { logNode: 'odd', seq: runNo * 10 + 1, op: 'update', id: oddId, sourceNode: 'odd', targetNode: 'central', status: 'applied' },
+          { logNode: 'even', seq: runNo * 10 + 2, op: 'update', id: evenId, sourceNode: 'even', targetNode: 'central', status: 'applied' },
+        ],
+        cleanup: { ok: true, cleaned: true },
+        ...(interrupt
+          ? {
+              interruptionTrace: {
+                interrupted: { status: 'stopped_on_error', applied: 1, failed: 1, remaining: 1 },
+                duringInterruptLogs: [{ attempts: 1, status: 'pending' }],
+                resumed: { status: 'completed', applied: 1, failed: 0, remaining: 0 },
+              },
+            }
+          : {}),
+        ...(overrides.extra || {}),
+      },
+      ...overrides,
+    };
+  }
+  const oddOrEven = fragment === 'even' ? 0 : 1;
+  const insId = baseId + oddOrEven;
+  const updId = baseId + 2 + oddOrEven;
+  const delId = baseId + 4 + oddOrEven;
+  return {
+    runId: `FR34-CLOUD-RUN${runNo}`,
+    runNo,
+    cases: ['FR-3', 'FR-4'],
+    fragment,
+    target: 'cloud',
+    deployedAppCommit,
+    passed: true,
+    checks: [
+      { name: 'FR-3 rolled-back central transaction writes nothing', pass: true },
+      { name: 'FR-4 five-field parity reconciled', pass: true },
+    ],
+    extra: {
+      fragment,
+      ids: { insId, updId, delId },
+      beforeOutage: {
+        central: {
+          [updId]: { id: updId, orderNumber: `U-${updId}`, userId: 100, deliveryDate: '2026-12-10', deliveryRiderId: 10 },
+        },
+      },
+      afterAllRows: {
+        central: {
+          [insId]: { id: insId, orderNumber: `I-${insId}`, userId: 100, deliveryDate: '2026-12-10', deliveryRiderId: 10 },
+          [updId]: { id: updId, orderNumber: `U-${updId}`, userId: 704, deliveryDate: '2026-12-10', deliveryRiderId: 703 },
+          [delId]: null,
+        },
+        [fragment]: {
+          [insId]: { id: insId, orderNumber: `I-${insId}`, userId: 100, deliveryDate: '2026-12-10', deliveryRiderId: 10 },
+          [updId]: { id: updId, orderNumber: `U-${updId}`, userId: 704, deliveryDate: '2026-12-10', deliveryRiderId: 703 },
+          [delId]: null,
+        },
+        [fragment === 'odd' ? 'even' : 'odd']: { [insId]: null, [updId]: null, [delId]: null },
+      },
+      duringPendingOutbox: [
+        { logNode: 'central', seq: runNo * 10 + 1, op: 'update', id: updId, sourceNode: 'central', targetNode: fragment, status: 'pending' },
+      ],
+      afterAllLogs: [
+        { logNode: 'central', seq: runNo * 10 + 1, op: 'update', id: updId, sourceNode: 'central', targetNode: fragment, status: 'applied' },
+      ],
+      cleanup: { ok: true, cleaned: true },
+      ...(interrupt
+        ? {
+            interruptionTrace: {
+              interrupted: { status: 'stopped_on_error', applied: 0, failed: 1, remaining: 1 },
+              duringInterruptLogs: [{ attempts: 1, status: 'pending' }],
+              resumed: { status: 'completed', applied: 1, failed: 0, remaining: 0 },
+            },
+          }
+        : {}),
+      ...(overrides.extra || {}),
+    },
+    ...overrides,
+  };
+}
+
+function writeCompleteStructuredCloudFixture(recDir, i23Dir, records, deployedAppCommit = 'b1ad49b') {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const c12 = records.filter((r) => r.cases.includes('FR-1')).length;
+  const c34 = records.filter((r) => r.cases.includes('FR-3')).length;
+  writePassingCloudRecoveryFiles(recDir, { runCount12: c12, runCount34: c34 });
+  fs.mkdirSync(i23Dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(i23Dir, 'recovery_cloud_records.json'),
+    JSON.stringify({ target: 'cloud', deployedAppCommit, records })
+  );
+}
 
 test('recovery readiness gate prevents JSON/text double counting, enforces runId uniqueness, schema invariants, and fragment symmetry', () => {
   const fs = require('node:fs');
@@ -1952,84 +2086,145 @@ test('recovery readiness gate prevents JSON/text double counting, enforces runId
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-rec-dedup-'));
   try {
-    const makeJsonRecord = (runId, cases, fragment = null, overrides = {}) => ({
-      runId,
-      cases,
-      ...(fragment ? { fragment } : {}),
-      target: 'cloud',
-      deployedAppCommit: 'b1ad49b',
-      passed: true,
-      checks: [{ name: 'verified', pass: true }],
-      extra: {
-        ...(fragment ? { fragment } : { ids: { oddId: 1, evenId: 2, delId: 3 } }),
-        duringPendingOutbox: [{ logNode: 'central', seq: 1, op: 'update', id: 1, sourceNode: 'central', targetNode: fragment || 'odd' }],
-        afterAllLogs: [{ logNode: 'central', seq: 1, op: 'update', id: 1, sourceNode: 'central', targetNode: fragment || 'odd', status: 'applied' }],
-        cleanup: { ok: true, cleaned: true },
-        ...(overrides.extra || {}),
-      },
-      ...overrides,
-    });
+    // 2. Full complete paired structured+text cloud fixture yields PASS
+    const recFull = path.join(tmpDir, 'rec-full');
+    const i23Full = path.join(tmpDir, 'i23-full');
+    const fullRecords = [
+      buildCompleteAuditRecord('12', 1),
+      buildCompleteAuditRecord('12', 2, { interrupt: true }),
+      buildCompleteAuditRecord('12', 3),
+      buildCompleteAuditRecord('34', 1, { fragment: 'odd' }),
+      buildCompleteAuditRecord('34', 2, { fragment: 'even', interrupt: true }),
+      buildCompleteAuditRecord('34', 3, { fragment: 'odd' }),
+    ];
+    writeCompleteStructuredCloudFixture(recFull, i23Full, fullRecords);
+    const fullGate = assessRecoveryReadiness('cloud', { recoveryDir: recFull, cloudIssue23Dir: i23Full });
+    assert.equal(fullGate.complete, true);
+    assert.equal(fullGate.totalCaseRecords, 12);
+    assert.equal(fullGate.uniqueRuns, 6);
 
-    // 2. Same runId in BOTH .txt and .json must be deduplicated into 1 run (NOT 2/3 or 3/3)
+    const outValid = path.join(tmpDir, 'out-valid');
+    fs.mkdirSync(outValid, { recursive: true });
+    const validMatrix = makeCompleteCrossNodeMatrix();
+    fs.writeFileSync(path.join(outValid, 'case1_cloud.json'), JSON.stringify({ environment: { deployedAppCommit: 'b1ad49b' }, runs: validMatrix.case1Runs }));
+    fs.writeFileSync(
+      path.join(outValid, 'case2_cloud.json'),
+      JSON.stringify({ environment: { deployedAppCommit: 'b1ad49b' }, runs: validMatrix.case2Runs, benchmarkSummaries: validMatrix.benchmarkSummaries })
+    );
+    fs.writeFileSync(path.join(outValid, 'case3_cloud.json'), JSON.stringify({ environment: { deployedAppCommit: 'b1ad49b' }, runs: validMatrix.case3Runs }));
+    const passMd = fs.readFileSync(
+      buildSummary('cloud', { outDir: outValid, recoveryDir: recFull, cloudIssue23Dir: i23Full }),
+      'utf8'
+    );
+    assert.match(passMd, /Recovery gate \(cloud\):\*\* PASS \(12 unique cloud case records/);
+    assert.match(passMd, /Readiness verdict \(cloud\):\*\* PASS/);
+
+    // 3. Same runId in BOTH .txt and .json must be deduplicated into 1 run (NOT 2/3 or 3/3)
     const recDedup = path.join(tmpDir, 'rec-dedup');
     const i23Dedup = path.join(tmpDir, 'i23-dedup');
-    writePassingCloudRecoveryFiles(recDedup, { runCount12: 1, runCount34: 0 });
-    fs.mkdirSync(i23Dedup, { recursive: true });
-    fs.writeFileSync(
-      path.join(i23Dedup, 'recovery_cloud_records.json'),
-      JSON.stringify({ target: 'cloud', deployedAppCommit: 'b1ad49b', records: [makeJsonRecord('FR12-CLOUD-RUN1', ['FR-1', 'FR-2'])] })
-    );
+    writeCompleteStructuredCloudFixture(recDedup, i23Dedup, [buildCompleteAuditRecord('12', 1)]);
     const dedupGate = assessRecoveryReadiness('cloud', { recoveryDir: recDedup, cloudIssue23Dir: i23Dedup });
     assert.equal(dedupGate.complete, false);
     assert.equal(dedupGate.uniqueRuns, 1);
     assert.equal(dedupGate.casePassCounts['FR-1'], 1, 'equivalent text+JSON pair counted once');
 
-    // 3. Duplicate runId inside JSON fails validation
+    // 4. Duplicate runId inside JSON fails validation
+    const recDup = path.join(tmpDir, 'rec-dup');
     const i23Dup = path.join(tmpDir, 'i23-dup');
-    fs.mkdirSync(i23Dup, { recursive: true });
-    fs.writeFileSync(
-      path.join(i23Dup, 'recovery_cloud_records.json'),
-      JSON.stringify({
-        target: 'cloud',
-        deployedAppCommit: 'b1ad49b',
-        records: [
-          makeJsonRecord('FR12-CLOUD-RUN1', ['FR-1', 'FR-2']),
-          makeJsonRecord('FR12-CLOUD-RUN1', ['FR-1', 'FR-2']),
-          makeJsonRecord('FR12-CLOUD-RUN2', ['FR-1', 'FR-2']),
-        ],
-      })
-    );
-    const dupGate = assessRecoveryReadiness('cloud', { recoveryDir: path.join(tmpDir, 'none'), cloudIssue23Dir: i23Dup });
+    writeCompleteStructuredCloudFixture(recDup, i23Dup, [
+      buildCompleteAuditRecord('12', 1),
+      buildCompleteAuditRecord('12', 1),
+      buildCompleteAuditRecord('12', 2),
+    ]);
+    const dupGate = assessRecoveryReadiness('cloud', { recoveryDir: recDup, cloudIssue23Dir: i23Dup });
     assert.equal(dupGate.complete, false);
     assert.match(dupGate.detail, /duplicate runId/);
 
-    // 4. passed: false or unresolved afterAllLogs entry or missing fragment symmetry fails
+    // 5. passed: false or unresolved afterAllLogs entry fails
+    const recBad = path.join(tmpDir, 'rec-bad');
     const i23Bad = path.join(tmpDir, 'i23-bad');
-    fs.mkdirSync(i23Bad, { recursive: true });
-    fs.writeFileSync(
-      path.join(i23Bad, 'recovery_cloud_records.json'),
-      JSON.stringify({
-        target: 'cloud',
-        deployedAppCommit: 'b1ad49b',
-        records: [
-          makeJsonRecord('FR12-CLOUD-RUN1', ['FR-1', 'FR-2'], null, { passed: false }),
-          makeJsonRecord('FR34-CLOUD-RUN1', ['FR-3', 'FR-4'], 'odd', {
-            extra: {
-              fragment: 'odd',
-              duringPendingOutbox: [{ logNode: 'central', seq: 2, op: 'update', id: 2, sourceNode: 'central', targetNode: 'odd' }],
-              afterAllLogs: [{ logNode: 'central', seq: 2, op: 'update', id: 2, sourceNode: 'central', targetNode: 'odd', status: 'pending' }],
-              cleanup: { ok: true, cleaned: true },
-            },
-          }),
-          makeJsonRecord('FR34-CLOUD-RUN2', ['FR-3', 'FR-4'], 'odd'),
-          makeJsonRecord('FR34-CLOUD-RUN3', ['FR-3', 'FR-4'], 'odd'),
-        ],
-      })
-    );
-    const badGate = assessRecoveryReadiness('cloud', { recoveryDir: path.join(tmpDir, 'none'), cloudIssue23Dir: i23Bad });
+    const rBadLog = buildCompleteAuditRecord('34', 1, { fragment: 'odd' });
+    rBadLog.extra.afterAllLogs[0].status = 'pending';
+    writeCompleteStructuredCloudFixture(recBad, i23Bad, [
+      buildCompleteAuditRecord('12', 1, { overrides: { passed: false } }),
+      rBadLog,
+    ]);
+    const badGate = assessRecoveryReadiness('cloud', { recoveryDir: recBad, cloudIssue23Dir: i23Bad });
     assert.equal(badGate.complete, false);
     assert.match(badGate.detail, /passed\/pass !== true/);
-    assert.match(badGate.detail, /unsettled extra\.afterAllLogs/);
+    assert.match(badGate.detail, /lacked unique applied match/);
+
+    // 6. Missing structured reconciliation data (beforeOutage/afterAllRows/duringPendingOutbox) fails
+    const recNoStruct = path.join(tmpDir, 'rec-nostruct');
+    const i23NoStruct = path.join(tmpDir, 'i23-nostruct');
+    const noStructRecs = fullRecords.map((r) => structuredClone(r));
+    delete noStructRecs[0].extra.beforeOutage;
+    writeCompleteStructuredCloudFixture(recNoStruct, i23NoStruct, noStructRecs);
+    const noStructGate = assessRecoveryReadiness('cloud', { recoveryDir: recNoStruct, cloudIssue23Dir: i23NoStruct });
+    assert.equal(noStructGate.complete, false);
+    assert.match(noStructGate.detail, /missing structured five-field reconciliation data/);
+
+    // 7. Missing interruption evidence (all checks pass, 0 interruption traces) fails
+    const recNoInt = path.join(tmpDir, 'rec-noint');
+    const i23NoInt = path.join(tmpDir, 'i23-noint');
+    const noIntRecs = [
+      buildCompleteAuditRecord('12', 1),
+      buildCompleteAuditRecord('12', 2),
+      buildCompleteAuditRecord('12', 3),
+      buildCompleteAuditRecord('34', 1, { fragment: 'odd' }),
+      buildCompleteAuditRecord('34', 2, { fragment: 'even' }),
+      buildCompleteAuditRecord('34', 3, { fragment: 'odd' }),
+    ];
+    writeCompleteStructuredCloudFixture(recNoInt, i23NoInt, noIntRecs);
+    const noIntGate = assessRecoveryReadiness('cloud', { recoveryDir: recNoInt, cloudIssue23Dir: i23NoInt });
+    assert.equal(noIntGate.complete, false);
+    assert.match(noIntGate.detail, /verified interrupted-recovery proof/);
+
+    // 8. Missing cleanup verification fails
+    const recNoClean = path.join(tmpDir, 'rec-noclean');
+    const i23NoClean = path.join(tmpDir, 'i23-noclean');
+    const noCleanRecs = fullRecords.map((r) => structuredClone(r));
+    noCleanRecs[2].extra.cleanup = { cleaned: false };
+    writeCompleteStructuredCloudFixture(recNoClean, i23NoClean, noCleanRecs);
+    const noCleanGate = assessRecoveryReadiness('cloud', { recoveryDir: recNoClean, cloudIssue23Dir: i23NoClean });
+    assert.equal(noCleanGate.complete, false);
+    assert.match(noCleanGate.detail, /cleanup verification/);
+
+    // 9. Missing rollback check or commit provenance mismatch fails
+    const recBadProv = path.join(tmpDir, 'rec-badprov');
+    const i23BadProv = path.join(tmpDir, 'i23-badprov');
+    const badProvRecs = fullRecords.map((r) => structuredClone(r));
+    badProvRecs[0].checks = [{ name: 'only replay check', pass: true }];
+    writeCompleteStructuredCloudFixture(recBadProv, i23BadProv, badProvRecs, 'deadbeef');
+    const badProvGate = assessRecoveryReadiness('cloud', {
+      recoveryDir: recBadProv,
+      cloudIssue23Dir: i23BadProv,
+      expectedDeployedAppCommit: 'b1ad49b',
+    });
+    assert.equal(badProvGate.complete, false);
+    assert.match(badProvGate.detail, /deployedAppCommit mismatch/);
+    assert.match(badProvGate.detail, /missing passing rollback verification check/);
+
+    // 10. Unbacked text-only file alongside valid structured JSON fails
+    const recOrphanTxt = path.join(tmpDir, 'rec-orphan');
+    const i23OrphanTxt = path.join(tmpDir, 'i23-orphan');
+    writeCompleteStructuredCloudFixture(recOrphanTxt, i23OrphanTxt, fullRecords);
+    fs.writeFileSync(
+      path.join(recOrphanTxt, 'fr3_fr4_cloud_run9.txt'),
+      '# Recovery test FR-3 / FR-4 — Run 9 (CCS Cloud)\n# Run ID: FR34-CLOUD-RUN9 | Deployed app commit: b1ad49b | Fragment: odd\n# Result: PASS\n'
+    );
+    const orphanGate = assessRecoveryReadiness('cloud', { recoveryDir: recOrphanTxt, cloudIssue23Dir: i23OrphanTxt });
+    assert.equal(orphanGate.complete, false);
+    assert.match(orphanGate.detail, /unbacked text-only record/);
+
+    // 11. Insufficient reconciled missed writes (< 2 minimum) fails
+    const lowMissedGate = assessRecoveryReadiness('cloud', {
+      recoveryDir: recFull,
+      cloudIssue23Dir: i23Full,
+      minMissedWrites: 99,
+    });
+    assert.equal(lowMissedGate.complete, false);
+    assert.match(lowMissedGate.detail, /reconciled missed writes/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

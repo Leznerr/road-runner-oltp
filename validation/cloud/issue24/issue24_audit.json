@@ -212,6 +212,7 @@
       "FR-4": 4
     },
     "unresolvedActiveFailures": 0,
+    "failClosedAuditIntegrated": true,
     "gateComplete": true
   },
   "finalCloudVerification": {
@@ -232,6 +233,8 @@
       "case1": 20,
       "case2": 120,
       "case3": 96,
+      "case3BothCommitted": 72,
+      "case3ExpectedNotFoundRejections": 24,
       "totalDistinctPrimaryCrossNode": 236
     },
     "sameNodeControlsSeparate": {
@@ -243,13 +246,19 @@
       "case3": 72
     },
     "supplementalRetestsSeparate": {
-      "case3FiveFieldCrossNode": 32
+      "case3FiveFieldCrossNode": 32,
+      "case3FiveFieldBothCommitted": 24,
+      "case3FiveFieldExpectedNotFoundRejections": 8
     },
     "deployedAppHttpSeparate": {
       "case1": 20,
       "case2": 24,
       "case3Orig": 12,
-      "case3Retest": 12
+      "case3OrigBothCommitted": 7,
+      "case3OrigExpectedNotFoundRejections": 5,
+      "case3Retest": 12,
+      "case3RetestBothCommitted": 10,
+      "case3RetestExpectedNotFoundRejections": 2
     },
     "case3Postcheck": {
       "passed": true,

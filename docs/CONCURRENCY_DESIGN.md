@@ -339,26 +339,29 @@ createTransactionCoordinator({ config, poolManager, replicationManager }) → {
 replicationManager.replicateMutation({
   op: 'insert' | 'update' | 'delete',
   id, before, after,               // full canonical rows (null where not applicable)
+  assignedColumns,                 // optional array of client-modified columns for delta protection
   sourceNode: 'central' | 'odd' | 'even',
   committedAt                      // ISO timestamp of the source commit
-}) → Promise<{ status: 'applied', targetNode }>
+}) → Promise<{ status: 'applied', targetNode, action, divergedColumns? }>
 ```
 
-1. The call runs **while B holds the global lock**. C must **not** call `GET_LOCK` on `rr:*` names.
+1. The call runs **after the local source commit while B holds the global lock** (`post-commit synchronous propagation`, not atomic 2PC). C must **not** call `GET_LOCK` on `rr:*` names.
 2. The target is the *other* copy: `central` ↔ the parity fragment.
-3. The apply must be **idempotent**: upsert by `id`, and treat a delete of a missing row as success. This lets D replay safely.
-4. Throwing means "not propagated". B keeps the commit and reports it, and D logs and replays the change.
-5. While C's module still reports `status: 'provisional'`, B skips the call and returns `replication: { status: 'pending' }`.
+3. The apply must be **idempotent**: upsert by `id`, and treat a delete of a missing row as success (`action`: `'inserted' | 'updated' | 'deleted' | 'already-applied'`). Updates apply column deltas guided by `assignedColumns` and surface unexpected non-assigned target divergence via `REPLICATION_DIVERGED` / `divergedColumns` for Role D retention.
+4. Throwing means "not propagated". B keeps the source commit and retains the staged/logged outbox entry for Role D replay.
+5. While C's module still reports `status: 'provisional'`, B skips the call (and skips `stagePendingInTx`) and returns `replication: { status: 'pending' }`.
 
-> **Implemented (C, 2026-12-02).** `src/replication/index.js` meets all five points and also returns `action` (`inserted`, `updated`, `deleted`, `already-applied`), which B passes through. Updates are applied as a column delta so a stale source copy cannot roll back newer values. See [REPLICATION_DESIGN.md](REPLICATION_DESIGN.md).
+> **Implemented (`src/replication/index.js`, integrated in `src/transactions/index.js`).** Meets all five points on both local Compose and CCS Cloud (`b1ad49b`). See [REPLICATION_DESIGN.md](REPLICATION_DESIGN.md).
 
-### 4.3 Hooks for Role D (recovery)
+### 4.3 Hooks for Role D (recovery & transactional outbox)
 
-- Every failed replication returns the full `{ op, id, before, after, sourceNode }` payload, ready for D's missed-write log.
-- **Agreed interface for the central outage (§3.8):**
-  1. `recoveryManager.recordIfMissed({ mutation, failover, replication, reason? })`: an explicit `reason` (`central_unreachable_degraded`, `queued_behind_pending`) forces the entry to be logged.
-  2. `recoveryManager.hasPendingFor(targetNode, orderId) → boolean`: is that copy still behind for the order? It reads only the outboxes that can hold such an entry, and throws if one is unreadable.
-  3. Replay calls `withGlobalLocks([rr:order:<id>], fn, { requireCentral: true })`. It takes the same lock set as a live write, so it serializes with degraded writers, and it never runs in degraded mode. It applies on the target's lock session.
+Role B integrates directly with Role D's durable `RecoveryLog` outbox (`src/transactions/index.js` + `src/recovery/index.js`) around source commit and post-commit propagation:
+
+1. **Pre-commit transactional outbox staging (`stagePendingInTx`):** When active replication is wired (`canStageInTx()`), `stagePendingInTx(conn, { op, id, before, after, assignedColumns?, sourceNode, targetNode, reason: 'in_flight' })` inserts a `pending` `RecoveryLog` row **inside the same InnoDB transaction on `route.writeNode` before `COMMIT`**. If outbox staging fails, the `Orders` mutation rolls back atomically so no committed write lacks recovery visibility; if the instance crashes between commit and post-commit propagation, `in_flight` stays `pending` for replay.
+2. **Post-commit outbox resolution (`settleStagedPending` / `updateStagedReason`):** Holding the global locks right after source commit, B checks `hasPendingFor(targetNode, orderId, { exclude: staged })`. If no prior backlog exists (`!mustQueueBehind`), B invokes `replicateMutation`:
+   - On clean propagation without failover (`!tx.failover && replication.status !== 'failed'`), `settleStagedPending(staged)` deletes the `in_flight` row (`settled: true`). If `settleStagedPending` fails, the row remains `pending` (`recovery: { ...staged, settled: false }`) rather than hiding an unsettled outbox state.
+   - If queued behind older pending entries (`queued_behind_pending`), failover occurred (`fragment_unreachable_failover`), replication diverged (`replication_diverged`), degraded mode failed to reach central (`central_unreachable_degraded`), or propagation failed (`replication_failed`), `updateStagedReason(staged, finalReason)` retains and labels the staged entry in place without creating duplicates.
+3. **Fallback & lock-safe replay:** `recordIfMissed({ mutation, failover, replication, reason? })` logs missed writes when in-tx staging is inactive (`provisional` mode). Replay calls `withGlobalLocks([rr:order:<id>], fn, { requireCentral: true })` so catch-up serializes with degraded writers and never runs while Node 1 is down.
 
 ### 4.4 HTTP additions — `src/http/errors.js`
 
@@ -397,19 +400,19 @@ A level is **consistent** when, across all 36 runs:
 
 Among the consistent levels, pick the one with the **highest mean committed transactions/s** in the benchmark (§6.5), which is run several times per level (`--repeat`).
 
-If other consistent levels are within one combined standard deviation of that best mean, they are **statistically tied** with it. Among tied levels, choose the one that **blocks the least**: the mean per run of reader blocked time plus replication held back. Throughput alone hides this cost. In Case 2, SERIALIZABLE readers wait for the writer, and their shared locks delay replication. Any remaining tie goes to the higher mean throughput.
+Consistent candidates whose mean throughput falls within one combined standard deviation of that best mean trigger the **one-SD tie-breaking heuristic** (a heuristic preference rule, not a statistical equivalence proof). Within that one-SD heuristic band, select the level that **blocks the least**: the mean per run of reader blocked time plus replication held back. Throughput alone hides this cost: in Case 2, `SERIALIZABLE` readers wait for the writer and their shared locks delay replication. Any remaining selection inside the heuristic band goes to the higher mean throughput.
 
-On local Compose development runs (`summary_local.md`), `READ COMMITTED` (`1,896 ± 40` tx/s), `REPEATABLE READ` (`1,852 ± 37`), and `SERIALIZABLE` (`1,838 ± 31`) had blocking `0`, `0`, and `1,112 ms`, preliminarily pointing to `READ COMMITTED`.
+**Historical preliminary local baseline (Compose development runs, `summary_local.md` — superseded by graded CCS Cloud selection):** `READ COMMITTED` (`1,896 ± 40` tx/s), `REPEATABLE READ` (`1,852 ± 37`), and `SERIALIZABLE` (`1,838 ± 31`) had blocking `0`, `0`, and `1,112 ms`.
 
 **Final Graded CCS Cloud Selection ([`summary_cloud.md`](../validation/concurrency/summary_cloud.md), [`ISSUE24_ISOLATION_AND_READINESS_REPORT.md`](../validation/cloud/issue24/ISSUE24_ISOLATION_AND_READINESS_REPORT.md)):**
 
-Across `236` primary cross-node SQL trials (`Cases 1–3`), `32` cross-node 5-field Case 3 retests, `68` live HTTP trials, `20` rotated `30 s` benchmarks (`8 workers × 20 fixtures`, `437,673` ops), and `14` verified cloud recovery records:
+Across `236` primary cross-node SQL trials (`Cases 1–3`), `32` cross-node 5-field Case 3 retests (`24` both-committed pairs + `8` expected `P5` `NOT_FOUND` rejections; `8` same-node `P3` controls tracked separately), `68` live HTTP trials (`20` Case 1 + `24` Case 2 + `24` Case 3 [`17` both-committed + `7` expected rejections]), `20` rotated `30 s` benchmarks (`8 workers × 20 fixtures`, `437,673` ops), and `14` verified cloud recovery records:
 
 | Level | Cases 1–3 Consistency Gate | Confirmed tx/s (`mean ± sd`) | Accepted / DB-OK Reads (Excl.) | Blocking / Run | Outcome |
 |---|---|---:|---:|---:|---|
 | `READ UNCOMMITTED` | Fails (`10/10` same-copy dirty reads) | `714.5 ± 51.4` | `74,381 / 76,808 (2,427)` | `0 ms` | Rejected (inconsistent) |
 | **`READ COMMITTED`** | **Pass** (`0` dirty reads; `10/10` NRR) | **`728.4 ± 48.7`** | **`76,789 / 76,837 (48)`** | **`0 ms`** | **Selected** |
-| `REPEATABLE READ` | Pass (`40` intra-tx older-replica reads) | `727.7 ± 55.7` | `76,498 / 76,547 (49)` | `0 ms` | Tied within 1 SD (`< RC` mean, stale snapshot pinning) |
+| `REPEATABLE READ` | Pass (`40` intra-tx older-replica reads) | `727.7 ± 55.7` | `76,498 / 76,547 (49)` | `0 ms` | Within 1-SD heuristic band (`< RC` mean, stale snapshot pinning) |
 | `SERIALIZABLE` | Pass (`10/10` writer-copy reader blocks) | `719.7 ± 51.3` | `75,504 / 76,620 (1,116)` | `1,107 ms` | Highest blocking (`1,007 ms` max repl holdback) |
 
 **Selection rationale & caveats:**
@@ -467,7 +470,7 @@ Promise barriers enforce this exact interleaving, so a rerun produces the same s
 - **Replication during runs:**
   - All local Compose (`5347fec+`) and CCS Cloud runs (`#20–#22`) use Role C's active `src/replication` module directly (confirmed in every report's "Replication during this run: **Role C replication module**" header). The minimal stand-in (`scripts/concurrency/replicator.js`) remains only as an offline test utility fallback.
 - **Benchmark flags:** `--bench [--duration <s>] [--workers <n>] [--hot-rows <n>]`. The defaults are 8 workers and 20 orders. `--hot-rows 1` makes every worker contend for one order.
-- **Local Case 2 results:** [`validation/concurrency/case2_local.md`](../validation/concurrency/case2_local.md). These are development runs only; the graded runs are repeated on CCS Cloud.
+- **Historical preliminary local Case 2 results:** [`validation/concurrency/case2_local.md`](../validation/concurrency/case2_local.md). Local Compose runs are preliminary development baselines only; final readiness and isolation selection use the graded CCS Cloud runs.
 
 ### 6.5 Throughput benchmark (per level)
 
@@ -477,7 +480,7 @@ Promise barriers enforce this exact interleaving, so a rerun produces the same s
 
 The final runs are recorded on the **deployed CCS Cloud system**, as the spec requires. Local runs are only for development.
 
-#### Connection-pressure fix: local measurement
+#### Historical preliminary local connection-pressure measurement (Compose baseline)
 
 Setup: READ COMMITTED, `DB_POOL_LIMIT=10`, 10 s per cell, 70/30 read/write. Each cell shows tx/s and errors.
 
@@ -501,7 +504,7 @@ Setup: READ COMMITTED, `DB_POOL_LIMIT=10`, 10 s per cell, 70/30 read/write. Each
 - writer 1 adds 1 and writer 2 adds 10 to the value it read;
 - the only correct result is therefore +11 on every written copy.
 
-**Local result (5 trials per cell; full table in [`case3_local.md`](../validation/concurrency/case3_local.md)):**
+**Historical preliminary local result (5 trials per cell; full table in [`case3_local.md`](../validation/concurrency/case3_local.md)):**
 
 | Writers | RU / RC / RR | SERIALIZABLE | With the coordinator (all levels) |
 |---|---|---|---|
@@ -510,22 +513,22 @@ Setup: READ COMMITTED, `DB_POOL_LIMIT=10`, 10 s per cell, 70/30 read/write. Each
 
 **What this shows:**
 - **On one copy, only SERIALIZABLE prevents the lost update**, and it does so by aborting a transaction.
-- **Across copies, no isolation level helps.** Each MySQL instance enforces isolation only for its own data. That is the reason for the global lock: it provides serializability across sites, whatever the local level.
+- **Across copies, no isolation level helps.** Each MySQL instance enforces isolation only for its own data. That is the reason for the global lock: it provides global write serialization across sites under coordinated writes, whatever the local isolation level.
 
 ### 6.7 Repetitions and reporting
 
-- **Repetitions.** `--repeat <n>` runs every placement × level *n* times and repeats the benchmark *n* times per level. The committed local results use *n* = 5.
+- **Repetitions.** `--repeat <n>` runs every placement × level *n* times and repeats the benchmark *n* times per level. The historical preliminary local baseline used *n* = 5; graded CCS Cloud Case 3 runs used *n* = 3 (`case3_cloud.json`) + `n = 1` five-field retest (`case3_cloud_retest.json`), and graded Case 2 benchmarks used `n = 5` rotated rounds (`case2_cloud.json`).
 - **What the reports show:** anomaly rates as *k/n* and timings as mean ± sample sd. Raw per-trial data stays in the JSON files.
-- **Combined summary.** `npm run test:concurrency:summary` merges the three cases into [`summary_local.md`](../validation/concurrency/summary_local.md), one table of every case × level plus the level selection.
+- **Combined summary.** `npm run test:concurrency:summary -- --target cloud` merges the three cases into [`summary_cloud.md`](../validation/concurrency/summary_cloud.md), checking cross-node coverage, cloud recovery audit readiness, and the one-SD tie-breaking heuristic.
 
 ### 6.8 Rubric mapping (Role B)
 
 | Criterion | Evidence |
 |---|---|
-| Global concurrency control: algorithm | §3 (strict 2PL with Node 1 as lock manager, write-node rules, global ID and `orderNumber` uniqueness, retry and failure semantics), §4 (contracts with C and D), `src/transactions/index.js`, and 24 coordinator unit tests. Measured: Case 3 shows no lost update and matching copies at every level, and the connection-pressure fix is in §6.5. |
-| Global concurrency control: simulation, "each of the 3 cases" | Case 1 in `case1_local.md`, Case 2 in `case2_local.md`, Case 3 plus the control group in `case3_local.md`, and the combined `summary_local.md`. Method: deterministic schedules (§6.2), 3 placements × 4 levels × 5 trials, and the statistical selection rule (§5.3). |
-| Sound testing of isolation levels | Case 2 shows the textbook anomaly at each level (dirty read under RU, non-repeatable read under RC, stable snapshot under RR, blocking under SER). The Case 3 control group shows lost updates under RU/RC/RR, a deadlock abort under SER, and failure of every level across copies. |
-| CCS Cloud evidence completed | All graded CCS Cloud experiments completed (`#19–#24` via `b1ad49b`): `case1_cloud.md` (`15/15`), `case2_cloud.md` (`120` SQL + `20` rotated `30 s` benchmarks), `case3_cloud.md` + `case3_cloud_retest.md` + `72` controls, `68` cross-app HTTP trials, `14/14` recovery records (`FR-1..FR-4`), and consolidated [`summary_cloud.md`](../validation/concurrency/summary_cloud.md). |
+| Global concurrency control: algorithm | §3 (strict 2PL with Node 1 as lock manager, write-node rules, global ID and `orderNumber` uniqueness, retry and failure semantics), §4 (contracts with C and D, including `stagePendingInTx` + post-commit settlement), `src/transactions/index.js`, and coordinator unit tests. Measured: Case 3 shows no lost update and matching copies at every level, and the connection-pressure fix is in §6.5. |
+| Global concurrency control: simulation, "each of the 3 cases" | Graded CCS Cloud runs in `case1_cloud.md`, `case2_cloud.md`, `case3_cloud.md`, `case3_cloud_retest.md`, and `summary_cloud.md` (with historical preliminary local Compose baselines preserved in `case*_local.md` and `summary_local.md`). Method: deterministic schedules (§6.2), cross-node placements × 4 levels, and the one-SD tie-breaking heuristic (§5.3). |
+| Sound testing of isolation levels | Case 2 shows the textbook anomaly at each level (dirty read under RU, non-repeatable read under RC, intra-tx older-replica snapshot reads under RR, blocking under SER). The Case 3 control group shows lost updates under RU/RC/RR, a deadlock abort under SER, and failure of every local level alone across copies. |
+| CCS Cloud evidence completed | All graded CCS Cloud experiments completed (`#19–#24` via `b1ad49b`): `case1_cloud.md` (`20/20` cross-node + `40` same-node controls; `15/15` primary P1..P3 matrix), `case2_cloud.md` (`120/120` cross-node SQL + `20` rotated `30 s` benchmarks), `case3_cloud.md` (`72` both-committed cross-node pairs + `24` expected `NOT_FOUND` rejections + `24` same-node controls + `72` uncoordinated baselines) + `case3_cloud_retest.md` (`24` both-committed cross-node pairs + `8` expected `NOT_FOUND` rejections + `8` same-node controls), `68` cross-app HTTP trials (`20` Case 1 + `24` Case 2 + `24` Case 3 [`17` both-committed + `7` expected rejections]), `14/14` verified cloud recovery records (`FR-1..FR-4`), and consolidated [`summary_cloud.md`](../validation/concurrency/summary_cloud.md). |
 
 ---
 

@@ -24,6 +24,7 @@ const {
   markdownTable,
   selectionSentence,
 } = require('./report');
+const { auditCloudRecoveryRecords, commitsMatch } = require('../recovery/audit-cloud-records');
 
 const LEVELS = Object.freeze(['READ UNCOMMITTED', 'READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE']);
 const RECOVERY_CASES = Object.freeze(['FR-1', 'FR-2', 'FR-3', 'FR-4']);
@@ -164,275 +165,257 @@ function parseRecoveryTextRecord(filePath, target) {
   };
 }
 
-function validateStructuredRecoveryExtra(item, cases) {
-  const reasons = [];
-  const extra = item.extra;
-  if (!extra || typeof extra !== 'object') return reasons;
-
-  const afterLogs = Array.isArray(extra.afterAllLogs) ? extra.afterAllLogs : [];
-  if (afterLogs.length === 0) {
-    reasons.push('missing extra.afterAllLogs accounting');
-  } else {
-    const unsettled = afterLogs.filter((l) => l.status !== 'applied');
-    if (unsettled.length > 0) {
-      reasons.push(`${unsettled.length} unsettled extra.afterAllLogs entry(s)`);
-    }
-  }
-
-  const pendingDuring = Array.isArray(extra.duringPendingOutbox) ? extra.duringPendingOutbox : [];
-  if (pendingDuring.length === 0) {
-    reasons.push('missing extra.duringPendingOutbox');
-  } else {
-    for (const p of pendingDuring) {
-      const matched = afterLogs.filter(
-        (a) =>
-          a.logNode === p.logNode &&
-          a.seq === p.seq &&
-          a.op === p.op &&
-          a.id === p.id &&
-          a.sourceNode === p.sourceNode &&
-          a.targetNode === p.targetNode &&
-          a.status === 'applied'
-      );
-      if (matched.length !== 1) {
-        reasons.push(`missed write ${p.logNode}#${p.seq} (${p.op} ${p.id}) lacked unique applied reconciliation`);
-      }
-    }
-  }
-
-  if (extra.interruptionTrace) {
-    const it = extra.interruptionTrace;
-    const dur = Array.isArray(it.duringInterruptLogs) ? it.duringInterruptLogs : [];
-    const ok =
-      it.interrupted &&
-      it.interrupted.status === 'stopped_on_error' &&
-      it.interrupted.failed === 1 &&
-      (it.interrupted.remaining || 0) >= 1 &&
-      dur.some((l) => (l.attempts || 0) >= 1 && l.status === 'pending') &&
-      it.resumed &&
-      it.resumed.status === 'completed' &&
-      it.resumed.failed === 0 &&
-      it.resumed.remaining === 0;
-    if (!ok) reasons.push('invalid nested extra.interruptionTrace');
-  }
-
-  if (extra.cleanup && (extra.cleanup.ok === false || extra.cleanup.cleaned !== true)) {
-    reasons.push('post-run cleanup not verified clean');
-  }
-
-  if (cases.some((c) => c === 'FR-3' || c === 'FR-4') && !item.fragment && !extra.fragment) {
-    reasons.push('FR-3/FR-4 record missing fragment attribution');
-  }
-
-  return reasons;
-}
-
-function parseRecoveryJsonRecords(filePath, target) {
-  const filename = path.basename(filePath);
-  const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  const items = Array.isArray(raw) ? raw : Array.isArray(raw.runs) ? raw.runs : Array.isArray(raw.records) ? raw.records : [raw];
-  const parsed = [];
-  const seenInFile = new Set();
-
-  for (let i = 0; i < items.length; i += 1) {
-    const item = items[i];
-    if (!item || typeof item !== 'object') {
-      parsed.push({ sourceType: 'json', file: `${filename}#${i + 1}`, runId: `${filename}#${i + 1}`, valid: false, cases: [], fragments: [], reasons: ['invalid record object'] });
-      continue;
-    }
-    const reasons = [];
-    const itemTarget = item.target || (!Array.isArray(raw) ? raw.target : undefined);
-    const deployedAppCommit = item.deployedAppCommit || (!Array.isArray(raw) ? raw.deployedAppCommit : undefined) || null;
-    if (target === 'cloud') {
-      if (itemTarget !== 'cloud') reasons.push(`non-cloud or missing cloud target "${itemTarget || 'undefined'}"`);
-      if (!deployedAppCommit) reasons.push('missing deployedAppCommit provenance');
-    }
-
-    const rawCases = Array.isArray(item.cases)
-      ? item.cases
-      : item.case
-        ? [item.case]
-        : item.caseId
-          ? [item.caseId]
-          : [];
-    const cases = rawCases.filter((c) => RECOVERY_CASES.includes(String(c).toUpperCase())).map((c) => String(c).toUpperCase());
-    if (cases.length === 0) reasons.push('missing FR-1..FR-4 case field');
-
-    const didPass = item.passed === true || item.pass === true;
-    if (!didPass) reasons.push('passed/pass !== true');
-    if (Array.isArray(item.checks)) {
-      if (item.checks.length === 0 || item.checks.some((c) => !c || c.pass !== true)) {
-        reasons.push('one or more checks failed or missing');
-      }
-    }
-    if (item.error) reasons.push(`error: ${item.error}`);
-    if ((item.failed || 0) > 0) reasons.push(`failed=${item.failed}`);
-    if ((item.remainingPending ?? item.remaining ?? 0) > 0) {
-      reasons.push(`remaining=${item.remainingPending ?? item.remaining}`);
-    }
-    if ((item.skippedStale || 0) > 0) reasons.push(`skippedStale=${item.skippedStale}`);
-
-    reasons.push(...validateStructuredRecoveryExtra(item, cases));
-
-    const runId = item.runId ? String(item.runId).trim().toUpperCase() : `${filename}#${i + 1}`;
-    if (seenInFile.has(runId)) {
-      reasons.push(`duplicate runId "${runId}" in ${filename}`);
-    }
-    seenInFile.add(runId);
-
-    const fragments = [];
-    const frag = item.fragment || (item.extra && item.extra.fragment);
-    if (frag && ['odd', 'even'].includes(String(frag).toLowerCase())) {
-      fragments.push(String(frag).toLowerCase());
-    } else if (cases.some((c) => c === 'FR-1' || c === 'FR-2') && item.extra && item.extra.ids && item.extra.ids.oddId && item.extra.ids.evenId) {
-      fragments.push('odd', 'even');
-    }
-
-    parsed.push({
-      sourceType: 'json',
-      file: `${filename}#${runId}`,
-      runId,
-      deployedAppCommit,
-      fragments,
-      hasInterruptionTrace: Boolean(item.extra && item.extra.interruptionTrace),
-      reconciledMissedWrites: item.extra && Array.isArray(item.extra.duringPendingOutbox) ? item.extra.duringPendingOutbox.length : 0,
-      valid: reasons.length === 0,
-      cases,
-      reasons,
-    });
-  }
-  return parsed;
-}
-
-function assessRecoveryReadiness(
-  target,
-  { recoveryDir = RECOVERY_DIR, cloudIssue23Dir = CLOUD_RECOVERY_DIR, minPerCase = 3 } = {}
-) {
+function assessLocalRecoveryReadiness(recoveryDir, minPerCase) {
   const casePassCounts = { 'FR-1': 0, 'FR-2': 0, 'FR-3': 0, 'FR-4': 0 };
   const evaluated = [];
+  if (fs.existsSync(recoveryDir)) {
+    const localRe = /^fr(?:1_fr2|3_fr4|[1-4])_local_run\d+\.txt$/i;
+    for (const f of fs.readdirSync(recoveryDir).sort()) {
+      if (localRe.test(f)) evaluated.push(parseRecoveryTextRecord(path.join(recoveryDir, f), 'local'));
+    }
+  }
+  const byRunId = new Map();
+  const duplicateErrors = [];
+  for (const rec of evaluated) {
+    if (!byRunId.has(rec.runId)) byRunId.set(rec.runId, rec);
+    else duplicateErrors.push({ file: rec.file, runId: rec.runId, valid: false, cases: rec.cases, reasons: [`duplicate runId "${rec.runId}"`] });
+  }
+  const failedRecords = [...evaluated.filter((r) => !r.valid), ...duplicateErrors];
+  const uniqueValidRuns = [];
+  const fragmentsCovered = new Set();
+  for (const [runId, rec] of byRunId.entries()) {
+    if (!rec.valid || duplicateErrors.some((d) => d.runId === runId)) continue;
+    uniqueValidRuns.push(rec);
+    for (const fg of rec.fragments || []) fragmentsCovered.add(fg);
+    for (const c of [...new Set(rec.cases)]) {
+      if (Object.hasOwn(casePassCounts, c)) casePassCounts[c] += 1;
+    }
+  }
+  const missingCases = RECOVERY_CASES.filter((c) => casePassCounts[c] < minPerCase);
+  const totalCaseRecords = Object.values(casePassCounts).reduce((a, b) => a + b, 0);
+  const countsSummary = RECOVERY_CASES.map((c) => `${c}: ${casePassCounts[c]}/${minPerCase}`).join(', ');
+  const complete = failedRecords.length === 0 && missingCases.length === 0;
+  const detail = complete
+    ? `PASS (${totalCaseRecords} unique local case records across ${uniqueValidRuns.length} run(s); ${countsSummary}; 0 active unresolved/failed records).`
+    : `INCOMPLETE: ${[
+        missingCases.length ? `incomplete cases (${countsSummary})` : '',
+        failedRecords.length ? `failed/invalid record(s): ${failedRecords.map((r) => `${r.file} [${r.reasons.join('; ')}]`).join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join('; ')}.`;
+
+  return {
+    target: 'local',
+    complete,
+    casePassCounts,
+    totalCaseRecords,
+    uniqueRuns: uniqueValidRuns.length,
+    validRecords: uniqueValidRuns.length,
+    totalReconciledMissedWrites: 0,
+    interruptedRunsVerified: 0,
+    fragmentsCovered: [...fragmentsCovered].sort(),
+    fr34FragmentsCovered: [],
+    historicalFailures: [],
+    failedRecords,
+    missingCases,
+    missingFragments: [],
+    detail,
+  };
+}
+
+function assessCloudRecoveryReadiness({
+  recoveryDir = RECOVERY_DIR,
+  cloudIssue23Dir = CLOUD_RECOVERY_DIR,
+  minPerCase = 3,
+  minMissedWrites = 2,
+  minInterruptedRuns = 1,
+  expectedDeployedAppCommit = null,
+} = {}) {
+  const casePassCounts = { 'FR-1': 0, 'FR-2': 0, 'FR-3': 0, 'FR-4': 0 };
+  const textRecords = [];
+  const structuredJsonFiles = [];
   const historicalFailures = [];
+  const failedRecords = [];
 
   if (fs.existsSync(recoveryDir)) {
-    const targetRe = target === 'cloud' ? /^fr(?:1_fr2|3_fr4|[1-4])_cloud_run\d+\.txt$/i : /^fr(?:1_fr2|3_fr4|[1-4])_local_run\d+\.txt$/i;
+    const cloudTxtRe = /^fr(?:1_fr2|3_fr4|[1-4])_cloud_run\d+\.txt$/i;
     for (const f of fs.readdirSync(recoveryDir).sort()) {
-      if (targetRe.test(f)) {
-        evaluated.push(parseRecoveryTextRecord(path.join(recoveryDir, f), target));
-      }
+      if (cloudTxtRe.test(f)) textRecords.push(parseRecoveryTextRecord(path.join(recoveryDir, f), 'cloud'));
     }
   }
 
-  if (target === 'cloud' && fs.existsSync(cloudIssue23Dir)) {
+  if (fs.existsSync(cloudIssue23Dir)) {
     for (const f of fs.readdirSync(cloudIssue23Dir).sort()) {
       if (f.startsWith('.')) continue;
       const full = path.join(cloudIssue23Dir, f);
       if (fs.statSync(full).isDirectory()) continue;
       if (/^initial_attempt_.*\.(?:json|txt)$/i.test(f)) {
         historicalFailures.push(f);
-        continue;
-      }
-      if (/^(?:fr(?:1|2|3|4|_).*|recovery.*|central_outage.*|fragment_outage.*)\.txt$/i.test(f)) {
-        evaluated.push(parseRecoveryTextRecord(full, target));
+      } else if (/^(?:fr(?:1|2|3|4|_).*|recovery.*|central_outage.*|fragment_outage.*)\.txt$/i.test(f)) {
+        textRecords.push(parseRecoveryTextRecord(full, 'cloud'));
       } else if (/^(?:recovery.*|fr(?:1|2|3|4|_).*)\.json$/i.test(f)) {
-        try {
-          evaluated.push(...parseRecoveryJsonRecords(full, target));
-        } catch (err) {
-          evaluated.push({ sourceType: 'json', file: f, runId: f, valid: false, cases: [], fragments: [], reasons: [`invalid JSON: ${err.message}`] });
-        }
+        structuredJsonFiles.push(full);
       }
     }
   }
 
-  // Group by unique runId so matching JSON + .txt pairs are cross-checked and counted once.
-  const byRunId = new Map();
-  const duplicateErrors = [];
-  for (const rec of evaluated) {
-    if (!byRunId.has(rec.runId)) {
-      byRunId.set(rec.runId, [rec]);
-    } else {
-      const existing = byRunId.get(rec.runId);
-      if (existing.some((e) => e.sourceType === rec.sourceType)) {
-        duplicateErrors.push({
-          file: rec.file,
-          runId: rec.runId,
-          valid: false,
-          cases: rec.cases,
-          reasons: [`duplicate ${rec.sourceType} record for runId "${rec.runId}"`],
-        });
-      }
-      existing.push(rec);
-    }
+  for (const t of textRecords) {
+    if (!t.valid) failedRecords.push(t);
   }
 
-  const failedRecords = [...evaluated.filter((r) => !r.valid), ...duplicateErrors];
-  const uniqueValidRuns = [];
+  if (structuredJsonFiles.length === 0) {
+    failedRecords.push({
+      file: 'recovery_cloud_records.json',
+      runId: 'MISSING-STRUCTURED-JSON',
+      valid: false,
+      cases: [],
+      reasons: ['missing authoritative structured cloud recovery records (text-only summaries cannot satisfy cloud readiness)'],
+    });
+  }
+
+  const seenRunIds = new Set();
+  const seenTextFiles = new Set();
   const fragmentsCovered = new Set();
   const fr34FragmentsCovered = new Set();
-  let interruptedRunsVerified = 0;
+  let uniqueRuns = 0;
   let totalReconciledMissedWrites = 0;
+  let totalMissedWritesExpected = 0;
+  let interruptedRunsVerified = 0;
+  let interruptedRunsTotal = 0;
+  let firstAuditCommit = null;
 
-  for (const [runId, group] of byRunId.entries()) {
-    const hasDupErr = duplicateErrors.some((d) => d.runId === runId);
-    if (hasDupErr || group.some((r) => !r.valid)) continue;
-    const cases = [...new Set(group[0].cases)];
-    const mismatch = group.some(
-      (r) => JSON.stringify([...new Set(r.cases)].sort()) !== JSON.stringify([...cases].sort())
-    );
-    if (mismatch) {
-      failedRecords.push({ file: runId, runId, valid: false, cases, reasons: ['case mismatch across JSON/text artifacts'] });
+  for (const jsonPath of structuredJsonFiles) {
+    const filename = path.basename(jsonPath);
+    let report;
+    try {
+      report = auditCloudRecoveryRecords({
+        recordsPath: jsonPath,
+        recoveryDir,
+        expectedDeployedAppCommit,
+      });
+    } catch (err) {
+      failedRecords.push({ file: filename, runId: filename, valid: false, cases: [], reasons: [`invalid JSON: ${err.message}`] });
       continue;
     }
-    const frags = new Set(group.flatMap((r) => r.fragments || []));
-    for (const fg of frags) {
-      fragmentsCovered.add(fg);
-      if (cases.some((c) => c === 'FR-3' || c === 'FR-4')) fr34FragmentsCovered.add(fg);
+
+    if (report.deployedAppCommit) {
+      if (!firstAuditCommit) firstAuditCommit = report.deployedAppCommit;
+      else if (!commitsMatch(firstAuditCommit, report.deployedAppCommit)) {
+        failedRecords.push({
+          file: filename,
+          runId: filename,
+          valid: false,
+          cases: [],
+          reasons: [`deployedAppCommit (${report.deployedAppCommit}) mismatches earlier file (${firstAuditCommit})`],
+        });
+      }
     }
-    if (group.some((r) => r.hasInterruptionTrace)) interruptedRunsVerified += 1;
-    totalReconciledMissedWrites += Math.max(0, ...group.map((r) => r.reconciledMissedWrites || 0));
-    uniqueValidRuns.push({ runId, cases, sources: group.map((g) => g.file), fragments: [...frags] });
-    for (const c of cases) {
-      if (Object.hasOwn(casePassCounts, c)) casePassCounts[c] += 1;
+
+    if (report.failures.length > 0) {
+      failedRecords.push({ file: filename, runId: filename, valid: false, cases: [], reasons: report.failures });
+    }
+
+    totalReconciledMissedWrites += report.missedWriteMatchedCount;
+    totalMissedWritesExpected += report.missedWriteTotalCount;
+    interruptedRunsVerified += report.interruptedExperimentsVerified;
+    interruptedRunsTotal += report.interruptedExperimentsTotal;
+
+    for (const pair of report.pairAudits) {
+      if (pair.textRecord) seenTextFiles.add(pair.textRecord.toLowerCase());
+      if (seenRunIds.has(pair.runId)) {
+        failedRecords.push({
+          file: `${filename}#${pair.runId}`,
+          runId: pair.runId,
+          valid: false,
+          cases: pair.cases,
+          reasons: [`duplicate runId "${pair.runId}" across structured cloud records`],
+        });
+        continue;
+      }
+      seenRunIds.add(pair.runId);
+      if (!pair.pairPass) continue;
+
+      uniqueRuns += 1;
+      for (const fg of String(pair.fragment || '').split('+').filter(Boolean)) {
+        fragmentsCovered.add(fg);
+        if (pair.cases.some((c) => c === 'FR-3' || c === 'FR-4')) fr34FragmentsCovered.add(fg);
+      }
+      for (const c of pair.cases) {
+        if (Object.hasOwn(casePassCounts, c)) casePassCounts[c] += 1;
+      }
+    }
+  }
+
+  for (const t of textRecords) {
+    if (t.valid && !seenTextFiles.has(t.file.toLowerCase())) {
+      failedRecords.push({
+        file: t.file,
+        runId: t.runId,
+        valid: false,
+        cases: t.cases,
+        reasons: ['unbacked text-only record without matching structured audit pair'],
+      });
     }
   }
 
   const missingCases = RECOVERY_CASES.filter((c) => casePassCounts[c] < minPerCase);
   const missingFragments =
-    target === 'cloud' && uniqueValidRuns.length > 0 && ['FR-3', 'FR-4'].every((c) => casePassCounts[c] >= minPerCase)
+    uniqueRuns > 0 && ['FR-3', 'FR-4'].every((c) => casePassCounts[c] >= minPerCase)
       ? ['odd', 'even'].filter((fg) => !fr34FragmentsCovered.has(fg))
       : [];
+
+  if (structuredJsonFiles.length > 0) {
+    if (totalReconciledMissedWrites < minMissedWrites || totalReconciledMissedWrites !== totalMissedWritesExpected) {
+      failedRecords.push({
+        file: 'missed-writes',
+        runId: 'MISSED-WRITES',
+        valid: false,
+        cases: [],
+        reasons: [`expected >= ${minMissedWrites} fully reconciled missed writes, got ${totalReconciledMissedWrites}/${totalMissedWritesExpected}`],
+      });
+    }
+    if (interruptedRunsVerified < minInterruptedRuns || interruptedRunsVerified !== interruptedRunsTotal) {
+      failedRecords.push({
+        file: 'interruption-proof',
+        runId: 'INTERRUPTION-PROOF',
+        valid: false,
+        cases: [],
+        reasons: [`expected >= ${minInterruptedRuns} verified interrupted-recovery proof(s), got ${interruptedRunsVerified}/${interruptedRunsTotal}`],
+      });
+    }
+  }
+
   const totalCaseRecords = Object.values(casePassCounts).reduce((a, b) => a + b, 0);
   const complete = failedRecords.length === 0 && missingCases.length === 0 && missingFragments.length === 0;
   const countsSummary = RECOVERY_CASES.map((c) => `${c}: ${casePassCounts[c]}/${minPerCase}`).join(', ');
 
   let detail;
   if (complete) {
-    const extraParts = [`${totalCaseRecords} unique ${target} case records across ${uniqueValidRuns.length} run(s)`];
-    if (totalReconciledMissedWrites > 0) extraParts.push(`${totalReconciledMissedWrites} reconciled missed writes`);
-    if (interruptedRunsVerified > 0) extraParts.push(`${interruptedRunsVerified} interrupted-recovery proof(s)`);
-    if (fr34FragmentsCovered.size > 0) extraParts.push(`FR-3/4 fragments: ${[...fr34FragmentsCovered].sort().join('+')}`);
-    if (historicalFailures.length > 0) extraParts.push(`${historicalFailures.length} historical initial-attempt archive(s) preserved`);
-    detail = `PASS (${extraParts.join('; ')}; ${countsSummary}; 0 active unresolved/failed records).`;
+    const parts = [
+      `${totalCaseRecords} unique cloud case records across ${uniqueRuns} run(s)`,
+      `${totalReconciledMissedWrites} reconciled missed writes`,
+      `${interruptedRunsVerified} interrupted-recovery proof(s)`,
+      `FR-3/4 fragments: ${[...fr34FragmentsCovered].sort().join('+')}`,
+    ];
+    if (historicalFailures.length > 0) parts.push(`${historicalFailures.length} historical initial-attempt archive(s) preserved`);
+    detail = `PASS (${parts.join('; ')}; ${countsSummary}; 0 active unresolved/failed records).`;
   } else {
     const issueParts = [];
     if (missingCases.length) issueParts.push(`incomplete cases (${countsSummary})`);
     if (missingFragments.length) issueParts.push(`missing FR-3/FR-4 fragment coverage: ${missingFragments.join(', ')}`);
     if (failedRecords.length) {
-      issueParts.push(
-        `failed/invalid record(s): ${failedRecords.map((r) => `${r.file} [${r.reasons.join('; ')}]`).join(', ')}`
-      );
+      issueParts.push(`failed/invalid record(s): ${failedRecords.map((r) => `${r.file} [${r.reasons.join('; ')}]`).join(', ')}`);
     }
-    if (target === 'cloud' && evaluated.length === 0) {
-      issueParts.push('Issue #23 cloud recovery evidence missing');
-    }
-    detail = `${target === 'cloud' ? 'BLOCKED' : 'INCOMPLETE'}: ${issueParts.join('; ')}.`;
+    detail = `BLOCKED: ${issueParts.join('; ')}.`;
   }
 
   return {
-    target,
+    target: 'cloud',
     complete,
     casePassCounts,
     totalCaseRecords,
-    uniqueRuns: uniqueValidRuns.length,
-    validRecords: uniqueValidRuns.length,
+    uniqueRuns,
+    validRecords: uniqueRuns,
     totalReconciledMissedWrites,
     interruptedRunsVerified,
     fragmentsCovered: [...fragmentsCovered].sort(),
@@ -443,6 +426,14 @@ function assessRecoveryReadiness(
     missingFragments,
     detail,
   };
+}
+
+function assessRecoveryReadiness(target, options = {}) {
+  const { recoveryDir = RECOVERY_DIR, minPerCase = 3 } = options;
+  if (target === 'cloud') {
+    return assessCloudRecoveryReadiness(options);
+  }
+  return assessLocalRecoveryReadiness(recoveryDir, minPerCase);
 }
 
 function isValidCrossNodeTrial(caseNumber, run) {
@@ -554,7 +545,17 @@ function buildSummary(target, options = {}) {
   ];
 
   const withBench = present.find((n) => (results[n].benchmarkSummaries || []).length);
-  const recoveryGate = options.recoveryGate || assessRecoveryReadiness(target, options);
+  let expectedDeployedAppCommit = options.expectedDeployedAppCommit || null;
+  if (!expectedDeployedAppCommit && target === 'cloud') {
+    const commits = present
+      .map((n) => results[n]?.environment?.deployedAppCommit || results[n]?.environment?.gitCommit)
+      .filter(Boolean);
+    if (commits.length > 0 && commits.every((c) => commitsMatch(c, commits[0]))) {
+      expectedDeployedAppCommit = commits[0];
+    }
+  }
+  const recoveryGate =
+    options.recoveryGate || assessRecoveryReadiness(target, { ...options, expectedDeployedAppCommit });
   const coverageGate = options.coverageGate || assessCrossNodeCoverage(results, options);
 
   if (withBench) {
