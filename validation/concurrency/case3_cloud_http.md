@@ -1,7 +1,8 @@
 # Case 3 through the deployed apps (cloud)
 
 Generated 2026-12-06T09:47:47.357Z; runTag `mxbnrggt-u2b`. Apps answered /health as central → nodeId central (healthy), odd → nodeId odd (healthy), even → nodeId even (healthy).
-Both writes of a trial leave the client together, to two different app processes; each app runs the real write path (global lock on Node 1, local transaction at its own TX_ISOLATION_LEVEL, eager replication). The serial order is derived from what each write saw. "Reads" are GET /api/orders/:id through each app afterwards.
+Both writes of a trial leave the client together, to two different app processes; each app runs the real write path (global lock on Node 1, local transaction at its own TX_ISOLATION_LEVEL, then post-commit synchronous propagation, attempted before the normal response returns; not atomic across both databases). The serial order is derived from what each write saw. "Reads" are GET /api/orders/:id through each app afterwards.
+> **Note:** Replication wording in this preserved baseline report was clarified from "eager replication" to "post-commit synchronous propagation..." without modifying any recorded trial data (`12/12` original trials preserved verbatim; see `case3_cloud_http_retest.md` for the five-field HTTP retest).
 12/12 trials passed.
 
 | Trial | Order | Initial | W1 | W2 | Serial order | Expected | Reads central / odd / even | Pass |

@@ -1,0 +1,5662 @@
+{
+  "caseNumber": 3,
+  "target": "cloud",
+  "repeat": 1,
+  "environment": {
+    "generatedAt": "2026-12-06T11:43:42.598Z",
+    "gitCommit": "756dede",
+    "gitCommitFull": "756dede2ccdc004095e6199e45b3d90d7c3aa512",
+    "harnessCommit": "756dede",
+    "harnessCommitFull": "756dede2ccdc004095e6199e45b3d90d7c3aa512",
+    "deployedAppCommit": "b1ad49b",
+    "servingNodeId": "central",
+    "mysqlVersions": [
+      "central 8.0.46-0ubuntu0.24.04.5",
+      "odd 8.0.46-0ubuntu0.24.04.5",
+      "even 8.0.46-0ubuntu0.24.04.5"
+    ],
+    "lockTimeoutS": 5,
+    "replication": "Role C replication module",
+    "recovery": "Role D recovery manager (wired)",
+    "runTag": "mxbrwj3z-ulg",
+    "keepFixtures": true
+  },
+  "runs": [
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:42.624Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:42.935Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:42.959Z"
+        }
+      ],
+      "orderId": 21323,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21323,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-1",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.86,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 89,
+          "startedMs": 1.99,
+          "endedMs": 325.15,
+          "startedAt": "2026-12-06T11:43:42.626Z",
+          "endedAt": "2026-12-06T11:43:42.949Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 318.02,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 83,
+          "startedMs": 8.14,
+          "endedMs": 345.24,
+          "startedAt": "2026-12-06T11:43:42.632Z",
+          "endedAt": "2026-12-06T11:43:42.969Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21323,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-1",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21323,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-1",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21323,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-1",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 347.98,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:42.989Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:43.297Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:43.315Z"
+        }
+      ],
+      "orderId": 21324,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21324,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-2",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.65,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 89,
+          "startedMs": 1.15,
+          "endedMs": 319.22,
+          "startedAt": "2026-12-06T11:43:42.990Z",
+          "endedAt": "2026-12-06T11:43:43.308Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 314.22,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 84,
+          "startedMs": 5.77,
+          "endedMs": 333.9,
+          "startedAt": "2026-12-06T11:43:42.994Z",
+          "endedAt": "2026-12-06T11:43:43.322Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21324,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-2",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21324,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-2",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21324,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-2",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 335.89,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:43.339Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:43.647Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:43.661Z"
+        }
+      ],
+      "orderId": 21325,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21325,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-3",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.64,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 83,
+          "startedMs": 0.85,
+          "endedMs": 316.31,
+          "startedAt": "2026-12-06T11:43:43.340Z",
+          "endedAt": "2026-12-06T11:43:43.655Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 311.9,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 89,
+          "startedMs": 5.06,
+          "endedMs": 329.66,
+          "startedAt": "2026-12-06T11:43:43.344Z",
+          "endedAt": "2026-12-06T11:43:43.669Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21325,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-3",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21325,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-3",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21325,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-3",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 331.12,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:43.683Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:43.990Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:44.001Z"
+        }
+      ],
+      "orderId": 21326,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21326,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-4",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.72,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 84,
+          "startedMs": 0.78,
+          "endedMs": 314.4,
+          "startedAt": "2026-12-06T11:43:43.683Z",
+          "endedAt": "2026-12-06T11:43:43.997Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 310.9,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 89,
+          "startedMs": 4.25,
+          "endedMs": 326.34,
+          "startedAt": "2026-12-06T11:43:43.687Z",
+          "endedAt": "2026-12-06T11:43:44.009Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21326,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-4",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21326,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-4",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21326,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-4",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 327.93,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:44.026Z",
+      "crossNode": false,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:44.335Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:44.352Z"
+        }
+      ],
+      "orderId": 21327,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21327,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-5",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 1.1,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 83,
+          "startedMs": 0.89,
+          "endedMs": 317.89,
+          "startedAt": "2026-12-06T11:43:44.027Z",
+          "endedAt": "2026-12-06T11:43:44.344Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 312.94,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 83,
+          "startedMs": 5.61,
+          "endedMs": 332.92,
+          "startedAt": "2026-12-06T11:43:44.032Z",
+          "endedAt": "2026-12-06T11:43:44.359Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21327,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-5",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21327,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-5",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21327,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-5",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 334.59,
+      "kind": "both-committed",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:44.374Z",
+      "crossNode": false,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:44.684Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:44.701Z"
+        }
+      ],
+      "orderId": 21328,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21328,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-6",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.77,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 84,
+          "startedMs": 0.79,
+          "endedMs": 319.54,
+          "startedAt": "2026-12-06T11:43:44.375Z",
+          "endedAt": "2026-12-06T11:43:44.694Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 315.22,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 84,
+          "startedMs": 4.95,
+          "endedMs": 333.96,
+          "startedAt": "2026-12-06T11:43:44.379Z",
+          "endedAt": "2026-12-06T11:43:44.708Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21328,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-6",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21328,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-6",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21328,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-6",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 335.65,
+      "kind": "both-committed",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P4",
+      "placementLabel": "update on fragment, then delete on central",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:44.723Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:45.034Z"
+        },
+        {
+          "op": "delete",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:45.049Z"
+        }
+      ],
+      "orderId": 21329,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21329,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-7",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.69,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 83,
+          "startedMs": 0.87,
+          "endedMs": 320.12,
+          "startedAt": "2026-12-06T11:43:44.724Z",
+          "endedAt": "2026-12-06T11:43:45.043Z"
+        },
+        {
+          "op": "delete",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": null,
+          "sawBefore": 1100,
+          "lockWaitMs": 313.99,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 89,
+          "startedMs": 6.7,
+          "endedMs": 334.02,
+          "startedAt": "2026-12-06T11:43:44.730Z",
+          "endedAt": "2026-12-06T11:43:45.057Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "both commit in order; the delete sees 1100; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "odd": null
+      },
+      "finalRows": {
+        "central": null,
+        "odd": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 335.53,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P4",
+      "placementLabel": "update on fragment, then delete on central",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:45.073Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:45.381Z"
+        },
+        {
+          "op": "delete",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:45.393Z"
+        }
+      ],
+      "orderId": 21330,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21330,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-8",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.64,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 84,
+          "startedMs": 0.78,
+          "endedMs": 315.04,
+          "startedAt": "2026-12-06T11:43:45.074Z",
+          "endedAt": "2026-12-06T11:43:45.388Z"
+        },
+        {
+          "op": "delete",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": null,
+          "sawBefore": 1100,
+          "lockWaitMs": 310.9,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 89,
+          "startedMs": 4.62,
+          "endedMs": 327.89,
+          "startedAt": "2026-12-06T11:43:45.078Z",
+          "endedAt": "2026-12-06T11:43:45.401Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "both commit in order; the delete sees 1100; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "even": null
+      },
+      "finalRows": {
+        "central": null,
+        "even": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 329.32,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P5",
+      "placementLabel": "delete on fragment, then update on central",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:45.416Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "delete",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:45.725Z"
+        }
+      ],
+      "orderId": 21331,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21331,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-9",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "delete",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": null,
+          "sawBefore": 100,
+          "lockWaitMs": 0.68,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 83,
+          "startedMs": 0.78,
+          "endedMs": 316.35,
+          "startedAt": "2026-12-06T11:43:45.417Z",
+          "endedAt": "2026-12-06T11:43:45.733Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": null,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "replication": null,
+          "replicatedTo": null,
+          "value": 2100,
+          "sawBefore": null,
+          "lockWaitMs": null,
+          "attempts": null,
+          "error": "Order was not found",
+          "confirmedIsolation": null,
+          "threadId": null,
+          "startedMs": 4.51,
+          "endedMs": 321,
+          "startedAt": "2026-12-06T11:43:45.421Z",
+          "endedAt": "2026-12-06T11:43:45.737Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "odd": null
+      },
+      "finalRows": {
+        "central": null,
+        "odd": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 323.23,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ UNCOMMITTED",
+      "placement": "P5",
+      "placementLabel": "delete on fragment, then update on central",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:45.755Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "delete",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:46.065Z"
+        }
+      ],
+      "orderId": 21332,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21332,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-10",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "delete",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": null,
+          "sawBefore": 100,
+          "lockWaitMs": 1.1,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ UNCOMMITTED",
+          "threadId": 84,
+          "startedMs": 1.29,
+          "endedMs": 316.47,
+          "startedAt": "2026-12-06T11:43:45.757Z",
+          "endedAt": "2026-12-06T11:43:46.072Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": null,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "replication": null,
+          "replicatedTo": null,
+          "value": 2100,
+          "sawBefore": null,
+          "lockWaitMs": null,
+          "attempts": null,
+          "error": "Order was not found",
+          "confirmedIsolation": null,
+          "threadId": null,
+          "startedMs": 6.26,
+          "endedMs": 318.76,
+          "startedAt": "2026-12-06T11:43:45.762Z",
+          "endedAt": "2026-12-06T11:43:46.074Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "even": null
+      },
+      "finalRows": {
+        "central": null,
+        "even": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 320.12,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:46.090Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:46.397Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:46.413Z"
+        }
+      ],
+      "orderId": 21333,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21333,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-11",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.64,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 89,
+          "startedMs": 0.74,
+          "endedMs": 315.95,
+          "startedAt": "2026-12-06T11:43:46.091Z",
+          "endedAt": "2026-12-06T11:43:46.406Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 313.29,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 83,
+          "startedMs": 3.35,
+          "endedMs": 328.63,
+          "startedAt": "2026-12-06T11:43:46.093Z",
+          "endedAt": "2026-12-06T11:43:46.419Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21333,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-11",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21333,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-11",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21333,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-11",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 330.25,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:46.433Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:46.740Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:46.756Z"
+        }
+      ],
+      "orderId": 21334,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21334,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-12",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.74,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 89,
+          "startedMs": 0.74,
+          "endedMs": 317.37,
+          "startedAt": "2026-12-06T11:43:46.434Z",
+          "endedAt": "2026-12-06T11:43:46.750Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 314.53,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 84,
+          "startedMs": 3.34,
+          "endedMs": 328.72,
+          "startedAt": "2026-12-06T11:43:46.436Z",
+          "endedAt": "2026-12-06T11:43:46.762Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21334,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-12",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21334,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-12",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21334,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-12",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 330.3,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:46.777Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:47.085Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:47.099Z"
+        }
+      ],
+      "orderId": 21335,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21335,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-13",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.6,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 83,
+          "startedMs": 0.95,
+          "endedMs": 316.83,
+          "startedAt": "2026-12-06T11:43:46.778Z",
+          "endedAt": "2026-12-06T11:43:47.093Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 313.61,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 89,
+          "startedMs": 4.49,
+          "endedMs": 329.09,
+          "startedAt": "2026-12-06T11:43:46.781Z",
+          "endedAt": "2026-12-06T11:43:47.106Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21335,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-13",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21335,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-13",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21335,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-13",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 330.41,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:47.122Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:47.430Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:47.444Z"
+        }
+      ],
+      "orderId": 21336,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21336,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-14",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.73,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 84,
+          "startedMs": 1.07,
+          "endedMs": 318.21,
+          "startedAt": "2026-12-06T11:43:47.123Z",
+          "endedAt": "2026-12-06T11:43:47.440Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 314.59,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 89,
+          "startedMs": 4.53,
+          "endedMs": 329.73,
+          "startedAt": "2026-12-06T11:43:47.127Z",
+          "endedAt": "2026-12-06T11:43:47.452Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21336,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-14",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21336,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-14",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21336,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-14",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 331.22,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:47.467Z",
+      "crossNode": false,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:47.774Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:47.787Z"
+        }
+      ],
+      "orderId": 21337,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21337,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-15",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.56,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 83,
+          "startedMs": 0.71,
+          "endedMs": 314.37,
+          "startedAt": "2026-12-06T11:43:47.467Z",
+          "endedAt": "2026-12-06T11:43:47.781Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 310.86,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 83,
+          "startedMs": 4.04,
+          "endedMs": 327.32,
+          "startedAt": "2026-12-06T11:43:47.471Z",
+          "endedAt": "2026-12-06T11:43:47.794Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21337,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-15",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21337,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-15",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21337,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-15",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 328.4,
+      "kind": "both-committed",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:47.807Z",
+      "crossNode": false,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:48.115Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:48.129Z"
+        }
+      ],
+      "orderId": 21338,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21338,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-16",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.63,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 84,
+          "startedMs": 0.68,
+          "endedMs": 316.33,
+          "startedAt": "2026-12-06T11:43:47.808Z",
+          "endedAt": "2026-12-06T11:43:48.124Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 312.9,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 84,
+          "startedMs": 3.96,
+          "endedMs": 329.11,
+          "startedAt": "2026-12-06T11:43:47.811Z",
+          "endedAt": "2026-12-06T11:43:48.136Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21338,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-16",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21338,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-16",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21338,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-16",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 330.29,
+      "kind": "both-committed",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P4",
+      "placementLabel": "update on fragment, then delete on central",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:48.150Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:48.458Z"
+        },
+        {
+          "op": "delete",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:48.469Z"
+        }
+      ],
+      "orderId": 21339,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21339,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-17",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.64,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 83,
+          "startedMs": 0.85,
+          "endedMs": 314.92,
+          "startedAt": "2026-12-06T11:43:48.151Z",
+          "endedAt": "2026-12-06T11:43:48.465Z"
+        },
+        {
+          "op": "delete",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": null,
+          "sawBefore": 1100,
+          "lockWaitMs": 310.86,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 89,
+          "startedMs": 4.63,
+          "endedMs": 324.83,
+          "startedAt": "2026-12-06T11:43:48.155Z",
+          "endedAt": "2026-12-06T11:43:48.475Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "both commit in order; the delete sees 1100; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "odd": null
+      },
+      "finalRows": {
+        "central": null,
+        "odd": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 326.22,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P4",
+      "placementLabel": "update on fragment, then delete on central",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:48.488Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:48.796Z"
+        },
+        {
+          "op": "delete",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:48.807Z"
+        }
+      ],
+      "orderId": 21340,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21340,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-18",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 1.22,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 84,
+          "startedMs": 0.71,
+          "endedMs": 314.94,
+          "startedAt": "2026-12-06T11:43:48.489Z",
+          "endedAt": "2026-12-06T11:43:48.803Z"
+        },
+        {
+          "op": "delete",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": null,
+          "sawBefore": 1100,
+          "lockWaitMs": 311.08,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 89,
+          "startedMs": 4.7,
+          "endedMs": 326.28,
+          "startedAt": "2026-12-06T11:43:48.493Z",
+          "endedAt": "2026-12-06T11:43:48.814Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "both commit in order; the delete sees 1100; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "even": null
+      },
+      "finalRows": {
+        "central": null,
+        "even": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 327.58,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P5",
+      "placementLabel": "delete on fragment, then update on central",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:48.827Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "delete",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:49.136Z"
+        }
+      ],
+      "orderId": 21341,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21341,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-19",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "delete",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": null,
+          "sawBefore": 100,
+          "lockWaitMs": 0.84,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 83,
+          "startedMs": 1.08,
+          "endedMs": 315.28,
+          "startedAt": "2026-12-06T11:43:48.828Z",
+          "endedAt": "2026-12-06T11:43:49.142Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": null,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "replication": null,
+          "replicatedTo": null,
+          "value": 2100,
+          "sawBefore": null,
+          "lockWaitMs": null,
+          "attempts": null,
+          "error": "Order was not found",
+          "confirmedIsolation": null,
+          "threadId": null,
+          "startedMs": 4.63,
+          "endedMs": 317.99,
+          "startedAt": "2026-12-06T11:43:48.832Z",
+          "endedAt": "2026-12-06T11:43:49.145Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "odd": null
+      },
+      "finalRows": {
+        "central": null,
+        "odd": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 319.29,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "READ COMMITTED",
+      "placement": "P5",
+      "placementLabel": "delete on fragment, then update on central",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:49.158Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "delete",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:49.466Z"
+        }
+      ],
+      "orderId": 21342,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21342,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-20",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "delete",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": null,
+          "sawBefore": 100,
+          "lockWaitMs": 0.62,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "READ COMMITTED",
+          "threadId": 84,
+          "startedMs": 0.68,
+          "endedMs": 313.82,
+          "startedAt": "2026-12-06T11:43:49.159Z",
+          "endedAt": "2026-12-06T11:43:49.472Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": null,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "replication": null,
+          "replicatedTo": null,
+          "value": 2100,
+          "sawBefore": null,
+          "lockWaitMs": null,
+          "attempts": null,
+          "error": "Order was not found",
+          "confirmedIsolation": null,
+          "threadId": null,
+          "startedMs": 3.73,
+          "endedMs": 315.61,
+          "startedAt": "2026-12-06T11:43:49.162Z",
+          "endedAt": "2026-12-06T11:43:49.474Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "even": null
+      },
+      "finalRows": {
+        "central": null,
+        "even": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 316.88,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:49.488Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:49.794Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:49.808Z"
+        }
+      ],
+      "orderId": 21343,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21343,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-21",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.73,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 89,
+          "startedMs": 0.67,
+          "endedMs": 314.37,
+          "startedAt": "2026-12-06T11:43:49.489Z",
+          "endedAt": "2026-12-06T11:43:49.802Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 312.21,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 83,
+          "startedMs": 2.69,
+          "endedMs": 327.08,
+          "startedAt": "2026-12-06T11:43:49.491Z",
+          "endedAt": "2026-12-06T11:43:49.815Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21343,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-21",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21343,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-21",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21343,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-21",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 328.29,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:49.828Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:50.134Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:50.149Z"
+        }
+      ],
+      "orderId": 21344,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21344,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-22",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.66,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 89,
+          "startedMs": 0.79,
+          "endedMs": 315.31,
+          "startedAt": "2026-12-06T11:43:49.829Z",
+          "endedAt": "2026-12-06T11:43:50.143Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 313.62,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 84,
+          "startedMs": 2.85,
+          "endedMs": 328,
+          "startedAt": "2026-12-06T11:43:49.831Z",
+          "endedAt": "2026-12-06T11:43:50.156Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21344,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-22",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21344,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-22",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21344,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-22",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 329.2,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:50.168Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:50.473Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:50.491Z"
+        }
+      ],
+      "orderId": 21345,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21345,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-23",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.49,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 83,
+          "startedMs": 0.67,
+          "endedMs": 317.83,
+          "startedAt": "2026-12-06T11:43:50.169Z",
+          "endedAt": "2026-12-06T11:43:50.486Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 315.36,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 89,
+          "startedMs": 2.94,
+          "endedMs": 329.5,
+          "startedAt": "2026-12-06T11:43:50.171Z",
+          "endedAt": "2026-12-06T11:43:50.498Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21345,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-23",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21345,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-23",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21345,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-23",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 330.74,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:50.509Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:50.816Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:50.830Z"
+        }
+      ],
+      "orderId": 21346,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21346,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-24",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.65,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 84,
+          "startedMs": 0.69,
+          "endedMs": 315.65,
+          "startedAt": "2026-12-06T11:43:50.510Z",
+          "endedAt": "2026-12-06T11:43:50.825Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 312.41,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 89,
+          "startedMs": 4.03,
+          "endedMs": 331.6,
+          "startedAt": "2026-12-06T11:43:50.513Z",
+          "endedAt": "2026-12-06T11:43:50.840Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21346,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-24",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21346,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-24",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21346,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-24",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 332.96,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:50.855Z",
+      "crossNode": false,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:51.163Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:51.177Z"
+        }
+      ],
+      "orderId": 21347,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21347,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-25",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.68,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 83,
+          "startedMs": 0.93,
+          "endedMs": 315.74,
+          "startedAt": "2026-12-06T11:43:50.856Z",
+          "endedAt": "2026-12-06T11:43:51.170Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 311.06,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 83,
+          "startedMs": 5.14,
+          "endedMs": 329.04,
+          "startedAt": "2026-12-06T11:43:50.860Z",
+          "endedAt": "2026-12-06T11:43:51.184Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21347,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-25",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21347,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-25",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21347,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-25",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 330.21,
+      "kind": "both-committed",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:51.196Z",
+      "crossNode": false,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:51.505Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:51.519Z"
+        }
+      ],
+      "orderId": 21348,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21348,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-26",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.63,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 84,
+          "startedMs": 0.81,
+          "endedMs": 316.66,
+          "startedAt": "2026-12-06T11:43:51.197Z",
+          "endedAt": "2026-12-06T11:43:51.513Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 312.65,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 84,
+          "startedMs": 4.6,
+          "endedMs": 330.22,
+          "startedAt": "2026-12-06T11:43:51.201Z",
+          "endedAt": "2026-12-06T11:43:51.527Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21348,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-26",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21348,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-26",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21348,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-26",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 331.64,
+      "kind": "both-committed",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P4",
+      "placementLabel": "update on fragment, then delete on central",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:51.541Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:51.850Z"
+        },
+        {
+          "op": "delete",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:51.864Z"
+        }
+      ],
+      "orderId": 21349,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21349,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-27",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.64,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 83,
+          "startedMs": 0.73,
+          "endedMs": 318.18,
+          "startedAt": "2026-12-06T11:43:51.542Z",
+          "endedAt": "2026-12-06T11:43:51.859Z"
+        },
+        {
+          "op": "delete",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": null,
+          "sawBefore": 1100,
+          "lockWaitMs": 314.05,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 89,
+          "startedMs": 4.7,
+          "endedMs": 330.33,
+          "startedAt": "2026-12-06T11:43:51.546Z",
+          "endedAt": "2026-12-06T11:43:51.872Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "both commit in order; the delete sees 1100; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "odd": null
+      },
+      "finalRows": {
+        "central": null,
+        "odd": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 331.63,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P4",
+      "placementLabel": "update on fragment, then delete on central",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:51.885Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:52.193Z"
+        },
+        {
+          "op": "delete",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:52.205Z"
+        }
+      ],
+      "orderId": 21350,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21350,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-28",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.62,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 84,
+          "startedMs": 0.81,
+          "endedMs": 316.77,
+          "startedAt": "2026-12-06T11:43:51.885Z",
+          "endedAt": "2026-12-06T11:43:52.201Z"
+        },
+        {
+          "op": "delete",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": null,
+          "sawBefore": 1100,
+          "lockWaitMs": 313.13,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 89,
+          "startedMs": 4.19,
+          "endedMs": 329.77,
+          "startedAt": "2026-12-06T11:43:51.889Z",
+          "endedAt": "2026-12-06T11:43:52.214Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "both commit in order; the delete sees 1100; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "even": null
+      },
+      "finalRows": {
+        "central": null,
+        "even": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 331.45,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P5",
+      "placementLabel": "delete on fragment, then update on central",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:52.229Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "delete",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:52.536Z"
+        }
+      ],
+      "orderId": 21351,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21351,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-29",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "delete",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": null,
+          "sawBefore": 100,
+          "lockWaitMs": 0.61,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 83,
+          "startedMs": 0.66,
+          "endedMs": 314.61,
+          "startedAt": "2026-12-06T11:43:52.229Z",
+          "endedAt": "2026-12-06T11:43:52.543Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": null,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "replication": null,
+          "replicatedTo": null,
+          "value": 2100,
+          "sawBefore": null,
+          "lockWaitMs": null,
+          "attempts": null,
+          "error": "Order was not found",
+          "confirmedIsolation": null,
+          "threadId": null,
+          "startedMs": 3.81,
+          "endedMs": 316.85,
+          "startedAt": "2026-12-06T11:43:52.232Z",
+          "endedAt": "2026-12-06T11:43:52.546Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "odd": null
+      },
+      "finalRows": {
+        "central": null,
+        "odd": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 318.03,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "REPEATABLE READ",
+      "placement": "P5",
+      "placementLabel": "delete on fragment, then update on central",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:52.560Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "delete",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:52.868Z"
+        }
+      ],
+      "orderId": 21352,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21352,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-30",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "delete",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": null,
+          "sawBefore": 100,
+          "lockWaitMs": 1.07,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "REPEATABLE READ",
+          "threadId": 84,
+          "startedMs": 0.71,
+          "endedMs": 315.22,
+          "startedAt": "2026-12-06T11:43:52.561Z",
+          "endedAt": "2026-12-06T11:43:52.876Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": null,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "replication": null,
+          "replicatedTo": null,
+          "value": 2100,
+          "sawBefore": null,
+          "lockWaitMs": null,
+          "attempts": null,
+          "error": "Order was not found",
+          "confirmedIsolation": null,
+          "threadId": null,
+          "startedMs": 4.17,
+          "endedMs": 317.16,
+          "startedAt": "2026-12-06T11:43:52.565Z",
+          "endedAt": "2026-12-06T11:43:52.878Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "even": null
+      },
+      "finalRows": {
+        "central": null,
+        "even": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 318.35,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:52.890Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:53.198Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:53.212Z"
+        }
+      ],
+      "orderId": 21353,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21353,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-31",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.79,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 89,
+          "startedMs": 1.14,
+          "endedMs": 317.46,
+          "startedAt": "2026-12-06T11:43:52.892Z",
+          "endedAt": "2026-12-06T11:43:53.208Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 314.03,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 83,
+          "startedMs": 4,
+          "endedMs": 328.93,
+          "startedAt": "2026-12-06T11:43:52.894Z",
+          "endedAt": "2026-12-06T11:43:53.219Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21353,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-31",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21353,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-31",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21353,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-31",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 330.17,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P1",
+      "placementLabel": "writers served by central and fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:53.232Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:53.538Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:53.555Z"
+        }
+      ],
+      "orderId": 21354,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21354,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-32",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.98,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 89,
+          "startedMs": 0.54,
+          "endedMs": 317.25,
+          "startedAt": "2026-12-06T11:43:53.232Z",
+          "endedAt": "2026-12-06T11:43:53.549Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 314.85,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 84,
+          "startedMs": 2.96,
+          "endedMs": 329.89,
+          "startedAt": "2026-12-06T11:43:53.235Z",
+          "endedAt": "2026-12-06T11:43:53.562Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21354,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-32",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21354,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-32",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21354,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-32",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 331.16,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:53.574Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:53.881Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:53.893Z"
+        }
+      ],
+      "orderId": 21355,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21355,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-33",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.42,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 83,
+          "startedMs": 0.62,
+          "endedMs": 313.37,
+          "startedAt": "2026-12-06T11:43:53.575Z",
+          "endedAt": "2026-12-06T11:43:53.888Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 310.88,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 89,
+          "startedMs": 3.44,
+          "endedMs": 326.03,
+          "startedAt": "2026-12-06T11:43:53.578Z",
+          "endedAt": "2026-12-06T11:43:53.900Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21355,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-33",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21355,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-33",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21355,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-33",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 327.3,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P2",
+      "placementLabel": "writers served by fragment and other fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:53.913Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:54.221Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:54.231Z"
+        }
+      ],
+      "orderId": 21356,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21356,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-34",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.61,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 84,
+          "startedMs": 0.73,
+          "endedMs": 314.53,
+          "startedAt": "2026-12-06T11:43:53.914Z",
+          "endedAt": "2026-12-06T11:43:54.228Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 310.89,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 89,
+          "startedMs": 4.17,
+          "endedMs": 324.96,
+          "startedAt": "2026-12-06T11:43:53.917Z",
+          "endedAt": "2026-12-06T11:43:54.238Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21356,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-34",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21356,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-34",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21356,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-34",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 326.22,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:54.251Z",
+      "crossNode": false,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:54.558Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:54.570Z"
+        }
+      ],
+      "orderId": 21357,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21357,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-35",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.53,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 83,
+          "startedMs": 0.67,
+          "endedMs": 313.93,
+          "startedAt": "2026-12-06T11:43:54.252Z",
+          "endedAt": "2026-12-06T11:43:54.565Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 310.91,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 83,
+          "startedMs": 3.44,
+          "endedMs": 324.89,
+          "startedAt": "2026-12-06T11:43:54.255Z",
+          "endedAt": "2026-12-06T11:43:54.576Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21357,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-35",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "odd": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21357,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-35",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21357,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-35",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 326.35,
+      "kind": "both-committed",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P3",
+      "placementLabel": "two writers served by fragment",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:54.589Z",
+      "crossNode": false,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:54.898Z"
+        },
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:54.912Z"
+        }
+      ],
+      "orderId": 21358,
+      "ops": [
+        "update",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21358,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-36",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.66,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 84,
+          "startedMs": 1.34,
+          "endedMs": 316,
+          "startedAt": "2026-12-06T11:43:54.591Z",
+          "endedAt": "2026-12-06T11:43:54.905Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 2100,
+          "sawBefore": 1100,
+          "lockWaitMs": 312.03,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 84,
+          "startedMs": 4.67,
+          "endedMs": 329.45,
+          "startedAt": "2026-12-06T11:43:54.594Z",
+          "endedAt": "2026-12-06T11:43:54.919Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": true,
+        "deliveryRiderId": 2100,
+        "row": {
+          "id": 21358,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-36",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "text": "both commit in order; both copies hold deliveryRiderId 2100"
+      },
+      "finalCopies": {
+        "central": 2100,
+        "even": 2100
+      },
+      "finalRows": {
+        "central": {
+          "id": 21358,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-36",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": {
+          "id": 21358,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-36",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 331.03,
+      "kind": "both-committed",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P4",
+      "placementLabel": "update on fragment, then delete on central",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:54.931Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:55.238Z"
+        },
+        {
+          "op": "delete",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:55.249Z"
+        }
+      ],
+      "orderId": 21359,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21359,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-37",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.5,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 83,
+          "startedMs": 0.58,
+          "endedMs": 313.56,
+          "startedAt": "2026-12-06T11:43:54.932Z",
+          "endedAt": "2026-12-06T11:43:55.245Z"
+        },
+        {
+          "op": "delete",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "odd",
+          "value": null,
+          "sawBefore": 1100,
+          "lockWaitMs": 310.81,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 89,
+          "startedMs": 3.27,
+          "endedMs": 324.71,
+          "startedAt": "2026-12-06T11:43:54.935Z",
+          "endedAt": "2026-12-06T11:43:55.256Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "both commit in order; the delete sees 1100; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "odd": null
+      },
+      "finalRows": {
+        "central": null,
+        "odd": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 325.92,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P4",
+      "placementLabel": "update on fragment, then delete on central",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:55.268Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "update",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:55.576Z"
+        },
+        {
+          "op": "delete",
+          "sourceNode": "central",
+          "committedAt": "2026-12-06T11:43:55.587Z"
+        }
+      ],
+      "orderId": 21360,
+      "ops": [
+        "update",
+        "delete"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21360,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-38",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "update",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": 1100,
+          "sawBefore": 100,
+          "lockWaitMs": 0.63,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 84,
+          "startedMs": 0.75,
+          "endedMs": 314.78,
+          "startedAt": "2026-12-06T11:43:55.269Z",
+          "endedAt": "2026-12-06T11:43:55.583Z"
+        },
+        {
+          "op": "delete",
+          "servedBy": "central",
+          "writeNode": "central",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "even",
+          "value": null,
+          "sawBefore": 1100,
+          "lockWaitMs": 311.66,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 89,
+          "startedMs": 3.66,
+          "endedMs": 325.33,
+          "startedAt": "2026-12-06T11:43:55.272Z",
+          "endedAt": "2026-12-06T11:43:55.594Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "both commit in order; the delete sees 1100; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "even": null
+      },
+      "finalRows": {
+        "central": null,
+        "even": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 326.58,
+      "kind": "both-committed",
+      "crossNodeCommit": true,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P5",
+      "placementLabel": "delete on fragment, then update on central",
+      "fragment": "odd",
+      "startedAt": "2026-12-06T11:43:55.605Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "delete",
+          "sourceNode": "odd",
+          "committedAt": "2026-12-06T11:43:55.913Z"
+        }
+      ],
+      "orderId": 21361,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21361,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-39",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "odd": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "delete",
+          "servedBy": "odd",
+          "writeNode": "odd",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": null,
+          "sawBefore": 100,
+          "lockWaitMs": 0.62,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 83,
+          "startedMs": 0.68,
+          "endedMs": 314.8,
+          "startedAt": "2026-12-06T11:43:55.605Z",
+          "endedAt": "2026-12-06T11:43:55.920Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": null,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "replication": null,
+          "replicatedTo": null,
+          "value": 2100,
+          "sawBefore": null,
+          "lockWaitMs": null,
+          "attempts": null,
+          "error": "Order was not found",
+          "confirmedIsolation": null,
+          "threadId": null,
+          "startedMs": 4.41,
+          "endedMs": 316.8,
+          "startedAt": "2026-12-06T11:43:55.609Z",
+          "endedAt": "2026-12-06T11:43:55.922Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "odd": null
+      },
+      "finalRows": {
+        "central": null,
+        "odd": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 317.86,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    },
+    {
+      "case": 3,
+      "level": "SERIALIZABLE",
+      "placement": "P5",
+      "placementLabel": "delete on fragment, then update on central",
+      "fragment": "even",
+      "startedAt": "2026-12-06T11:43:55.934Z",
+      "crossNode": true,
+      "overlapped": true,
+      "placedCorrectly": true,
+      "isolationConfirmed": true,
+      "globalCommits": [
+        {
+          "op": "delete",
+          "sourceNode": "even",
+          "committedAt": "2026-12-06T11:43:56.241Z"
+        }
+      ],
+      "orderId": 21362,
+      "ops": [
+        "delete",
+        "update"
+      ],
+      "initial": {
+        "deliveryRiderId": 100,
+        "row": {
+          "id": 21362,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-40",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 100
+        },
+        "copiesEqual": true,
+        "copies": {
+          "central": 100,
+          "even": 100
+        }
+      },
+      "writers": [
+        {
+          "op": "delete",
+          "servedBy": "even",
+          "writeNode": "even",
+          "outcome": "committed",
+          "code": null,
+          "replication": "applied",
+          "replicatedTo": "central",
+          "value": null,
+          "sawBefore": 100,
+          "lockWaitMs": 0.47,
+          "attempts": 1,
+          "error": null,
+          "confirmedIsolation": "SERIALIZABLE",
+          "threadId": 84,
+          "startedMs": 0.58,
+          "endedMs": 312.52,
+          "startedAt": "2026-12-06T11:43:55.935Z",
+          "endedAt": "2026-12-06T11:43:56.247Z"
+        },
+        {
+          "op": "update",
+          "servedBy": "central",
+          "writeNode": null,
+          "outcome": "rejected",
+          "code": "NOT_FOUND",
+          "replication": null,
+          "replicatedTo": null,
+          "value": 2100,
+          "sawBefore": null,
+          "lockWaitMs": null,
+          "attempts": null,
+          "error": "Order was not found",
+          "confirmedIsolation": null,
+          "threadId": null,
+          "startedMs": 3.32,
+          "endedMs": 315.22,
+          "startedAt": "2026-12-06T11:43:55.938Z",
+          "endedAt": "2026-12-06T11:43:56.250Z"
+        }
+      ],
+      "commitOrder": [
+        "W1",
+        "W2"
+      ],
+      "expected": {
+        "exists": false,
+        "deliveryRiderId": null,
+        "row": null,
+        "text": "the delete commits; the update is rejected with NOT_FOUND; the row is gone from both copies"
+      },
+      "finalCopies": {
+        "central": null,
+        "even": null
+      },
+      "finalRows": {
+        "central": null,
+        "even": null
+      },
+      "serialized": true,
+      "lostUpdate": false,
+      "copiesEqual": true,
+      "converged": true,
+      "outcomesAsExpected": true,
+      "replicationApplied": true,
+      "totalMs": 316.54,
+      "kind": "expected-rejection",
+      "crossNodeCommit": false,
+      "commitOrderCorrect": true,
+      "fiveFieldsChecked": true,
+      "checks": {
+        "serialized": true,
+        "noLostUpdate": true,
+        "copiesCorrect": true,
+        "copiesEqual": true,
+        "placedCorrectly": true,
+        "outcomesAsExpected": true,
+        "replicationApplied": true,
+        "isolationConfirmed": true,
+        "overlapped": true,
+        "commitOrderCorrect": true,
+        "initialCopiesEqual": true
+      },
+      "failedChecks": [],
+      "pass": true,
+      "trial": 1
+    }
+  ],
+  "baselineRuns": [],
+  "benchmarks": [],
+  "benchmarkSummaries": [],
+  "selection": null
+}

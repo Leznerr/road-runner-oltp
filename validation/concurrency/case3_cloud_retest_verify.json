@@ -1,0 +1,1214 @@
+{
+  "verifiedAt": "2026-12-06T11:44:08.353Z",
+  "source": "case3_cloud_retest.json",
+  "results": [
+    {
+      "id": "C3-RU-P1-odd-T1",
+      "orderId": 21323,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21323,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-1",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21323,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-1",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P1-even-T1",
+      "orderId": 21324,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21324,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-2",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21324,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-2",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P2-odd-T1",
+      "orderId": 21325,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21325,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-3",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21325,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-3",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P2-even-T1",
+      "orderId": 21326,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21326,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-4",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21326,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-4",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P3-odd-T1",
+      "orderId": 21327,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21327,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-5",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21327,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-5",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P3-even-T1",
+      "orderId": 21328,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21328,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-6",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21328,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-6",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P4-odd-T1",
+      "orderId": 21329,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P4-even-T1",
+      "orderId": 21330,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P5-odd-T1",
+      "orderId": 21331,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RU-P5-even-T1",
+      "orderId": 21332,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P1-odd-T1",
+      "orderId": 21333,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21333,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-11",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21333,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-11",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P1-even-T1",
+      "orderId": 21334,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21334,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-12",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21334,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-12",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P2-odd-T1",
+      "orderId": 21335,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21335,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-13",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21335,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-13",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P2-even-T1",
+      "orderId": 21336,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21336,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-14",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21336,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-14",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P3-odd-T1",
+      "orderId": 21337,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21337,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-15",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21337,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-15",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P3-even-T1",
+      "orderId": 21338,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21338,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-16",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21338,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-16",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P4-odd-T1",
+      "orderId": 21339,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P4-even-T1",
+      "orderId": 21340,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P5-odd-T1",
+      "orderId": 21341,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RC-P5-even-T1",
+      "orderId": 21342,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P1-odd-T1",
+      "orderId": 21343,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21343,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-21",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21343,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-21",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P1-even-T1",
+      "orderId": 21344,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21344,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-22",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21344,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-22",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P2-odd-T1",
+      "orderId": 21345,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21345,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-23",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21345,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-23",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P2-even-T1",
+      "orderId": 21346,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21346,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-24",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21346,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-24",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P3-odd-T1",
+      "orderId": 21347,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21347,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-25",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21347,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-25",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P3-even-T1",
+      "orderId": 21348,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21348,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-26",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21348,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-26",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P4-odd-T1",
+      "orderId": 21349,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P4-even-T1",
+      "orderId": 21350,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P5-odd-T1",
+      "orderId": 21351,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-RR-P5-even-T1",
+      "orderId": 21352,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P1-odd-T1",
+      "orderId": 21353,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21353,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-31",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21353,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-31",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P1-even-T1",
+      "orderId": 21354,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21354,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-32",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21354,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-32",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P2-odd-T1",
+      "orderId": 21355,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21355,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-33",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21355,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-33",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P2-even-T1",
+      "orderId": 21356,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21356,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-34",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21356,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-34",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P3-odd-T1",
+      "orderId": 21357,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": 2100,
+        "odd": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": 2100,
+        "even": null
+      },
+      "actualRows": {
+        "central": {
+          "id": 21357,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-35",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": {
+          "id": 21357,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-35",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P3-even-T1",
+      "orderId": 21358,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": 2100,
+        "even": 2100
+      },
+      "actual": {
+        "central": 2100,
+        "odd": null,
+        "even": 2100
+      },
+      "actualRows": {
+        "central": {
+          "id": 21358,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-36",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        },
+        "odd": null,
+        "even": {
+          "id": 21358,
+          "orderNumber": "MCO2-TEST-mxbrwj3z-ulg-c3-36",
+          "userId": 1,
+          "deliveryDate": "2026-12-01",
+          "deliveryRiderId": 2100
+        }
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P4-odd-T1",
+      "orderId": 21359,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P4-even-T1",
+      "orderId": 21360,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P5-odd-T1",
+      "orderId": 21361,
+      "homeFragment": "odd",
+      "expected": {
+        "even": null,
+        "central": null,
+        "odd": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    },
+    {
+      "id": "C3-SER-P5-even-T1",
+      "orderId": 21362,
+      "homeFragment": "even",
+      "expected": {
+        "odd": null,
+        "central": null,
+        "even": null
+      },
+      "actual": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "actualRows": {
+        "central": null,
+        "odd": null,
+        "even": null
+      },
+      "fiveFieldsChecked": true,
+      "pass": true,
+      "problems": []
+    }
+  ]
+}

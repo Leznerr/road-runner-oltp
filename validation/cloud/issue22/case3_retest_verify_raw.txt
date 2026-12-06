@@ -1,0 +1,6 @@
+
+> road-runner-oltp@0.1.0 test:concurrency:verify
+> node scripts/concurrency/verify.js --report validation/concurrency/case3_cloud_retest.json --target cloud --allow-remote --cleanup
+
+40/40 trials verified; written to /tmp/rr-c3-runner/validation/concurrency/case3_cloud_retest_verify.md
+Removed 48 fixture rows for runTag mxbrwj3z-ulg.

@@ -1,0 +1,5 @@
+
+> road-runner-oltp@0.1.0 test:concurrency:postcheck
+> node scripts/concurrency/postcheck.js --target cloud --allow-remote --apps --output-name case3_cloud_postcheck
+
+10/10 checks passed; written to /tmp/rr-c3-runner/validation/concurrency/case3_cloud_postcheck.md
