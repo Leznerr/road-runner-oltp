@@ -21,7 +21,7 @@
 
 | Issue | Title / Scope | GitHub State | Raw Evidence Inspected | Gate Status |
 |---|---|---|---|---|
-| `#12`–`#18` | Reports, Order ID high-water mark, central/fragment failover, `assignedColumns`, transactional outbox durability, freshness UI, local integrated validation | **`CLOSED`** | `tests/` (`205` unit, `25` integration), `validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md` | **PASS** |
+| `#12`–`#18` | Reports, Order ID high-water mark, central/fragment failover, `assignedColumns`, transactional outbox durability, freshness UI, local integrated validation | **`CLOSED`** | `tests/` (`206` unit, `25` integration), `validation/integrated_validation/ISSUE17_AND_18_CONSOLIDATED_VALIDATION_REPORT.md` | **PASS** |
 | `#19` | CCS Cloud 3-VM deployment, TLS peers, additive migrations (`RecoveryLog`, `OrderIdAllocator`), `20,000/10,000/10,000` parity, live CRUD/UI & outage smoke | **`CLOSED`** | `validation/cloud/issue19/ISSUE19_CLOUD_DEPLOYMENT_REPORT.md`, `cloud_phase5_6_results.json` | **PASS** (note: recovery test in `#19` was smoke-level only) |
 | `#20` | Case 1 CCS Cloud (concurrent read/read) | **`CLOSED`** | `validation/concurrency/case1_cloud.json`, `case1_http_cloud.json`, `validation/cloud/issue20/` | **PASS** |
 | `#21` | Case 2 CCS Cloud (concurrent read/write + 20 rotated 30s benchmarks) | **`CLOSED`** | `validation/concurrency/case2_cloud.json`, `case2_http_cloud.json`, `validation/cloud/issue21/` | **PASS** |
@@ -65,16 +65,19 @@ All numbers below come directly from [issue24_audit.json](issue24_audit.json) pa
 | **Confirmed-Consistent TPS (`mean ± sd`)** | **`714.46 ± 51.42`** | **`728.42 ± 48.65`** | **`727.74 ± 55.65`** | **`719.70 ± 51.32`** |
 | **Local-Commit TPS (`mean ± sd`)** | `714.46 ± 51.42` | `728.42 ± 48.65` | `727.74 ± 55.65` | `719.70 ± 51.32` |
 | **Per-Trial TPS (`R1`..`R5`)** | `782.7, 746.1, 706.8, 685.8, 650.9` | `779.7, 779.4, 713.4, 695.0, 674.6` | `790.7, 760.6, 746.9, 683.8, 656.7` | `784.5, 741.6, 730.1, 693.9, 648.4` |
-| **Confirmed Reads / Writes** | `74,381 / 32,910` | `76,789 / 32,635` | `76,498 / 32,748` | `75,504 / 32,568` |
+| **DB-Successful Reads (No SQL Error)** | `76,808` | `76,837` | `76,547` | `76,620` |
+| **Accepted Confirmed Reads (After Exclusions)** | `74,381` | `76,789` | `76,498` | `75,504` |
+| **Confirmed Writes / Excluded Reads** | `32,910` / `2,427` | `32,635` / `48` | `32,748` / `49` | `32,568` / `1,116` |
 | **Unconfirmed Writes / Failed Tx / Retries / Timeouts** | `0 / 0 / 0 / 0` | `0 / 0 / 0 / 0` | `0 / 0 / 0 / 0` | `0 / 0 / 0 / 0` |
-| **Pre-Commit Excluded / Stale / Replica-Lag Reads** | **`2,427`** / `0` / `532` | `48` / `0` / `1,925` | `49` / `0` / `1,891` | **`1,116`** / `0` / `200` |
+| **Excluded Breakdown (`pre-commit` / `stale`) + In-Flight `replicaLagReads`** | `2,427` / `0` + `532` lag | `48` / `0` + `1,925` lag | `49` / `0` + `1,891` lag | `1,116` / `0` + `200` lag |
 | **Mean `p50` / `p95` / `Write p95` (ms)** | `1.73 / 39.00 / 86.49` | `1.66 / 38.99 / 88.62` | `1.67 / 38.86 / 90.07` | `1.75 / 38.60 / 88.38` |
 | **Lock Waits >100 ms / Post-Bench Integrity Issues** | `100` / `0` | `113` / `0` | `132` / `0` | `95` / `0` |
 
 ### B. Raw Benchmark Math, Comparable Workloads & `summary.js` Remediation
 - **Exact Math Verified:** Every `mean ± sd` matches the `5` raw rotated runs in `case2_cloud.json` (e.g., `READ COMMITTED`: `[779.7, 779.4, 713.4, 695.0, 674.6]` -> `mean = 728.42`, sample `sd = 48.6510`; `REPEATABLE READ`: `[790.7, 760.6, 746.9, 683.8, 656.7]` -> `mean = 727.74`, `sd = 55.6513`). Every run executed identically (`8` workers × `30s` × `20` parity-balanced fixtures, `--seed 20261206`, `committedSignals === replicatedSignals === 130,861`, `fallbackCommits = 0`).
 - **Why SD ≈ 49–56 tx/s:** Across all four levels, throughput drifted monotonically from Round 1 (~`780–791` tx/s) to Round 5 (~`648–675` tx/s) under sustained VM load; execution-order rotation across `5` rounds balanced that shared drift evenly across isolation levels.
-- **`scripts/concurrency/summary.js` & `report.js` Fix:** Previously, `summary.js` passed only Case 2's `runs` array (`results[withBench].runs`) to `selectIsolationLevel(...)` and ignored Case 1 failures, Case 3 failures, and recovery status. Both were updated (and regression-tested in `tests/concurrency.report.test.js` #205) to combine correctness gates across Cases 1, 2, and 3, check `assessRecoveryReadiness(target)` (generating [summary_cloud.md](../../concurrency/summary_cloud.md) with explicit **`Recovery gate (cloud): BLOCKED`**), and state explicitly that one-SD overlap is not formal statistical equivalence.
+- **DB-Successful Reads vs. Accepted Confirmed Reads (`bench.js` / `report.js` / `summary.js`):** Benchmark reporting now separates **DB-successful reads** (`dbSuccessfulReads`: non-error SQL row responses returned by MySQL — `76,808` `RU`, `76,837` `RC`, `76,547` `RR`, `76,620` `SER`) from **accepted confirmed-consistent benchmark reads** (`acceptedConfirmedReads`: `74,381` `RU`, `76,789` `RC`, `76,498` `RR`, `75,504` `SER`) counted in `confirmedConsistentTps` after excluding `uncommittedOrPreCommitReads` (`2,427` `RU`, `48` `RC`, `49` `RR`, `1,116` `SER`), `staleReads`, `staleBehindFailedReplicationReads`, `failedOrAbortedWriteReads`, and `unknownValueReads`.
+- **Strengthened `scripts/concurrency/summary.js` & `report.js` Gates:** `summary.js` combines Cases 1, 2, and 3 correctness gates in `selectIsolationLevel(...)`, enforces **`assessCrossNodeCoverage`** across all `3` concurrency cases × `4` isolation levels (`>= 3` valid cross-node repetitions per cell, `>= 36` minimum, `0` invalid cross-node runs; CCS Cloud has `236` valid cross-node records), parses actual `FR-1..FR-4` log/JSON pass checks inside **`assessRecoveryReadiness(target)`** rather than filename presence alone (currently **`Recovery gate (cloud): BLOCKED`** with `FR-1: 0/3, FR-2: 0/3, FR-3: 0/3, FR-4: 0/3`), and verifies negative gate behavior in `tests/concurrency.report.test.js` (`206/206` passing).
 
 ---
 
@@ -106,7 +109,7 @@ No configuration change or VM restart was needed because all three deployed CCS 
   - Verified `meta.isolationLevel === "READ COMMITTED"` on `POST`, `PATCH` (`central->odd` & `odd->central`), concurrent `PATCH` (`central` vs `even` converged identically to `601`), `DELETE` (`404` on all 3 apps), and transparent `GET` (`X-Read-Source: central`, `X-Read-Freshness: current`) across `:3001`, `:3002`, `:3003`.
 - **Final Integrity & Regression Verification:**
   - `npm run verify:cloud -- --allow-remote --check-migrations` ([cloud_final_verify_nodes.txt](cloud_final_verify_nodes.txt)): `ALL_THREE_NODES_VERIFIED`, `central` = `20,000`, `odd` = `10,000`, `even` = `10,000`, `0` overlaps, `20,000/20,000` byte-exact, `OrderIdAllocator=PRESENT(nextId=21381)`, `RecoveryLog` = `0` entries on all 3 VMs.
-  - `npm test` ([local_unit_regression.txt](local_unit_regression.txt)): **`205/205` passing**; `npm run test:integration` ([local_integration_regression.txt](local_integration_regression.txt)): **`25/25` passing**.
+  - `npm test` ([local_unit_regression.txt](local_unit_regression.txt)): **`206/206` passing**; `npm run test:integration` ([local_integration_regression.txt](local_integration_regression.txt)): **`25/25` passing**.
 
 ---
 
@@ -119,7 +122,7 @@ No configuration change or VM restart was needed because all three deployed CCS 
 | Zero misplaced records, zero leftover fixtures, monotonic `OrderIdAllocator`, required migrations present | **PASS** | `OrderIdAllocator nextId=21381 > maxId=20000`, `0` wrong-parity rows, `0` `MCO2-TEST-%` leftovers |
 | Concurrency matrix (`≥ 36` valid cross-node records across Cases 1–3 × 4 levels) & isolation selection (`READ COMMITTED`) | **PASS** | `236` primary cross-node SQL + `32` Case 3 retest + `68` HTTP + `20` 30s benchmarks (`summary_cloud.md`, `issue24_audit.json`) |
 | No silent lost committed writes, false success responses, or wrong placement under healthy operation (`READ COMMITTED`) | **PASS** | Cases 2 & 3 SQL/HTTP + `cloud_targeted_smoke.json` (`160/160` SQL + `24/24` HTTP serialized, `0` lost updates) |
-| Unit & multi-node integration regressions passing | **PASS** | `205/205` unit + `25/25` local Docker MySQL integration tests passing after final code edit |
+| Unit & multi-node integration regressions passing | **PASS** | `206/206` unit + `25/25` local Docker MySQL integration tests passing after final code edit (including negative gate tests) |
 | **Zero unresolved missed writes & verified 4-case cloud recovery (`FR-1`..`FR-4`, Issue `#23`)** | **BLOCKED** | Currently `0` unsettled `RecoveryLog` entries, **but Issue `#23` (`FR-1..FR-4` × 3 = `12` min cloud recovery records) is `OPEN` and unexecuted** |
 | **Overall Issue #24 Final Sign-Off & Production Readiness Closure** | **BLOCKED** | Pending Issue `#23` cloud recovery completion & independent review, then Issue `#24` final review & merge |
 

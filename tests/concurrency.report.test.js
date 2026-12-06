@@ -26,7 +26,12 @@ const {
   runReadsDuringWriteCase,
 } = require('../scripts/concurrency/cases');
 const { removeFixtures } = require('../scripts/concurrency/fixtures');
-const { summarizeLevel, buildSummary } = require('../scripts/concurrency/summary');
+const {
+  summarizeLevel,
+  buildSummary,
+  assessRecoveryReadiness,
+  assessCrossNodeCoverage,
+} = require('../scripts/concurrency/summary');
 const { runHarness, parseHarnessOptions, summarizeRecoveryStatus, rotateLevelsForRound } = require('../scripts/concurrency/run');
 const { createTelemetryPoolManager } = require('../scripts/concurrency/telemetry');
 const { createSignalingReplicator } = require('../scripts/concurrency/replicator');
@@ -1636,6 +1641,146 @@ test('runHarness --bench-only preserves validated SQL runs, prior benchmarks, an
   }
 });
 
+function makeCompleteCrossNodeMatrix(overrides = {}) {
+  const levels = [RU, RC, RR, SER];
+  const case1Runs = levels.flatMap((level) =>
+    Array.from({ length: 3 }, (_, i) => ({
+      case: 1,
+      level,
+      trial: i + 1,
+      crossNode: true,
+      overlapped: true,
+      consistent: true,
+      converged: true,
+      placedCorrectly: true,
+      valid: true,
+    }))
+  );
+  const case2Runs = levels.flatMap((level) =>
+    Array.from({ length: 3 }, (_, i) => ({
+      case: 2,
+      level,
+      trial: i + 1,
+      crossNode: true,
+      readers: [
+        {
+          sameCopyAsWriter: true,
+          dirtyRead: level === RU,
+          nonRepeatableRead: level === RC,
+          blocked: level === SER,
+          blockedMs: level === SER ? 300 : 0,
+        },
+      ],
+      replicationBlockedMs: level === SER ? 500 : 0,
+      converged: true,
+      placedCorrectly: true,
+      valid: true,
+    }))
+  );
+  const case3Runs = levels.flatMap((level) =>
+    Array.from({ length: 3 }, (_, i) => ({
+      case: 3,
+      level,
+      trial: i + 1,
+      crossNode: true,
+      serialized: true,
+      lostUpdate: false,
+      placedCorrectly: true,
+      pass: true,
+    }))
+  );
+  const benchmarkSummaries = [
+    {
+      level: RU,
+      txPerSecondMean: 710,
+      txPerSecondSd: 20,
+      tx: [710],
+      confirmedTps: [710],
+      localCommitTps: [710],
+      dbSuccessfulReads: 76808,
+      acceptedConfirmedReads: 74381,
+      successfulReads: 74381,
+      ambiguousObservations: { uncommittedOrPreCommitReads: 2427, staleReads: 0, replicaLagReads: 532 },
+      errors: {},
+      divergentRows: 0,
+    },
+    {
+      level: RC,
+      txPerSecondMean: 728,
+      txPerSecondSd: 20,
+      tx: [728],
+      confirmedTps: [728],
+      localCommitTps: [728],
+      dbSuccessfulReads: 76837,
+      acceptedConfirmedReads: 76789,
+      successfulReads: 76789,
+      ambiguousObservations: { uncommittedOrPreCommitReads: 48, staleReads: 0, replicaLagReads: 1925 },
+      errors: {},
+      divergentRows: 0,
+    },
+    {
+      level: RR,
+      txPerSecondMean: 727,
+      txPerSecondSd: 20,
+      tx: [727],
+      confirmedTps: [727],
+      localCommitTps: [727],
+      dbSuccessfulReads: 76547,
+      acceptedConfirmedReads: 76498,
+      successfulReads: 76498,
+      ambiguousObservations: { uncommittedOrPreCommitReads: 49, staleReads: 0, replicaLagReads: 1891 },
+      errors: {},
+      divergentRows: 0,
+    },
+    {
+      level: SER,
+      txPerSecondMean: 719,
+      txPerSecondSd: 20,
+      tx: [719],
+      confirmedTps: [719],
+      localCommitTps: [719],
+      dbSuccessfulReads: 76620,
+      acceptedConfirmedReads: 75504,
+      successfulReads: 75504,
+      ambiguousObservations: { uncommittedOrPreCommitReads: 1116, staleReads: 0, replicaLagReads: 200 },
+      errors: {},
+      divergentRows: 0,
+    },
+  ];
+  return {
+    case1Runs: overrides.case1Runs || case1Runs,
+    case2Runs: overrides.case2Runs || case2Runs,
+    case3Runs: overrides.case3Runs || case3Runs,
+    benchmarkSummaries: overrides.benchmarkSummaries || benchmarkSummaries,
+  };
+}
+
+function writePassingCloudRecoveryFiles(recoveryDir, { runCount12 = 3, runCount34 = 3 } = {}) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  fs.mkdirSync(recoveryDir, { recursive: true });
+  for (let i = 1; i <= runCount12; i += 1) {
+    fs.writeFileSync(
+      path.join(recoveryDir, `fr1_fr2_cloud_run${i}.txt`),
+      [
+        `# Recovery test FR-1 / FR-2 — Run ${i} (CCS Cloud)`,
+        '# Result: PASS (10/10 checks)',
+        '- [PASS] missed writes logged and replayed (0 pending; remaining:0; failed=0)',
+      ].join('\n')
+    );
+  }
+  for (let i = 1; i <= runCount34; i += 1) {
+    fs.writeFileSync(
+      path.join(recoveryDir, `fr3_fr4_cloud_run${i}.txt`),
+      [
+        `# Recovery test FR-3 / FR-4 — Run ${i} (CCS Cloud)`,
+        '# Result: PASS',
+        '{"targetNode":"even","status":"completed","applied":1,"failed":0,"remaining":0}',
+      ].join('\n')
+    );
+  }
+}
+
 test('summary buildSummary combines Cases 1-3 correctness gates and checks recovery readiness', () => {
   const fs = require('node:fs');
   const os = require('node:os');
@@ -1643,38 +1788,30 @@ test('summary buildSummary combines Cases 1-3 correctness gates and checks recov
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-summary-gate-'));
   try {
-    fs.writeFileSync(
-      path.join(tmpDir, 'case1_cloud.json'),
-      JSON.stringify({
-        runs: [
-          { case: 1, level: RC, overlapped: true, consistent: true, converged: true, placedCorrectly: true, valid: true },
-          // Case 1 failure on RR (even though Case 2 has the benchmark and RR passed Case 2!)
-          { case: 1, level: RR, overlapped: true, consistent: false, converged: true, placedCorrectly: true, valid: false },
-        ],
-      })
+    const matrix = makeCompleteCrossNodeMatrix();
+    // Inject a Case 1 failure on RR (even though Case 2 passed and RR benchmark throughput is bumped higher!)
+    matrix.case1Runs = matrix.case1Runs.filter((r) => r.level !== RR);
+    matrix.case1Runs.push({
+      case: 1,
+      level: RR,
+      trial: 1,
+      crossNode: true,
+      overlapped: true,
+      consistent: false,
+      converged: true,
+      placedCorrectly: true,
+      valid: false,
+    });
+    matrix.benchmarkSummaries = matrix.benchmarkSummaries.map((b) =>
+      b.level === RR ? { ...b, txPerSecondMean: 790, tx: [790], confirmedTps: [790] } : b
     );
+
+    fs.writeFileSync(path.join(tmpDir, 'case1_cloud.json'), JSON.stringify({ runs: matrix.case1Runs }));
     fs.writeFileSync(
       path.join(tmpDir, 'case2_cloud.json'),
-      JSON.stringify({
-        runs: [
-          { level: RC, readers: [{ sameCopyAsWriter: true, dirtyRead: false, nonRepeatableRead: true, blocked: false, blockedMs: 0 }], replicationBlockedMs: 0, converged: true },
-          { level: RR, readers: [{ sameCopyAsWriter: true, dirtyRead: false, nonRepeatableRead: false, blocked: false, blockedMs: 0 }], replicationBlockedMs: 0, converged: true },
-        ],
-        benchmarkSummaries: [
-          { level: RC, txPerSecondMean: 700, txPerSecondSd: 20, tx: [700], confirmedTps: [700], localCommitTps: [700], errors: {}, divergentRows: 0 },
-          { level: RR, txPerSecondMean: 790, txPerSecondSd: 20, tx: [790], confirmedTps: [790], localCommitTps: [790], errors: {}, divergentRows: 0 },
-        ],
-      })
+      JSON.stringify({ runs: matrix.case2Runs, benchmarkSummaries: matrix.benchmarkSummaries })
     );
-    fs.writeFileSync(
-      path.join(tmpDir, 'case3_cloud.json'),
-      JSON.stringify({
-        runs: [
-          { case: 3, level: RC, serialized: true, lostUpdate: false, pass: true },
-          { case: 3, level: RR, serialized: true, lostUpdate: false, pass: false },
-        ],
-      })
-    );
+    fs.writeFileSync(path.join(tmpDir, 'case3_cloud.json'), JSON.stringify({ runs: matrix.case3Runs }));
 
     const outPath = buildSummary('cloud', {
       outDir: tmpDir,
@@ -1682,12 +1819,114 @@ test('summary buildSummary combines Cases 1-3 correctness gates and checks recov
       cloudIssue23Dir: path.join(tmpDir, 'empty-i23'),
     });
     const md = fs.readFileSync(outPath, 'utf8');
-    // RR had higher throughput (790 > 700), yet MUST be disqualified by Case 1 & Case 3 gates -> RC selected provisionally!
-    assert.match(md, /\*\*Selected level:\*\* READ COMMITTED/);
+    // RR had higher throughput (790 > 728), yet MUST be disqualified by Case 1 gate -> RU dirty-read fails too!
     assert.match(md, /REPEATABLE READ.*no \(.*invalid case trial/);
+    // Distinguishes accepted confirmed benchmark reads from DB-successful reads after exclusions
+    assert.match(md, /74381 \/ 76808 \(2427\)/);
+    assert.match(md, /76789 \/ 76837 \(48\)/);
+    // Coverage gate catches RR's invalid cross-node run and missing reps; recovery gate is BLOCKED
+    assert.match(md, /Coverage gate \(Cases 1–3\):\*\* FAIL/);
     assert.match(md, /Recovery gate \(cloud\):\*\* BLOCKED/);
-    assert.match(md, /Provisional heuristic only/);
-    assert.match(md, /not a formal statistical equivalence proof/);
+    assert.match(md, /Readiness verdict \(cloud\):\*\* BLOCKED/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('negative readiness gates reject incomplete cross-node coverage, filename stubs, failed/pending/local recovery logs', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mco2-neg-gates-'));
+  try {
+    // 1. Missing cross-node repetitions (Case 1 / SERIALIZABLE only 2/3; Case 3 same-node only)
+    const matrix = makeCompleteCrossNodeMatrix();
+    matrix.case1Runs = matrix.case1Runs.filter((r) => !(r.level === SER && r.trial === 3));
+    matrix.case3Runs = matrix.case3Runs.map((r) =>
+      r.level === SER ? { ...r, crossNode: false } : r
+    );
+    const cov = assessCrossNodeCoverage({
+      1: { runs: matrix.case1Runs },
+      2: { runs: matrix.case2Runs },
+      3: { runs: matrix.case3Runs },
+    });
+    assert.equal(cov.complete, false);
+    assert.ok(cov.gaps.some((g) => /Case 1 \/ SERIALIZABLE: 2\/3/.test(g)));
+    assert.ok(cov.gaps.some((g) => /Case 3 \/ SERIALIZABLE: 0\/3/.test(g)));
+
+    // 2. Stub recovery files with matching filenames MUST NOT pass
+    const recDirStub = path.join(tmpDir, 'rec-stubs');
+    fs.mkdirSync(recDirStub, { recursive: true });
+    for (let i = 1; i <= 3; i += 1) {
+      fs.writeFileSync(path.join(recDirStub, `fr1_fr2_cloud_run${i}.txt`), 'placeholder stub without checks');
+      fs.writeFileSync(path.join(recDirStub, `fr3_fr4_cloud_run${i}.txt`), 'placeholder stub');
+    }
+    const stubGate = assessRecoveryReadiness('cloud', { recoveryDir: recDirStub, cloudIssue23Dir: path.join(tmpDir, 'none') });
+    assert.equal(stubGate.complete, false);
+    assert.match(stubGate.detail, /BLOCKED/);
+
+    // 3. Recovery file marked LOCAL in cloud directory MUST FAIL
+    const recLocalSpoof = path.join(tmpDir, 'rec-local-spoof');
+    writePassingCloudRecoveryFiles(recLocalSpoof);
+    fs.writeFileSync(
+      path.join(recLocalSpoof, 'fr1_fr2_cloud_run1.txt'),
+      '# Recovery test FR-1 / FR-2 — Run 1 (LOCAL, Docker Compose; not cloud evidence)\n# Result: PASS (10/10 checks)\n'
+    );
+    const localSpoofGate = assessRecoveryReadiness('cloud', { recoveryDir: recLocalSpoof, cloudIssue23Dir: path.join(tmpDir, 'none') });
+    assert.equal(localSpoofGate.complete, false);
+    assert.match(localSpoofGate.detail, /local\/non-cloud evidence/);
+
+    // 4. Recovery run with # Result: FAIL or unresolved remaining/failed replay MUST FAIL
+    const recFailed = path.join(tmpDir, 'rec-failed');
+    writePassingCloudRecoveryFiles(recFailed);
+    fs.writeFileSync(
+      path.join(recFailed, 'fr3_fr4_cloud_run2.txt'),
+      '# Recovery FR-3 FR-4 Run 2\n# Result: FAIL\n- [FAIL] catch-up\n{"failed":1,"remaining":2}\n'
+    );
+    const failedGate = assessRecoveryReadiness('cloud', { recoveryDir: recFailed, cloudIssue23Dir: path.join(tmpDir, 'none') });
+    assert.equal(failedGate.complete, false);
+    assert.match(failedGate.detail, /Result: FAIL/);
+
+    // 5. Fewer than 3 runs for FR-3/FR-4 MUST FAIL even when FR-1/FR-2 has 3 passing runs
+    const recPartial = path.join(tmpDir, 'rec-partial');
+    writePassingCloudRecoveryFiles(recPartial, { runCount12: 3, runCount34: 2 });
+    const partialGate = assessRecoveryReadiness('cloud', { recoveryDir: recPartial, cloudIssue23Dir: path.join(tmpDir, 'none') });
+    assert.equal(partialGate.complete, false);
+    assert.equal(partialGate.casePassCounts['FR-1'], 3);
+    assert.equal(partialGate.casePassCounts['FR-3'], 2);
+
+    // 6. Summary with complete valid concurrency (36+) + stub/failed recovery cannot emit PASS
+    const outDirBlocked = path.join(tmpDir, 'out-blocked');
+    fs.mkdirSync(outDirBlocked, { recursive: true });
+    const validMatrix = makeCompleteCrossNodeMatrix();
+    fs.writeFileSync(path.join(outDirBlocked, 'case1_cloud.json'), JSON.stringify({ runs: validMatrix.case1Runs }));
+    fs.writeFileSync(
+      path.join(outDirBlocked, 'case2_cloud.json'),
+      JSON.stringify({ runs: validMatrix.case2Runs, benchmarkSummaries: validMatrix.benchmarkSummaries })
+    );
+    fs.writeFileSync(path.join(outDirBlocked, 'case3_cloud.json'), JSON.stringify({ runs: validMatrix.case3Runs }));
+    const blockedMd = fs.readFileSync(
+      buildSummary('cloud', { outDir: outDirBlocked, recoveryDir: recFailed, cloudIssue23Dir: path.join(tmpDir, 'none') }),
+      'utf8'
+    );
+    assert.match(blockedMd, /\*\*Selected level:\*\* READ COMMITTED/);
+    assert.match(blockedMd, /Coverage gate \(Cases 1–3\):\*\* PASS \(36 valid cross-node trials/);
+    assert.match(blockedMd, /Recovery gate \(cloud\):\*\* BLOCKED/);
+    assert.match(blockedMd, /Readiness verdict \(cloud\):\*\* BLOCKED/);
+
+    // 7. Complete valid 36+ concurrency + complete valid FR-1..FR-4 recovery produces PASS
+    const recValid = path.join(tmpDir, 'rec-valid');
+    writePassingCloudRecoveryFiles(recValid, { runCount12: 3, runCount34: 3 });
+    const validGate = assessRecoveryReadiness('cloud', { recoveryDir: recValid, cloudIssue23Dir: path.join(tmpDir, 'none') });
+    assert.equal(validGate.complete, true);
+    assert.equal(validGate.totalCaseRecords, 12);
+    const passMd = fs.readFileSync(
+      buildSummary('cloud', { outDir: outDirBlocked, recoveryDir: recValid, cloudIssue23Dir: path.join(tmpDir, 'none') }),
+      'utf8'
+    );
+    assert.match(passMd, /Recovery gate \(cloud\):\*\* PASS \(12 verified cloud case records/);
+    assert.match(passMd, /Readiness verdict \(cloud\):\*\* PASS/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
